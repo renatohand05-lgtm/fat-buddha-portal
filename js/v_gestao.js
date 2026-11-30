@@ -131,6 +131,17 @@ async function admUsers(body){
   if(data&&data.error){toast(data.error);return null}
   return data;
 }
+// link de primeiro acesso: a própria pessoa cria a senha. Vale por pouco tempo e uma única vez.
+function usLink(nome,email,link,novo){
+  const pn=(nome||'').split(' ')[0], txt=`Olá ${pn}! Seu acesso ao Portal Operacional Fat Buddha está pronto. Login: ${email}. Abra este link para criar sua senha: ${link} (o link vale por 1 hora e pode ser usado uma vez; depois é só entrar em https://fat-buddha-portal.vercel.app com seu e-mail e senha).`;
+  modal(`<h3>${novo?'Acesso criado':'Novo link de acesso'} <small>${esc(nome)} · ${esc(email)} <button class="btn sm" id="mX">Fechar</button></small></h3>
+    <p class="muted small mt">Envie a mensagem abaixo para ${esc(pn||'a pessoa')}. Pelo link ela cria a própria senha e já entra no portal. O link vale por 1 hora e só pode ser usado uma vez; se vencer, gere outro em Editar.</p>
+    <textarea class="inp mt" id="lkTxt" rows="6" readonly style="width:100%;font-size:13px">${esc(txt)}</textarea>
+    <div class="actions mt"><button class="btn pri" id="lkCopy">Copiar mensagem</button><a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(txt)}">Enviar pelo WhatsApp</a><a class="btn" href="mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent('Seu acesso ao Portal Fat Buddha')}&body=${encodeURIComponent(txt)}">Enviar por e-mail</a></div>`,el=>{
+    el.querySelector('#mX').onclick=fecharModal;
+    el.querySelector('#lkCopy').onclick=async()=>{try{await navigator.clipboard.writeText(txt);toast('Mensagem copiada.')}catch(e){const t=el.querySelector('#lkTxt');t.select();document.execCommand('copy');toast('Mensagem copiada.')}};
+  });
+}
 async function cfUsers(){
   $('#usPapel').innerHTML=Object.entries(PAPEL_TXT).map(([k,v])=>`<option value="${k}" ${k==='gerente'?'selected':''}>${v}</option>`).join('');
   $('#usPapel').onchange=()=>$('#usPapelTxt').textContent=PAPEL_DESC[$('#usPapel').value]; $('#usPapel').onchange();
@@ -143,8 +154,9 @@ async function cfUsers(){
       <div class="form-row" style="grid-template-columns:1fr 1fr"><label class="f">Nome<input class="inp" id="mN" value="${esc(u.nome)}"></label><label class="f">Perfil<select class="inp" id="mP">${Object.entries(PAPEL_TXT).map(([k,v])=>`<option value="${k}" ${u.papel===k?'selected':''}>${v}</option>`).join('')}</select></label>
       <label class="f">Situação<select class="inp" id="mA"><option value="1" ${u.ativo?'selected':''}>Ativo</option><option value="0" ${u.ativo?'':'selected'}>Bloqueado</option></select></label><label class="f">Nova senha (opcional)<input class="inp" id="mS" placeholder="mínimo 8 caracteres"></label></div>
       <div class="mt"><span class="small muted">Lojas autorizadas</span><div class="chk mt" id="mL">${LOJAS.map(l=>`<label><input type="checkbox" value="${l.id}" ${u.lojas.includes(l.id)?'checked':''}> ${esc(l.nome)}</label>`).join('')}</div></div>
-      <div class="actions mt"><button class="btn pri" id="mOk">Salvar</button></div>`,el=>{
+      <div class="actions mt"><button class="btn" id="mLk" style="margin-right:auto">Gerar link de acesso</button><button class="btn pri" id="mOk">Salvar</button></div>`,el=>{
       el.querySelector('#mX').onclick=fecharModal;
+      el.querySelector('#mLk').onclick=async()=>{const r=await admUsers({acao:'link',user_id:u.user_id});if(r)usLink(u.nome,u.email,r.link,false)};
       el.querySelector('#mOk').onclick=async()=>{const body={acao:'atualizar',user_id:u.user_id,nome:el.querySelector('#mN').value,papel:el.querySelector('#mP').value,ativo:el.querySelector('#mA').value==='1',lojas:[...el.querySelectorAll('#mL input:checked')].map(i=>i.value)};const s=el.querySelector('#mS').value;if(s)body.senha=s;
         if(['regional','gerente','colaborador'].includes(body.papel)&&!body.lojas.length&&!confirm('Este perfil precisa de pelo menos uma loja para enxergar dados. Salvar sem lojas?'))return;
         if(await admUsers(body)){toast('Usuário atualizado.');fecharModal();cfUsers()}};
@@ -160,6 +172,8 @@ function initConfig(){
   $('#usAdd').onclick=async()=>{const body={acao:'criar',nome:$('#usNome').value.trim(),email:$('#usEmail').value.trim(),senha:$('#usSenha').value,papel:$('#usPapel').value,lojas:$$('#usLojas input:checked').map(i=>i.value)};
     if(!body.nome||!body.email){toast('Informe nome e e-mail.');return}
     if(['regional','gerente','colaborador'].includes(body.papel)&&!body.lojas.length){toast('Selecione pelo menos uma loja para este perfil.');return}
+    if(!body.senha){body.acao='convidar';delete body.senha;const r=await admUsers(body);if(r){['#usNome','#usEmail','#usSenha'].forEach(s=>$(s).value='');cfUsers();usLink(body.nome,body.email,r.link,true)}return}
+    if(body.senha.length<8){toast('A senha inicial precisa ter pelo menos 8 caracteres, ou deixe vazio para convidar por link.');return}
     if(await admUsers(body)){toast('Usuário criado. Envie o e-mail e a senha inicial para a pessoa.');['#usNome','#usEmail','#usSenha'].forEach(s=>$(s).value='');cfUsers()}};
   $('#hsTab').onchange=cfHist;
 }

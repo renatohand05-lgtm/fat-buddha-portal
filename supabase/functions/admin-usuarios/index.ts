@@ -52,6 +52,35 @@ Deno.serve(async (req) => {
       return json({ ok: true, user_id: uid });
     }
 
+    // Convite: cria o acesso sem senha e devolve um link para a própria pessoa criar a senha dela
+    const PORTAL = "https://fat-buddha-portal.vercel.app/";
+    const linkAcesso = async (email: string) => {
+      const { data, error } = await admin.auth.admin.generateLink({ type: "recovery", email, options: { redirectTo: PORTAL } });
+      if (error) throw error;
+      return data.properties?.action_link as string;
+    };
+
+    if (acao === "convidar") {
+      const email = String(body.email || "").trim().toLowerCase();
+      const { nome, papel, lojas } = body;
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return json({ error: "Informe um e-mail válido." }, 400);
+      if (!nome) return json({ error: "Informe o nome." }, 400);
+      if (!PAPEIS.includes(papel)) return json({ error: "Perfil inválido." }, 400);
+      const { data, error } = await admin.auth.admin.createUser({ email, email_confirm: true, user_metadata: { nome }, app_metadata: { papel } });
+      if (error) return json({ error: /already|registered|exists/i.test(error.message) ? "Já existe um usuário com este e-mail. Use Editar > Gerar link de acesso." : error.message }, 400);
+      const uid = data.user!.id;
+      await admin.from("perfis").upsert({ user_id: uid, nome, email, papel, ativo: true });
+      await setLojas(uid, lojas || []);
+      return json({ ok: true, user_id: uid, link: await linkAcesso(email) });
+    }
+
+    if (acao === "link") {
+      const { data: p } = await admin.from("perfis").select("email,ativo").eq("user_id", body.user_id).single();
+      if (!p?.email) return json({ error: "Usuário não encontrado." }, 404);
+      if (!p.ativo) return json({ error: "Usuário bloqueado. Reative antes de gerar o link." }, 400);
+      return json({ ok: true, link: await linkAcesso(p.email) });
+    }
+
     if (acao === "atualizar") {
       const { user_id, nome, papel, ativo, lojas, senha } = body;
       if (!user_id) return json({ error: "Usuário não informado." }, 400);
