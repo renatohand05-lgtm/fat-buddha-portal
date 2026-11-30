@@ -1201,3 +1201,25 @@ table.g-comp th,table.g-comp td{padding:8px 6px}table.g-comp td:first-child{padd
 .kz-dh .kz-dimg{right:76px}@media (max-width:640px){.kz-dh .kz-dimg{right:64px;top:16px}}
 .kz-ll button span.kz-ln{flex:0 0 36px}
 .kz-mult button.on{background:linear-gradient(135deg,#f0414f,#a8121f);color:#fff}
+/* preço de venda e CMV % */
+.kz-cost em{font-style:normal;font-weight:500;color:var(--muted);margin-left:4px;font-size:10.5px}
+.kz-cmv{position:absolute;right:10px;top:10px;z-index:2;font-size:10.5px;font-weight:800;padding:4px 8px;border-radius:999px;font-variant-numeric:tabular-nums;border:1px solid transparent}
+.kz-cmv.ok,.kz-pv b.ok,.kz-resumo b.ok{color:#8ff0c6}.kz-cmv.warn,.kz-pv b.warn,.kz-resumo b.warn{color:#f6cf86}.kz-cmv.bad,.kz-pv b.bad,.kz-resumo b.bad{color:#ff9aa1}
+.kz-cmv.ok{background:rgba(13,42,29,.88);border-color:rgba(63,197,142,.5)}.kz-cmv.warn{background:rgba(50,34,8,.9);border-color:rgba(242,179,61,.5)}.kz-cmv.bad{background:rgba(60,10,16,.9);border-color:rgba(229,48,63,.6)}
+.kz-ord{flex:0 0 auto;width:auto;border-radius:12px}
+.kz-resumo{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:8px 0 4px}
+.kz-resumo>div{padding:12px 14px;border-radius:14px;background:rgba(0,0,0,.22);border:1px solid var(--line);display:flex;flex-direction:column;gap:2px;min-width:0;animation:kzUp .4s both}
+.kz-resumo span{font-size:11px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--muted)}
+.kz-resumo b{font-size:24px;font-weight:780;letter-spacing:-.5px;font-variant-numeric:tabular-nums}
+.kz-resumo em{font-style:normal;font-size:12px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kz-pv{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:flex-end;margin-top:12px;padding-top:12px;border-top:1px solid rgba(242,179,61,.2)}
+.kz-pv span{display:block;font-size:11px;color:var(--muted)}.kz-pv b{font-size:17px;font-variant-numeric:tabular-nums}
+.kz-pv0{font-size:12.5px;color:var(--muted)}
+.kz-ed{margin-left:auto;font-size:12.5px}
+.kz-cmvbar{position:relative;height:8px;border-radius:8px;background:rgba(255,255,255,.08);margin:12px 0 6px}
+.kz-cmvbar i{display:block;height:100%;width:var(--w);border-radius:inherit;animation:kzBar 1s .2s both}
+.kz-cmvbar i.ok{background:linear-gradient(90deg,#2c9c6f,#6fe3b2)}.kz-cmvbar i.warn{background:linear-gradient(90deg,#c98a1c,#f6cf86)}.kz-cmvbar i.bad{background:linear-gradient(90deg,#a8121f,#ff5c68)}
+.kz-cmvbar s{position:absolute;top:-4px;bottom:-4px;left:var(--m);width:2px;background:#fff;border-radius:2px;box-shadow:0 0 6px rgba(255,255,255,.6)}
+@media (max-width:640px){.kz-resumo{grid-template-columns:1fr}.kz-ord{flex:1 1 100%}.kz-cmv{right:7px;top:7px;font-size:9.5px;padding:3px 6px}.kz-cost em{display:none}}
+.kz-bar select.kz-ord{width:auto;max-width:210px;flex:0 0 auto}@media (max-width:640px){.kz-bar select.kz-ord{max-width:none;flex:1 1 100%}}
+.kz-ic span{white-space:nowrap}.kz-ic i{max-width:calc(100% - 70px)}
