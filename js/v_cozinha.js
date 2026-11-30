@@ -81,9 +81,37 @@ function kzMontagem(mo){
   return `<div class="kz-layers">${mo.map((x,i)=>{const t=kzCap(String(x).replace(/>\s*$/,'')).replace(/\s*>\s*/g,' › ');
     return `<div class="kz-ly" style="--i:${i};--w:${100-Math.min(40,i*(40/Math.max(1,n-1)))}%"><span>${i+1}</span>${esc(t)}</div>`}).reverse().join('')}<div class="kz-base"></div></div>`;
 }
-function kzFoto(id,cls=''){return id?`<img class="${cls}" src="img/pratos/${id}.jpg" alt="" loading="lazy" decoding="async">`:''}
-function kzPlace(f){const ini=f.n.replace(/^Extra · /,'').split(/\s+/).filter(w=>w.length>2||/^\d/.test(w)).slice(0,2).map(w=>w[0]).join('').toUpperCase();
-  return `<div class="kz-place c-${f.k}"><i>${esc(ini)}</i></div>`}
+/* fotos: as dos guias de execução ficam no portal (img/pratos); as de sobremesas e extras vêm do site fatbuddha.com.br.
+   Preparos de produção usam a foto do prato ou extra que eles viram. Sem foto: ilustração pelo tipo do item. */
+const KZ_SITE='https://fatbuddha.com.br/img/';
+const KZ_FOTOS={9:'s:m-chocolate-chip-fat-cookie',18:'s:m-mousse-de-chocolate-80g',31:'s:m-gohan',32:'s:m-ovo-ajitama',35:'s:m-molho-agridoce',36:'s:m-molho-orange',
+  38:'s:m-molho-hoisin',40:'s:m-crispy-de-cebola',41:'s:m-cebolinha',42:'s:m-maionese-kewpie',46:'s:m-gema-curada',47:'s:m-porcao-extra-pork-belly',
+  54:'frit-003',56:'s:m-chocolate-chip-fat-cookie',60:'frit-001',63:'s:m-molho-agridoce',64:'s:m-molho-hoisin',67:'s:m-molho-orange',70:'s:m-mousse-de-chocolate-80g',
+  75:'wok-026',76:'wok-024',78:'wok-002',82:'s:m-porcao-extra-pork-belly'};
+const kzFotoF=f=>f.foto||KZ_FOTOS[f.id]||null;
+const kzSrc=id=>id.startsWith('s:')?KZ_SITE+id.slice(2)+'.webp':'img/pratos/'+id+'.jpg';
+function kzFoto(id,cls=''){return id?`<img class="${cls}" src="${kzSrc(id)}" alt="" loading="lazy" decoding="async"${id.startsWith('s:')?` referrerpolicy="no-referrer" onerror="this.remove()"`:''}>`:''}
+// foto com a ilustração por baixo: se a foto externa não carregar, a ilustração aparece
+const kzFotoOuPlace=(f,cls='')=>{const id=kzFotoF(f);return id?(id.startsWith('s:')?kzPlace(f):'')+kzFoto(id,cls):kzPlace(f)};
+const KZ_IC={
+  molho:'<path d="M4 11h16l-1.5 7a3 3 0 0 1-3 2.5h-7A3 3 0 0 1 5.5 18z"/><path d="M3 11h18"/><path d="M9 8c.5-1.5 2-2 3-2s2.5.5 3 2"/><circle cx="12" cy="15" r="1.2"/>',
+  carne:'<path d="M15.5 4.5c3 1 4.5 4.5 3 7.5-1.7 3.4-5.6 6-9.5 6-2.5 0-4.5-1.6-4.5-4 0-3.5 3.3-4 5-6.5 1.6-2.4 3.5-3.9 6-3z"/><circle cx="11" cy="13" r="2"/><path d="M17 17l3 3"/>',
+  doce:'<circle cx="12" cy="12" r="8.5"/><circle cx="9" cy="9.5" r="1"/><circle cx="14.5" cy="8.5" r="1"/><circle cx="15" cy="14" r="1"/><circle cx="9.5" cy="15" r="1"/><circle cx="12" cy="12" r=".6"/>',
+  vegetal:'<path d="M12 21c-4-3-7-7-7-11a7 7 0 0 1 14 0c0 4-3 8-7 11z"/><path d="M12 21V9"/><path d="M12 13l-3-2.5M12 11l3-2.5"/>',
+  grao:'<path d="M5 13a7 7 0 0 0 14 0z"/><path d="M3.5 13h17"/><path d="M8 9.5c0-1.2.9-1.8 1.6-2.4M12 9c0-1.4 1-2 1.7-2.7M15.8 9.6c.2-1 .9-1.5 1.4-2"/>',
+  massa:'<path d="M4 11h16a8 8 0 0 1-16 0z"/><path d="M8 11c0-3 1-6 2-8M12 11c0-3 .6-6 1.6-8M16 11c0-2.5.3-5 1-7"/>',
+  ovo:'<path d="M12 3c3.6 0 6.5 5.4 6.5 10a6.5 6.5 0 0 1-13 0C5.5 8.4 8.4 3 12 3z"/><circle cx="12" cy="14" r="2.6"/>',
+  panela:'<path d="M4 10h16v6a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4z"/><path d="M2 10h20"/><path d="M9 6.5c0-1.2 1-1.6 1-3.2M14 6.5c0-1.2 1-1.6 1-3.2"/>'};
+function kzTipoIc(f){const n=kzNorm(f.n);
+  if(f.k==='doces'||/cookie|mousse|chocolate/.test(n)) return 'doce';
+  if(/ovo|gema/.test(n)) return 'ovo';
+  if(/molho|mayo|maionese|sriracha|pasta |pasta$|marinada|caldo|tare|shoyu|kewpie|furikake|gergelim/.test(n)) return 'molho';
+  if(/porco|frango|costela|wagyu|file|camarao|pork|pancetta|carne|chicken|katsu|beef/.test(n)) return 'carne';
+  if(/cogumel|kimchi|sunomono|salada|cebol|vegeta|berinjela/.test(n)) return 'vegetal';
+  if(/arroz|gohan/.test(n)) return 'grao';
+  if(/noodle|massa|tempura/.test(n)) return 'massa';
+  return 'panela'}
+function kzPlace(f){return `<div class="kz-place c-${f.k}"><svg viewBox="0 0 24 24">${KZ_IC[kzTipoIc(f)]}</svg><span>${esc(f.n.replace(/^Extra · /,''))}</span></div>`}
 function kzCarregando(el){el.innerHTML=`<div class="kz-load">${Array.from({length:8},(_,i)=>`<div class="kz-sk" style="--i:${i}"></div>`).join('')}</div>`}
 function kzErro(el,e){el.innerHTML=`<div class="card"><h3>Não foi possível abrir o conteúdo da cozinha</h3><p class="muted small" style="margin-top:6px">${esc(e&&e.message||e)}</p><div class="actions mt"><button class="btn" id="kzTenta">Tentar de novo</button></div></div>`;
   const b=el.querySelector('#kzTenta'); if(b) b.onclick=()=>go(S.tab)}
@@ -132,7 +160,7 @@ function kzGrade(){
   if(!F.length){g.innerHTML=`<div class="kz-vazio card"><b>Nada encontrado</b><span class="muted">Tente outro nome, como "karaage", "gohan" ou "molho".</span></div>`;return}
   let k=0; const card=f=>{const c=kzCustoFicha(f), g2=KZ.gb[f.id];
     return `<button class="kz-card" data-f="${f.id}" style="--i:${Math.min(k++,24)}">
-      <div class="kz-ph">${f.foto?kzFoto(f.foto):kzPlace(f)}<span class="kz-cat c-${f.k}">${esc(KZ_CATN[f.k]||f.k)}</span>${c!=null?`<span class="kz-cost">${kzR$(c)}${kzPreco(f)?`<em>de ${kzR$(kzPreco(f))}</em>`:''}</span>`:''}${kzCmv(f)!=null?`<span class="kz-cmv ${kzCmvCls(kzCmv(f))}">CMV ${nf1.format(kzCmv(f))}%</span>`:''}${g2?'<span class="kz-guia" title="Tem guia de execução">Guia</span>':''}</div>
+      <div class="kz-ph">${kzFotoOuPlace(f)}<span class="kz-cat c-${f.k}">${esc(KZ_CATN[f.k]||f.k)}</span>${c!=null?`<span class="kz-cost">${kzR$(c)}${kzPreco(f)?`<em>de ${kzR$(kzPreco(f))}</em>`:''}</span>`:''}${kzCmv(f)!=null?`<span class="kz-cmv ${kzCmvCls(kzCmv(f))}">CMV ${nf1.format(kzCmv(f))}%</span>`:''}${g2?'<span class="kz-guia" title="Tem guia de execução">Guia</span>':''}</div>
       <div class="kz-cb"><b>${esc(f.n)}</b><span>${f.ins.length} insumo${f.ins.length===1?'':'s'}${f.emb.length?' · '+f.emb.length+' embalage'+(f.emb.length===1?'m':'ns'):''}${f.t==='i'?' · rende '+kzQtd(f.r,f.u):''}</span></div></button>`};
   if(KZ.c&&KZ.ord!=='cardapio'){const val={cmv:f=>kzCmv(f),margem:f=>{const p=kzPreco(f),c=kzCustoFicha(f);return p&&c!=null?-(p-c):null},custo:f=>kzCustoFicha(f)}[KZ.ord];
     F=F.slice().sort((a,b)=>{const x=val(a),y=val(b);return (x==null)-(y==null)||(y??0)-(x??0)})}
@@ -154,7 +182,7 @@ function kzAbrirFicha(id){
   const tIns=sum(linhas,l=>l.v), tEmb=sum(emb,l=>l.v), maxV=Math.max(0,...linhas.map(l=>l.v||0));
   const usos=[...(KZ.usos[id]||[])].map(x=>KZ.fb[x]).filter(Boolean);
   const html=`<div class="kz-det">
-    <div class="kz-dh ${f.foto?'':'sem'}">${f.foto?kzFoto(f.foto,'kz-dbg')+kzFoto(f.foto,'kz-dimg'):kzPlace(f)}<div class="kz-dsh"></div>
+    <div class="kz-dh ${kzFotoF(f)?'':'sem'}">${kzFotoF(f)?kzFoto(kzFotoF(f),'kz-dbg')+kzFoto(kzFotoF(f),'kz-dimg'):kzPlace(f)}<div class="kz-dsh"></div>
       <button class="kz-x" id="kzX" aria-label="Fechar">×</button>
       <div class="kz-dt"><span class="kz-cat c-${f.k}">${esc(KZ_CATN[f.k]||f.k)}</span><h2>${esc(f.n)}</h2>
         <div class="kz-meta"><span>${f.t==='i'?'Preparo de produção':'Prato de venda'}</span><span>Rende ${kzQtd(f.r,f.u)}</span><span>Versão ${f.v||'—'}</span><span>${fmtD(f.d)}</span></div></div></div>
