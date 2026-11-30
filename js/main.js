@@ -1,11 +1,11 @@
 /* ================= navegação, login e inicialização ================= */
 const TITLES={painel:['Painel operacional','D-1, acumulado, projeção e meta por loja · produtividade · voz do cliente · bases'],ifood:['iFood','Vendas, tempo online, cancelamentos, nota e custos do iFood por loja'],notas:['Notas fiscais','Compras por fornecedor, classificação no DRE e compras do CMV'],geral:['Visão geral','Visão da diretoria: tendência da rede, comparação entre meses, expansão e indicadores'],loja:['Minha loja','Resultado da loja: dia, mês, projeção, pendências e alertas'],vendas:['Vendas','Venda diária, hora a hora e por canal'],metas:['Metas e indicadores','Metas do plano de gestão e semáforo por loja'],qualidade:['Qualidade','Visita de qualidade, vistoria diária de operações e notas do Google'],delivery:['Checklist de indicadores de delivery','Acompanhamento diário ou semanal por loja'],dre:['DRE por loja','Resultado operacional de cada loja no mês'],orc:['Orçamento de inaugurações','DRE orçado de uma nova loja, maturação, cenários e rede com 10 lojas'],rh:['Indicadores de RH','Quadro, turnover, absenteísmo, ocorrências, performance, nine box e sucessão'],cmv:['CMV por loja','CMV semanal, controle diário de bebidas, sobremesas e proteínas, perdas e produção do dia'],cc:['Cozinha central','Rupturas das lojas e estoque da cozinha central'],
-  planos:['Planos de ação','Desvios dos checklists e indicadores, com responsável, prazo e verificação'],relatorios:['Relatórios','Relatórios gerenciais em PDF e CSV'],config:['Configurações','Lojas, metas, premissas, quadro, usuários e histórico']};
-const RENDER={painel:renderPainel,ifood:renderIfood,notas:renderNotas,geral:renderGeral,loja:renderLoja,vendas:renderVendas,metas:renderMetas,dre:renderDRE,orc:renderOrc,rh:renderRH,cmv:renderCmvTab,cc:renderCC,qualidade:renderQualidade,delivery:()=>{buildDel();renderDelHist()},planos:renderPlanos,relatorios:renderRelatorios,config:renderConfig};
+  planos:['Planos de ação','Desvios dos checklists e indicadores, com responsável, prazo e verificação'],treino:['Treinamento','Guias das praças Wok e Fritadeira, receitas de produção e quiz da cozinha'],fichas:['Fichas técnicas','Todos os pratos e preparos: insumos, gramaturas, embalagens e montagem'],relatorios:['Relatórios','Relatórios gerenciais em PDF e CSV'],config:['Configurações','Lojas, metas, premissas, quadro, usuários e histórico']};
+const RENDER={painel:renderPainel,ifood:renderIfood,notas:renderNotas,geral:renderGeral,loja:renderLoja,vendas:renderVendas,metas:renderMetas,dre:renderDRE,orc:renderOrc,rh:renderRH,cmv:renderCmvTab,cc:renderCC,qualidade:renderQualidade,delivery:()=>{buildDel();renderDelHist()},planos:renderPlanos,treino:renderTreino,fichas:renderFichas,relatorios:renderRelatorios,config:renderConfig};
 function abasPermitidas(){
   const p=P.papel;
-  if(p==='colaborador') return ['cmv','cc','delivery'];
-  const t=['geral','painel','loja','vendas','ifood','metas','cmv','cc','dre','notas','rh','qualidade','delivery','planos','relatorios'];
+  if(p==='colaborador') return ['cmv','cc','delivery','treino','fichas'];
+  const t=['geral','painel','loja','vendas','ifood','metas','cmv','cc','dre','notas','rh','qualidade','delivery','treino','fichas','planos','relatorios'];
   if(P.veTudo) t.splice(t.indexOf('notas')+1,0,'orc');
   if(P.gestor) t.push('config');
   return t;
@@ -21,6 +21,7 @@ const GRUPOS=[
   {g:'financeiro',n:'Financeiro',it:[{l:'DRE por loja',t:'dre'},{l:'Notas fiscais',t:'notas'},{l:'Orçamento de inaugurações',t:'orc'}]},
   {g:'rh',n:'Indicadores de RH',it:[{t:'rh'}]},
   {g:'checklists',n:'Checklists',it:[{l:'Visita de qualidade',t:'qualidade',s:'visita'},{l:'Vistoria de operações',t:'qualidade',s:'oper'},{l:'Checklist de delivery',t:'delivery'}]},
+  {g:'cozinha',n:'Cozinha e treinamento',it:[{l:'Treinamento',t:'treino'},{l:'Fichas técnicas',t:'fichas'}]},
   {g:'planos',n:'Planos de ação',it:[{t:'planos'}]},{g:'relatorios',n:'Relatórios',it:[{t:'relatorios'}]},{g:'config',n:'Configurações',it:[{t:'config'}]}
 ];
 const grupoDe=t=>GRUPOS.find(G=>G.it.some(i=>i.t===t))||GRUPOS.find(G=>G.g==='painel'&&t==='loja');
