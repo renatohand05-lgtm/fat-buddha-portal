@@ -48,7 +48,10 @@ function kzCustoItem(cod){
 const kzCustoFicha=f=>KZ.c&&ok_(KZ.c.fichas[f.id])?+KZ.c.fichas[f.id]:null;
 // preço de venda (site, delivery próprio) e CMV % do prato
 const kzPreco=f=>{const p=KZ.c&&KZ.c.precos&&KZ.c.precos.p;return p&&ok_(p[f.id])&&+p[f.id]>0?+p[f.id]:null};
-const kzCmv=f=>{const c=kzCustoFicha(f),p=kzPreco(f);return c!=null&&p?c/p*100:null};
+// imposto sobre a venda: o CMV é calculado sobre a venda líquida (preço do site menos o imposto)
+const kzImposto=()=>{const v=KZ.c&&KZ.c.precos&&KZ.c.precos.imposto;return ok_(v)&&+v>=0&&+v<100?+v:8.4};
+const kzLiquido=f=>{const p=kzPreco(f);return p?p*(1-kzImposto()/100):null};
+const kzCmv=f=>{const c=kzCustoFicha(f),l=kzLiquido(f);return c!=null&&l?c/l*100:null};
 const kzMetaCmv=()=>{try{const r=metaRow('cmv',null,S.mes);return r&&r.valor!=null?+r.valor:30}catch(e){return 30}};
 const kzCmvCls=v=>v==null?'':v<=kzMetaCmv()?'ok':v<=kzMetaCmv()+5?'warn':'bad';
 
@@ -162,14 +165,17 @@ function kzGrade(){
     return `<button class="kz-card" data-f="${f.id}" style="--i:${Math.min(k++,24)}">
       <div class="kz-ph">${kzFotoOuPlace(f)}<span class="kz-cat c-${f.k}">${esc(KZ_CATN[f.k]||f.k)}</span>${c!=null?`<span class="kz-cost">${kzR$(c)}${kzPreco(f)?`<em>de ${kzR$(kzPreco(f))}</em>`:''}</span>`:''}${kzCmv(f)!=null?`<span class="kz-cmv ${kzCmvCls(kzCmv(f))}">CMV ${nf1.format(kzCmv(f))}%</span>`:''}${g2?'<span class="kz-guia" title="Tem guia de execução">Guia</span>':''}</div>
       <div class="kz-cb"><b>${esc(f.n)}</b><span>${f.ins.length} insumo${f.ins.length===1?'':'s'}${f.emb.length?' · '+f.emb.length+' embalage'+(f.emb.length===1?'m':'ns'):''}${f.t==='i'?' · rende '+kzQtd(f.r,f.u):''}</span></div></button>`};
-  if(KZ.c&&KZ.ord!=='cardapio'){const val={cmv:f=>kzCmv(f),margem:f=>{const p=kzPreco(f),c=kzCustoFicha(f);return p&&c!=null?-(p-c):null},custo:f=>kzCustoFicha(f)}[KZ.ord];
+  if(KZ.c&&KZ.ord!=='cardapio'){const val={cmv:f=>kzCmv(f),margem:f=>{const l=kzLiquido(f),c=kzCustoFicha(f);return l&&c!=null?-(l-c):null},custo:f=>kzCustoFicha(f)}[KZ.ord];
     F=F.slice().sort((a,b)=>{const x=val(a),y=val(b);return (x==null)-(y==null)||(y??0)-(x??0)})}
   const res=$('#kzResumo'); if(res&&KZ.c){const P2=F.filter(f=>f.t==='a'&&f.k!=='extras'), cp=P2.filter(f=>kzCmv(f)!=null), meta=kzMetaCmv();
     const media=cp.length?sum(cp,kzCmv)/cp.length:null, acima=cp.filter(f=>kzCmv(f)>meta), sem=P2.filter(f=>!kzPreco(f));
-    res.innerHTML=cp.length?`<div><span>CMV médio dos pratos</span><b class="${kzCmvCls(media)}">${nf1.format(media)}%</b><em>média simples de ${cp.length} pratos, sem peso de venda</em></div>
+    res.innerHTML=cp.length?`<div><span>CMV médio dos pratos</span><b class="${kzCmvCls(media)}">${nf1.format(media)}%</b><em>sobre a venda líquida (preço − ${nf1.format(kzImposto())}% de imposto) · média simples de ${cp.length} pratos${P.gestor?` · <button class="kz-lk" id="kzImp">alterar imposto</button>`:''}</em></div>
       <div><span>Acima da meta de ${nf0.format(meta)}%</span><b class="${acima.length?'bad':'ok'}">${acima.length}</b><em>${acima.slice().sort((a,b)=>kzCmv(b)-kzCmv(a)).slice(0,3).map(f=>esc(f.n)).join(', ')||'nenhum'}</em></div>
       <div><span>Sem preço no site</span><b>${sem.length}</b><em>${sem.slice(0,3).map(f=>esc(f.n)).join(', ')||'todos com preço'}</em></div>`:'';
-    res.classList.toggle('hidden',!cp.length)}
+    res.classList.toggle('hidden',!cp.length);
+    const bi=res.querySelector('#kzImp'); if(bi) bi.onclick=async()=>{const v=await pedir('Imposto sobre a venda','Percentual (%)',{valor:String(kzImposto()).replace('.',','),ajuda:'Descontado do preço do site para chegar à venda líquida. O CMV e a margem de todas as fichas são calculados sobre a venda líquida.'});
+      if(v==null) return; const n=parseFloat(String(v).replace(',','.')); if(!(n>=0&&n<100)){toast('Percentual inválido.');return}
+      if(await kzSalvarPrecos({imposto:Math.round(n*100)/100})){toast('Imposto atualizado.');kzGrade()}}}
   const agrupar=KZ.cat==='todos'&&!q&&KZ.ord==='cardapio';
   g.innerHTML=agrupar?KZ_CAT.map(([ck,cn])=>{const L=F.filter(f=>f.k===ck);return L.length?`<div class="kz-sec"><h3>${cn}<small>${L.length}</small></h3><div class="kz-grid">${L.map(card).join('')}</div></div>`:''}).join('')
     :`<div class="kz-grid">${F.map(card).join('')}</div>`;
@@ -200,9 +206,9 @@ function kzAbrirFicha(id){
         ${vc?`<div class="kz-custo"><span>Custo da ficha</span><b>${kzR$(cf)}</b>${f.t==='i'&&f.r&&cf!=null?`<em>${kzR$(cf/f.r)} por ${esc(f.u)}</em>`:''}
           <div class="kz-cx"><div><span>Insumos</span><b>${kzR$(tIns)}</b></div><div><span>Embalagens</span><b>${kzR$(tEmb)}</b></div></div>
           ${(()=>{const pv=kzPreco(f),cm=kzCmv(f);if(f.t==='i')return '';
-            return `<div class="kz-pv">${pv?`<div><span>Preço de venda</span><b>${kzR$(pv)}</b></div><div><span>CMV</span><b class="${kzCmvCls(cm)}">${nf1.format(cm)}%</b></div><div><span>Margem bruta</span><b>${kzR$(pv-cf)}</b></div>`
+            return `<div class="kz-pv">${pv?`<div><span>Preço de venda</span><b>${kzR$(pv)}</b></div><div><span>Imposto ${nf1.format(kzImposto())}%</span><b>− ${kzR$(pv-kzLiquido(f))}</b></div><div><span>Venda líquida</span><b>${kzR$(kzLiquido(f))}</b></div><div><span>CMV <small>s/ líquida</small></span><b class="${kzCmvCls(cm)}">${nf1.format(cm)}%</b></div><div><span>Margem bruta</span><b>${kzR$(kzLiquido(f)-cf)}</b></div>`
               :`<div class="kz-pv0">Sem preço de venda cadastrado${P.gestor?'':' para este item'}.</div>`}${P.gestor?`<button class="kz-lk kz-ed" id="kzEdP">${pv?'Editar preço':'Cadastrar preço'}</button>`:''}</div>
-            ${pv?`<div class="kz-cmvbar"><i class="${kzCmvCls(cm)}" style="--w:${Math.min(100,cm)}%"></i><s style="--m:${Math.min(100,kzMetaCmv())}%" title="Meta de CMV"></s></div><p class="small muted">Meta de CMV da rede: ${nf0.format(kzMetaCmv())}%. Preço do delivery próprio; no iFood o preço e as taxas mudam.</p>`:''}`})()}
+            ${pv?`<div class="kz-cmvbar"><i class="${kzCmvCls(cm)}" style="--w:${Math.min(100,cm)}%"></i><s style="--m:${Math.min(100,kzMetaCmv())}%" title="Meta de CMV"></s></div><p class="small muted">Meta de CMV da rede: ${nf0.format(kzMetaCmv())}%. CMV e margem sobre a venda líquida: preço do delivery próprio menos ${nf1.format(kzImposto())}% de imposto. No iFood o preço e as taxas mudam.</p>`:''}`})()}
           ${cf!=null&&Math.abs(tIns+tEmb-cf)>0.05?`<p class="small muted">Há itens sem custo médio no cadastro; o total segue o cabeçalho da ficha.</p>`:''}</div>`:''}
         ${g?`<h4>Execução <small>${g.praca==='wok'?'praça Wok':'fritadeira e chapa'}</small></h4>${g.ex.length?`<ol class="kz-steps">${g.ex.map(kzPasso).join('')}</ol>`:'<p class="muted small">Prato pronto da produção: só montar.</p>'}
           <h4 class="mt">Montagem <small>de baixo para cima</small></h4>${kzMontagem(g.mo)}
@@ -222,6 +228,12 @@ function kzAbrirFicha(id){
   });
 }
 
+async function kzSalvarPrecos(extra){
+  const dados=Object.assign({fonte:'Cadastro manual',p:{}},KZ.c.precos||{},extra,{data:isoHoje()});
+  const {error}=await sb.from('cozinha_custos').upsert({chave:'precos',dados,atualizado_em:new Date().toISOString()},{onConflict:'chave'});
+  if(error){toast(/row-level|permission|policy/i.test(error.message)?'Seu acesso ainda não permite alterar preços. Fale com o administrador do portal.':'Não foi possível salvar: '+error.message);return false}
+  KZ.c.precos=dados; return true;
+}
 async function kzSalvarPreco(id,v){
   const at=KZ.c.precos||{fonte:'Cadastro manual',p:{}}, p=Object.assign({},at.p); if(v==null) delete p[id]; else p[id]=Math.round(v*100)/100;
   const dados=Object.assign({},at,{p,data:isoHoje()});

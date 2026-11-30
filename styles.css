@@ -1234,3 +1234,4 @@ table.g-comp th,table.g-comp td{padding:8px 6px}table.g-comp td:first-child{padd
 @media (max-width:640px){.kz-place svg{width:42px;height:42px}.kz-place span{font-size:9.5px}}
 .kz-bar{background:rgba(22,16,15,.94);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-radius:0 0 16px 16px;padding:10px 12px;margin-left:-12px;margin-right:-12px}.movel .kz-bar{background:rgba(22,16,15,.98);backdrop-filter:none;-webkit-backdrop-filter:none}
 a.btn{color:var(--text);text-decoration:none;display:inline-flex;align-items:center}
+.kz-pv span small{font-size:9.5px;color:var(--dim)}
