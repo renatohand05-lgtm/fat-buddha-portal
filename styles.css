@@ -1295,3 +1295,7 @@ tr.ctg-atual td{background:rgba(242,179,61,.06)}
   .ctg-top>*{flex:1 1 140px}
   .ctg-fim .actions{margin-left:0;width:100%}
 }
+.es-pol-ac{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.es-sx{display:flex;flex-direction:column;gap:6px;max-height:55vh;overflow:auto;margin-top:10px}
+.es-sx-i{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 8px;border-bottom:1px solid var(--line)}
+.es-sx-i span{display:flex;flex-direction:column}.es-sx-i small{color:var(--muted);font-size:11px}

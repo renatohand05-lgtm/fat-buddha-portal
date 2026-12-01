@@ -54,6 +54,7 @@ function editarColab(id){
       <label class="f">Unidade<select class="inp" id="mLoja">${optLojas(lojasEditaveis(),p.loja_id)}${P.gestor?Object.entries(SETORES).map(([k,v])=>`<option value="m:${k}" ${!p.loja_id&&p.setor===k?'selected':''}>${v}</option>`).join(''):''}</select></label>
       <label class="f">Cargo no portal<select class="inp" id="mCargo"></select></label>
       <label class="f">Cargo na folha<input class="inp" id="mCf" value="${esc(p.cargo_folha||'')}" placeholder="como está na folha de pagamento"></label>
+      <label class="f">Sexo <span class="small muted">(regra do domingo)</span><select class="inp" id="mSx"><option value="">—</option><option value="F" ${p.sexo==='F'?'selected':''}>Feminino</option><option value="M" ${p.sexo==='M'?'selected':''}>Masculino</option></select></label>
       <label class="f">Contrato<select class="inp" id="mCt"><option value="">—</option>${['CLT','PJ'].map(c=>`<option ${c===p.contrato?'selected':''}>${c}</option>`).join('')}</select></label>
       <label class="f">Admissão<input class="inp" type="date" id="mAdm" value="${p.admissao||''}"></label>
       <label class="f">Fim da experiência<input class="inp" type="date" id="mExp" value="${p.fim_experiencia||''}"></label>
@@ -68,7 +69,7 @@ function editarColab(id){
     lj.onchange=cargos; el.querySelector('#mCf').oninput=()=>{if(lj.value.startsWith('m:'))cargos()}; cargos();
     el.querySelector('#mOk').onclick=async()=>{const lv=lj.value, m=lv.startsWith('m:'), cf=el.querySelector('#mCf').value.trim()||null;
       const u={nome:el.querySelector('#mNome').value.trim(),setor:m?lv.slice(2):'loja',loja_id:m?null:lv,cargo:m?(cf||p.cargo):cg.value,cargo_folha:cf,contrato:el.querySelector('#mCt').value||null,
-        admissao:el.querySelector('#mAdm').value||null,fim_experiencia:el.querySelector('#mExp').value||null,desligamento:el.querySelector('#mDes').value||null};
+        admissao:el.querySelector('#mAdm').value||null,fim_experiencia:el.querySelector('#mExp').value||null,desligamento:el.querySelector('#mDes').value||null,sexo:el.querySelector('#mSx').value||null};
       if(!u.nome){toast('O nome é obrigatório.');return}
       if(u.desligamento&&u.admissao&&u.desligamento<u.admissao){toast('O desligamento não pode ser antes da admissão.');return}
       if(u.fim_experiencia&&u.admissao&&u.fim_experiencia<u.admissao){toast('O fim da experiência não pode ser antes da admissão.');return}
@@ -182,7 +183,7 @@ function initRH(){
   initFolha(); initVagas(); initEscalas();
   $('#coFil').onchange=rhQuadro;
   $('#coSave').onclick=async()=>{const lv=$('#coLoja').value, m=lv.startsWith('m:'), cf=$('#coCf').value.trim()||null;
-    const r={nome:$('#coNome').value.trim(),setor:m?lv.slice(2):'loja',loja_id:m?null:lv,cargo:m?cf:$('#coCargo').value,cargo_folha:cf,contrato:$('#coCt').value||null,admissao:$('#coAdm').value,desempenho:+$('#coDes').value,potencial:+$('#coPot').value};
+    const r={nome:$('#coNome').value.trim(),setor:m?lv.slice(2):'loja',loja_id:m?null:lv,cargo:m?cf:$('#coCargo').value,cargo_folha:cf,contrato:$('#coCt').value||null,sexo:$('#coSx').value||null,admissao:$('#coAdm').value,desempenho:+$('#coDes').value,potencial:+$('#coPot').value};
     if(!r.nome||!r.admissao||!lv){toast('Informe nome, unidade e admissão.');return}
     if(m&&!cf){toast('Para a matriz, informe o cargo na folha.');return}
     if((S.db.colaboradores||[]).some(p=>ativo(p)&&p.nome.toLowerCase()===r.nome.toLowerCase()&&p.loja_id===r.loja_id)&&!confirm('Já existe um colaborador ativo com este nome nesta loja. Cadastrar mesmo assim?'))return;

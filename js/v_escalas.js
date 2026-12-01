@@ -7,19 +7,22 @@ const ES_VINC=['CLT','Freelancer V.A','Freelancer fixo','Intermitente','Horista'
 const ES_DK=['seg','ter','qua','qui','sex','sab','dom'], ES_DC={seg:'Seg',ter:'Ter',qua:'Qua',qui:'Qui',sex:'Sex',sab:'Sáb',dom:'Dom'};
 // picos de venda informados pela operação: almoço 12h–14h30 e jantar 19h–21h30
 const ES_PICOS=()=>((cfg('escala_politica')||{}).picos||[{nome:'almoço',ini:'12:00',fim:'14:30'},{nome:'jantar',ini:'19:00',fim:'21:30'}]).map(p=>({nome:p.nome,a:esMin(p.ini),b:esMin(p.fim)}));
-const ES_POL=()=>Object.assign({regime:'5x2',implantacao:'2026-12-16',obrigatoria:'2027-01-01'},cfg('escala_politica')||{});
-// horários-modelo da escala 5x2 (44h/semana = 8h48 por dia, 5 dias) com as pausas fora dos picos
+const ES_POL=()=>Object.assign({regime:'5x2',implantacao:'2026-12-16',obrigatoria:'2026-12-16',carga_semanal:42,max_dia:'8:24',fase2:{data:'2027-12-16',carga_semanal:40,max_dia:'8:00'},interjornada_h:11,intervalo_min:60,intervalo_max:120,domingo_semanas:{F:2,M:3},noturno_ini:'22:00'},cfg('escala_politica')||{});
+// limites da lei na data (EC 141/2026: 42h até 15/12/2027, depois 40h)
+function esLim(data){const p=ES_POL(),f2=p.fase2&&data&&data>=p.fase2.data;const c=f2?p.fase2.carga_semanal:p.carga_semanal,d=esMin(f2?p.fase2.max_dia:p.max_dia);return {sem:c*60,dia:d,semH:c,diaH:esHoras(d),f2:!!f2}}
+const esSexo=l=>{const c=esColab(l.colaborador_id);return c&&c.sexo||null};
+// horários-modelo da escala 5x2 (42h/semana = 8h24 por dia, 5 dias) com as pausas fora dos picos
 const ES_MODELOS=[
-  {g:'Cozinha Dia',h:'7:30-15/16-17:18',p:'Abre a cozinha e faz a produção antes das 11h; cobre o almoço inteiro e sai só depois da troca com a noite. Pausa às 15h, quando o movimento cai.'},
-  {g:'Cozinha Noite',h:'13:30-17:30/18:30-23:18',p:'Entra antes do fim do almoço (sobreposição de 1h com o dia), pausa entre 17h30 e 18h30 e está inteiro no jantar até o fechamento.'},
-  {g:'Expedição Dia',h:'9:30-15/16-19:18',p:'Monta a expedição antes do almoço e segura o começo do jantar até a noite assumir.'},
-  {g:'Expedição Noite',h:'13:30-17:30/18:30-23:18',p:'Mesma lógica da cozinha noite: reforça o fim do almoço, pausa antes do jantar e fecha a loja.'},
-  {g:'Gerente',h:'10-15/16-19:48',p:'Presente nos dois picos (almoço e começo do jantar) e na troca de turno.'},
+  {g:'Cozinha Dia',h:'7:30-15/16-16:54',p:'Abre a cozinha e faz a produção antes das 11h; cobre o almoço inteiro e sai só depois da troca com a noite. Pausa às 15h, quando o movimento cai.'},
+  {g:'Cozinha Noite',h:'13:54-17:30/18:30-23:18',p:'Entra antes do fim do almoço (sobreposição de 1h com o dia), pausa entre 17h30 e 18h30 e está inteiro no jantar até o fechamento.'},
+  {g:'Expedição Dia',h:'9:30-15/16-18:54',p:'Monta a expedição antes do almoço e segura o começo do jantar até a noite assumir.'},
+  {g:'Expedição Noite',h:'13:54-17:30/18:30-23:18',p:'Mesma lógica da cozinha noite: reforça o fim do almoço, pausa antes do jantar e fecha a loja.'},
+  {g:'Gerente',h:'10-15/16-19:24',p:'Presente nos dois picos (almoço e começo do jantar) e na troca de turno.'},
   {g:'Intermitente · dia',h:'10:30-15',p:'Só nos dias de maior movimento (sex, dom): cobre o pico do almoço sem custo de 8h.'},
   {g:'Intermitente · noite',h:'18-23',p:'Só nos dias de maior movimento: cobre o pico do jantar.'},
   {g:'Horista · expedição',h:'11:30-15 ou 18:30-22:30',p:'Lojas menores: 3h30 a 4h exatamente dentro do pico.'},
   {g:'Reforço de domingo',h:'18-23',p:'Freelancer no jantar de domingo, o maior pico da semana.'},
-  {g:'Estoque e apoio',h:'7-12/13-16:48',p:'Recebimento, contagem e limpeza começam antes da abertura; não entram na conta de pessoas do pico.'}];
+  {g:'Estoque e apoio',h:'7-12/13-16:24',p:'Recebimento, contagem e limpeza começam antes da abertura; não entram na conta de pessoas do pico.'}];
 const ES_TIPO={vigente:'Em vigor',planejada:'Planejada',proposta:'Proposta',arquivada:'Arquivada'};
 const ES_ALM=12*60+30, ES_JAN=20*60; // plantões: quem está trabalhando às 12h30 (almoço) e às 20h (jantar)
 const esNorm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
@@ -127,13 +130,13 @@ function esRegras(e,ls,cols){
   const kd=d=>cols.filter(c=>(c.d||c.k)===d).map(c=>c.k), fd=(l,d)=>kd(d).some(k=>folga(l,k));
   const lm=lid.filter(l=>{const ts=cols.filter(c=>!c.dom).map(c=>esTurno((l.dias||{})[c.k])).filter(t=>t.t==='trab');return ts.length&&ts.filter(t=>t.ini<11*60).length>=ts.length/2});
   if(lm.length){const v=lm.filter(l=>fd(l,'seg')||fd(l,'qua')).map(l=>`${l.nome} folga ${[fd(l,'seg')?'segunda':'',fd(l,'qua')?'quarta':''].filter(Boolean).join(' e ')}`);add(v.length?'bad':'ok','Líder da manhã não folga segunda (contagem) nem quarta (requerimento)',v.length?v.join(' · '):lm.map(l=>l.nome).join(', ')+' ok.')}
-  // regime 5x2 (obrigatório a partir de 01/01/2027)
+  // regime 5x2 (obrigatório a partir de 16/12/2026)
   const fixo=l=>l.vinculo==='CLT'||(l.vinculo==='Vaga aberta'&&!/Intermit|Horista|Refor/i.test((l.posicao||'')+' '+(l.funcao||'')));
   if(esC4(e)){const fx=ls.filter(fixo),seq=l=>{const v=cols.map(c=>esTurno((l.dias||{})[c.k]).t==='trab');let mx=0,r=0;v.concat(v).forEach(x=>{r=x?r+1:0;mx=Math.max(mx,r)});return Math.min(mx,28)};
     const d5=fx.map(l=>({l,w:esSemanas(l,cols).filter(s=>s.dias>5)})).filter(x=>x.w.length);
     add(d5.length?'bad':'ok','5x2: no máximo 5 dias de trabalho e 2 folgas por semana',d5.length?d5.map(x=>`${x.l.nome}${x.l.vinculo==='Vaga aberta'?' ('+(x.l.posicao||'vaga')+')':''}: ${x.w.map(s=>s.dias+' dias na '+s.rot).join(', ')}`).join(' · '):`${fx.length} posições fixas em 5x2.`);
     const s6=fx.filter(l=>seq(l)>6);add(s6.length?'bad':'ok','No máximo 6 dias seguidos sem folga',s6.length?s6.map(l=>`${l.nome}: ${seq(l)} dias`).join(' · '):'Ninguém passa de 6 dias seguidos, inclusive na virada do ciclo.');
-    const sd=fx.filter(l=>!cols.some(c=>c.dom&&folga(l,c.k)));add(sd.length?'bad':'ok','Pelo menos 1 domingo de folga no ciclo de 4 semanas',sd.length?sd.map(l=>l.nome).join(', '):'Todos folgam ao menos um domingo no ciclo.');
+    esRegrasLei(e,ls,cols,fx,add);
     const pa=ls.filter(l=>!['Limpeza','Estoque','Produção'].includes(l.setor)).filter(l=>{const t=cols.map(c=>esTurno((l.dias||{})[c.k])).find(t=>t.t==='trab'&&t.segs.length>1);if(!t)return false;const pz=[t.segs[0][1],t.segs[1][0]];return ES_PICOS().some(p=>pz[0]<p.b&&pz[1]>p.a)});
     add(pa.length?'warn':'ok','Pausas fora dos picos de venda',pa.length?`Pausa dentro do almoço ou do jantar: ${pa.map(l=>l.nome).join(', ')}`:'Nenhuma pausa cai entre 12h–14h30 ou 19h–21h30.');
   } else if(e.tipo!=='arquivada'){const pol=ES_POL();add('warn','Modelo 5x2 obrigatório',`Esta escala ainda está no modelo antigo. A partir de ${fmtD(pol.obrigatoria)} todas as lojas rodam a escala 5x2 oficial (rodízio de 4 semanas).`)}
@@ -143,8 +146,8 @@ function esRegras(e,ls,cols){
   const clt=ls.filter(l=>l.vinculo==='CLT');
   const semF=clt.map(l=>({l,w:esSemanas(l,cols).filter(s=>s.folgas===0&&s.dias>0)})).filter(x=>x.w.length);
   add(semF.length?'warn':'ok','Toda semana com pelo menos uma folga',semF.length?semF.map(x=>`${x.l.nome} (semana do ${x.w.map(s=>s.rot).join(', ')})`).join(' · '):'Todos os CLT têm folga em todas as semanas.');
-  const h44=clt.map(l=>({l,w:esSemanas(l,cols).filter(s=>s.min>44*60+15)})).filter(x=>x.w.length);
-  add(h44.length?'warn':'ok','Carga semanal até 44h (acima disso é hora extra)',h44.length?h44.map(x=>`${x.l.nome}: até ${esHoras(Math.max(...x.w.map(s=>s.min)))}`).join(' · '):'Ninguém passa de 44h na semana.');
+  if(!esC4(e)){const lim=esLim(isoHoje()),h44=clt.map(l=>({l,w:esSemanas(l,cols).filter(s=>s.min>lim.sem)})).filter(x=>x.w.length);
+  add(h44.length?'warn':'ok',`Carga semanal até ${lim.semH}h (acima disso é hora extra)`,h44.length?h44.map(x=>`${x.l.nome}: até ${esHoras(Math.max(...x.w.map(s=>s.min)))}`).join(' · '):`Ninguém passa de ${lim.semH}h na semana.`)}
   // cadastro
   const dup={};ls.forEach(l=>{if(l.colaborador_id)(dup[l.colaborador_id]=dup[l.colaborador_id]||[]).push(l.nome)});
   const d=Object.values(dup).filter(v=>v.length>1);if(d.length)add('warn','Mesma pessoa em duas linhas',d.map(v=>v.join(' / ')).join(' · ')+' apontam para o mesmo cadastro do RH.');
@@ -235,6 +238,8 @@ function rhEscalas(){
   $$('#esCorpo [data-pol]').forEach(b=>b.onclick=()=>{ES.uni=b.dataset.pol;ES.id=null;ES.quem=null;ES.edit=false;ES.sujo={};rhEscalas()});
   const iv=$('#esIrVg');if(iv)iv.onclick=()=>{rhSub='vagas';const r=$('#rhLoja');if(r&&[...r.options].some(o=>o.value===e.unidade))r.value=e.unidade;renderRH()};
   $('#esIrAt').onclick=()=>$("#esAtn").scrollIntoView({behavior:'smooth',block:'start'});
+  const gl=$('#esLei');if(gl)gl.onclick=()=>esGerarLei(e);
+  const sx=$('#esSx');if(sx)sx.onclick=esSexoModal;
 }
 const esRegraHtml=r=>`<div class="es-rg ${r.nivel}"><span class="es-rg-i">${r.nivel==='ok'?'✓':r.nivel==='bad'?'✕':'!'}</span><div><b>${esc(r.regra)}</b><div class="small muted">${esc(r.det)}</div></div></div>`;
 
@@ -310,7 +315,7 @@ function esGradeHtml(e,ls,cols){
       <td class="es-nm">${ed?`<input class="inp es-in" data-f="nome" data-l="${l.id}" value="${esc(d.nome??l.nome)}"><div class="es-mini"><select class="inp" data-f="setor" data-l="${l.id}">${ES_SETORES.map(o=>`<option ${(d.setor??l.setor)===o?'selected':''}>${o}</option>`).join('')}</select><select class="inp" data-f="vinculo" data-l="${l.id}">${ES_VINC.map(o=>`<option ${(d.vinculo??l.vinculo)===o?'selected':''}>${o}</option>`).join('')}</select><input class="inp" data-f="funcao" data-l="${l.id}" value="${esc(d.funcao??l.funcao??'')}" placeholder="${esc(fun||'Função')}"><select class="inp" data-f="colaborador_id" data-l="${l.id}" title="Cadastro no RH"><option value="">sem cadastro no RH</option>${esRhOpts(e.unidade,d.colaborador_id??l.colaborador_id)}</select></div>`
         :`<b>${esc(l.nome)}</b>${c?` <span class="es-rh" title="Cadastro no RH: ${esc(c.nome)}">RH</span>`:''}<div class="small muted">${esc(c4&&l.posicao?l.posicao.replace(/^.*· /,''):fun)}${c4&&fun&&l.posicao&&!l.posicao.includes(fun)?' · '+esc(fun):''}${l.vinculo!=='CLT'?` · <span class="es-vn">${esc(l.vinculo)}</span>`:''}</div>${c4?`<div class="es-hr">${esc(esHorario(l))}</div>`:''}${esVagaTag(l)}`}</td>
       ${cols.map(cc=>`<td class="${cc.dom?'dom':''} ${cc.d==='seg'?'w0':''} ${!ed&&cc.k===ES.dia?'sel':''}">${ed?`<input class="inp es-ci" list="esTurnos" data-d="${cc.k}" data-l="${l.id}" value="${esc(dias[cc.k]||'')}">`:esChip(dias[cc.k],c4)}</td>`).join('')}
-      <td class="num ${mx>44*60+15&&l.vinculo==='CLT'?'es-h44':''}" title="${w.map(x=>`${x.c.l}: ${esHoras(x.min)}`).join(' · ')}">${hm?esHoras(hm):'—'}</td>
+      <td class="num ${mx>esLim(cols[0]&&cols[0].date||isoHoje()).sem&&l.vinculo==='CLT'?'es-h44':''}" title="${w.map(x=>`${x.c.l}: ${esHoras(x.min)}`).join(' · ')}">${hm?esHoras(hm):'—'}</td>
       ${ed?`<td><button class="btn sm" data-del="${l.id}" title="Remover da escala">×</button></td>`:''}</tr>`}).join('')}).join('')}</table></div>`;
 }
 
@@ -413,20 +418,126 @@ function esNova(){
       fecharModal();toast('Escala criada.');ES.id=r.id;ES.edit=!!0;await load(['escalas','escala_linhas','vagas','quadro_previsto','alertas']);rhEscalas()}});
 }
 
+// ---------- regras da lei (EC 141/2026, CLT art. 66, 71, 73 e 386, Lei 10.101 art. 6º) ----------
+const esSemFree=l=>!/Freelancer/.test(l.vinculo);
+const esRot=l=>(l.vinculo==='CLT'&&!/Intermit|Horista/i.test((l.funcao||'')+' '+(l.posicao||'')))||(l.vinculo==='Vaga aberta'&&!/Intermit|Horista|Refor/i.test((l.posicao||'')+' '+(l.funcao||'')));
+function esRegrasLei(e,ls,cols,fx,add){
+  const lim=esLim(cols[0]&&cols[0].date), pol=ES_POL(), lei=ls.filter(esSemFree), T=(l,k)=>esTurno((l.dias||{})[k]);
+  const nm=l=>l.nome+(l.vinculo==='Vaga aberta'?' ('+(l.posicao||'vaga').replace(/^.*· /,'')+')':'');
+  // carga semanal
+  const hs=fx.map(l=>({l,w:esSemanas(l,cols).filter(s=>s.min>lim.sem)})).filter(x=>x.w.length);
+  add(hs.length?'bad':'ok',`Carga semanal até ${lim.semH}h (EC 141/2026)`,hs.length?hs.map(x=>`${nm(x.l)}: ${esHoras(Math.max(...x.w.map(s=>s.min)))}`).join(' · '):`Ninguém passa de ${lim.semH}h na semana.`);
+  // jornada diária
+  const hd=lei.map(l=>{const m=Math.max(0,...cols.map(c=>{const t=T(l,c.k);return t.t==='trab'&&!/\(D\)/i.test((l.dias||{})[c.k])?t.min:0}));return {l,m}}).filter(x=>x.m>lim.dia);
+  add(hd.length?'bad':'ok',`Jornada de no máximo ${lim.diaH} por dia`,hd.length?hd.map(x=>`${nm(x.l)}: ${esHoras(x.m)}`).join(' · '):`Todas as jornadas cabem em ${lim.diaH}${lim.f2?'':' (42h em 5 dias, decisão do STF)'}.`);
+  // intervalo (art. 71): acima de 6h, de 1h a 2h
+  const iv=[];lei.forEach(l=>{const prob=new Set();cols.forEach(c=>{const t=T(l,c.k);if(t.t!=='trab'||t.min<=6*60)return;
+    if(t.segs.length<2)prob.add(`${esHC(t.ini)}–${esHC(t.fim)} sem intervalo`);else{const g=t.segs[1][0]-t.segs[0][1];if(g<pol.intervalo_min)prob.add(`intervalo de ${g} min`);else if(g>pol.intervalo_max)prob.add(`intervalo de ${esHoras(g)}`)}});
+    if(prob.size)iv.push(`${nm(l)}: ${[...prob].join(', ')}`)});
+  add(iv.length?'bad':'ok','Intervalo de 1h a 2h em jornada acima de 6h (art. 71)',iv.length?iv.join(' · '):'Todos os turnos longos têm intervalo de 1h a 2h.');
+  // interjornada (art. 66): 11h entre um dia e outro, inclusive na virada do ciclo
+  const ij=[];if(esC4(e)){lei.forEach(l=>{let pior=null;cols.forEach((c,i)=>{const a=T(l,c.k),b=T(l,cols[(i+1)%cols.length].k);if(a.t!=='trab'||b.t!=='trab')return;const r=1440-a.fim+b.ini;if(r<pol.interjornada_h*60&&(!pior||r<pior.r))pior={r,a,b,c}});
+    if(pior)ij.push(`${nm(l)}: sai ${esHC(pior.a.fim)} (${pior.c.l}) e volta ${esHC(pior.b.ini)} · ${esHoras(pior.r)} de descanso`)})}
+  add(ij.length?'bad':'ok',`${pol.interjornada_h}h de descanso entre uma jornada e outra (art. 66)`,ij.length?ij.join(' · '):'Todos têm pelo menos 11h entre a saída e a próxima entrada.');
+  // domingos: mulheres a cada 2 semanas (art. 386), demais a cada 3 (Lei 10.101)
+  const doms=cols.filter(c=>c.dom), folgou=(l,c)=>['folga','ferias','ausente'].includes(T(l,c.k).t);
+  const viol=(l,n)=>{if(doms.length<2)return false;for(let i=0;i<doms.length;i++){let ok=false;for(let j=0;j<n;j++)if(folgou(l,doms[(i+j)%doms.length]))ok=true;if(!ok)return true}return false};
+  const rot=fx.filter(esRot), mul=rot.filter(l=>esSexo(l)==='F'), out=rot.filter(l=>esSexo(l)!=='F');
+  const vm=mul.filter(l=>viol(l,(pol.domingo_semanas||{}).F||2)), vh=out.filter(l=>viol(l,(pol.domingo_semanas||{}).M||3));
+  const dTxt=l=>`${nm(l)} (folga ${doms.filter(c=>folgou(l,c)).map(c=>c.l.replace('Dom ','')).join(', ')||'nenhum domingo'})`;
+  if(mul.length)add(vm.length?'bad':'ok','Mulheres: domingo de folga a cada 2 semanas (CLT art. 386)',vm.length?vm.map(dTxt).join(' · '):`${mul.length} ${mul.length>1?'mulheres folgam':'mulher folga'} domingo sim, domingo não.`);
+  add(vh.length?'bad':'ok','Domingo de folga pelo menos a cada 3 semanas (Lei 10.101)',vh.length?vh.map(dTxt).join(' · ')+'. No rodízio de 4 semanas isso exige 2 domingos de folga por pessoa.':`${out.length} posições conferidas.`);
+  const ss=rot.filter(l=>l.colaborador_id&&!esSexo(l));
+  if(ss.length)add('warn','Sexo não informado no cadastro do RH',`${ss.map(l=>l.nome).join(', ')} · sem essa informação o portal confere a regra de 3 semanas; para mulheres a regra é a cada 2 semanas.`);
+  // adicional noturno (art. 73): depois das 22h
+  const nt=esMin(pol.noturno_ini||'22:00'),no=lei.filter(l=>cols.some(c=>{const t=T(l,c.k);return t.t==='trab'&&t.fim>nt}));
+  if(no.length)add('ok','Trabalho depois das 22h: adicional noturno',`${no.length} ${no.length>1?'pessoas trabalham':'pessoa trabalha'} depois das 22h: adicional de 20% e hora noturna de 52min30s nesse trecho.`);
+}
+
+// ---------- gerar a versão ajustada à lei ----------
+const esHF=m=>{const h=Math.floor(m/60),mm=m%60;return mm?`${h}:${String(mm).padStart(2,'0')}`:`${h}`};
+function esAjTurno(v,limDia){const t=esTurno(v);if(t.t!=='trab'||t.min<=limDia||/\(D\)/i.test(v))return v;
+  const ex=t.min-limDia,g=t.segs.map(x=>x.slice());
+  const ini=()=>{if(g[0][1]-g[0][0]-ex<30)return false;g[0][0]+=ex;return true},fim=()=>{if(g.at(-1)[1]-g.at(-1)[0]-ex<30)return false;g.at(-1)[1]-=ex;return true};
+  if(!(t.fim>=23*60?(ini()||fim()):(fim()||ini())))return v;
+  return g.map(x=>esHF(x[0])+'-'+esHF(x[1])).join('/')}
+function esAjustarLei(e){
+  const cols=esCols(e,esLinhas(e.id)),lim=esLim(cols[0]&&cols[0].date),DS=['seg','ter','qua','qui','sex','sab'];
+  const ls=esLinhas(e.id).map(l=>{const d={};Object.entries(l.dias||{}).forEach(([k,v])=>d[k]=esAjTurno(v,lim.dia));return Object.assign({},l,{dias:d})});
+  const T=(l,k)=>esTurno(l.dias[k]), gk=l=>l.grupo||l.setor;
+  const principal=l=>{const f={};Object.values(l.dias).forEach(v=>{if(T({dias:{x:v}},'x').t==='trab'&&!/\(D\)/i.test(v))f[v]=(f[v]||0)+1});return Object.keys(f).sort((a,b)=>f[b]-f[a])[0]};
+  const rot=ls.filter(esRot);let mud=0;
+  // distribui os padrões (folga nas semanas 1 e 3, ou 2 e 4) para equilibrar a cobertura de cada domingo no almoço e no jantar
+  const PADS=[[1,3],[2,4]],cob={},pl=l=>{const t=esTurno(principal(l)||'');return t.t==='trab'?['alm','jan'].filter(p=>t[p]):[]};
+  const ck=(l,p)=>l.setor+'|'+p, add=(l,ws)=>pl(l).forEach(p=>{const c=cob[ck(l,p)]=cob[ck(l,p)]||[0,0,0,0,0];ws.forEach(w=>c[w]++)});
+  ls.filter(l=>!rot.includes(l)).forEach(l=>add(l,[1,2,3,4].filter(w=>T(l,`w${w}dom`).t==='trab')));
+  const lid=[];
+  rot.slice().sort((a,b)=>(esCat(b)==='Líder')-(esCat(a)==='Líder')).forEach(l=>{
+    const sc=pd=>{const ws=[1,2,3,4].filter(w=>!pd.includes(w));return pl(l).reduce((a,p)=>{const c=(cob[ck(l,p)]||[0,0,0,0,0]).slice();ws.forEach(w=>c[w]++);return a+Math.min(...c.slice(1))*10-Math.max(...c.slice(1))},0)};
+    let pd=sc(PADS[0])>=sc(PADS[1])?PADS[0]:PADS[1];
+    if(esCat(l)==='Líder'){const usados=lid.filter(x=>x.setor===l.setor).map(x=>x._pad);if(usados.length===1)pd=PADS.find(x=>x!==usados[0])}
+    l._pad=pd;if(esCat(l)==='Líder')lid.push(l);add(l,[1,2,3,4].filter(w=>!pd.includes(w)))});
+  const trabNo=(l,k)=>ls.filter(x=>gk(x)===gk(l)&&x!==l&&T(x,k).t==='trab').length;
+  const seqMax=l=>{const v=cols.map(c=>T(l,c.k).t==='trab');let mx=0,r=0;v.concat(v).forEach(x=>{r=x?r+1:0;mx=Math.max(mx,r)});return Math.min(mx,28)};
+  // escolhe o dia que deixa a maior sequência de trabalho menor; empate: o dia mais vazio (para trabalhar) ou mais cheio (para folgar)
+  const melhor=(l,ks,val,cheio)=>{let b=null;ks.forEach(k=>{const old=l.dias[k];l.dias[k]=val;const sq=seqMax(l),n=trabNo(l,k);l.dias[k]=old;const sc=sq*100+(cheio?-n:n);if(!b||sc<b.sc)b={k,sc}});return b&&b.k};
+  rot.forEach(l=>{const h=principal(l);if(!h)return;
+    [1,2,3,4].forEach(w=>{const sk=`w${w}dom`,quer=l._pad.includes(w),t=T(l,sk),wk=DS.map(d=>`w${w}${d}`);
+      if(quer&&t.t==='trab'){l.dias[sk]='FOLGA';mud++;const fs=wk.filter(k=>T(l,k).t==='folga');
+        if(fs.length>=2){const k=melhor(l,fs,h,false);if(k)l.dias[k]=h}}
+      else if(!quer&&t.t==='folga'){l.dias[sk]=h;mud++;const fs=wk.filter(k=>T(l,k).t==='folga');
+        if(fs.length<2){const pref=['ter','qua','qui','seg','sex','sab'].map(d=>`w${w}${d}`).filter(k=>T(l,k).t==='trab'&&!(esCat(l)==='Líder'&&/seg|qua/.test(k)));
+          const k=melhor(l,pref,'FOLGA',true);if(k)l.dias[k]='FOLGA'}}})});
+  return {ls,mud,lim};
+}
+async function esGerarLei(e){
+  const {ls,mud,lim}=esAjustarLei(e),hm=ls.filter((l,i)=>JSON.stringify(l.dias)!==JSON.stringify(esLinhas(e.id)[i].dias)).length;
+  modal(`<h3>Gerar versão ajustada à lei</h3>
+    <p>Cria uma <b>nova escala</b> (proposta) a partir de "${esc(e.nome)}", sem mexer na atual:</p>
+    <ul class="es-ul"><li>turnos acima de ${lim.diaH} reduzidos para ${lim.diaH} (${lim.semH}h na semana), mantendo o horário de fechamento;</li>
+      <li>cada posição fixa folga <b>2 domingos no ciclo</b>, alternados (domingo sim, domingo não nas semanas de folga), o que atende mulheres (a cada 2 semanas) e homens (a cada 3);</li>
+      <li>a folga que sai do domingo vai para o dia de semana mais cheio do grupo, e a que entra no domingo devolve um dia de semana.</li></ul>
+    <p class="small muted">${hm} ${hm===1?'pessoa muda':'pessoas mudam'} · ${mud} domingos ajustados. Depois confira os pontos de atenção (mínimo de pessoas no domingo) e, se estiver de acordo, mude a situação para "Em vigor".</p>
+    <div class="actions mt"><button class="btn" onclick="fecharModal()">Cancelar</button><button class="btn pri" id="glOk">Gerar proposta</button></div>`,b=>{
+    b.querySelector('#glOk').onclick=async()=>{
+      const r=await dbw(sb.from('escalas').insert({unidade:e.unidade,nome:'Escala 5x2 · 42h (ajustada à lei)',mes:e.mes||null,tipo:'proposta',modelo:'ciclo4',inicio:e.inicio,obs:`Gerada a partir de "${e.nome}": jornadas de até ${lim.diaH} e 2 domingos de folga alternados por pessoa.`}).select('id').single());if(!r)return;
+      const rows=ls.map(l=>({escala_id:r.id,setor:l.setor,nome:l.nome,funcao:l.funcao,vinculo:l.vinculo,colaborador_id:l.colaborador_id,ordem:l.ordem,grupo:l.grupo||null,posicao:l.posicao||null,vaga_id:l.vaga_id||null,dias:l.dias}));
+      if(rows.length&&!(await dbw(sb.from('escala_linhas').insert(rows))))return;
+      fecharModal();toast('Proposta ajustada à lei criada.');ES.id=r.id;await load(['escalas','escala_linhas','vagas','quadro_previsto','alertas']);rhEscalas()}});
+}
+// ---------- sexo no cadastro (regra do domingo) ----------
+const esSugSexo=n=>{const p=esNorm(String(n||'').trim().split(/\s+/)[0]);return /a$|(^(ingrid|raquel|isabel|beatriz|rute|carmen|alice|lis|ester|mirian|miriam|thais|tais|ines|nicole|gabrielle|michele|michelle|daniele|danielle|jaqueline|rose|cleide|ivone|simone|adriane|eliane|viviane|cristiane|josiane|luciane|liliane|solange|marlene|irene|ariane|kelly|evelyn|emily|nathaly|natali|kethelen|ketlen|raissa|yasmin|jasmin|lais|thamires|tamires|mabi|gisele|raiane|aline|claudiene|mariane|roseli|stefany|stephany|francielly|franciele|gabrielly|gabriely|grazi|dani|kimberly|beatriz|jessica|jennifer|ellen|helen|suelen|giovanne|joyce|ruth|elaine|vivian)$)/.test(p)&&!/^(luca|josua|joshua|nikita|andrea|elia|jonatha|natha|ezequia)$/.test(p)?'F':'M'};
+function esSexoModal(){
+  const ps=(S.db.colaboradores||[]).filter(c=>!c.desligamento&&!c.sexo&&(c.loja_id?P.editar(c.loja_id):P.gestor)).sort((a,b)=>(a.loja_id||'').localeCompare(b.loja_id||'')||a.nome.localeCompare(b.nome));
+  if(!ps.length){toast('Todos os colaboradores ativos já têm o sexo informado.');return}
+  modal(`<h3>Sexo no cadastro <small>${ps.length} ${ps.length>1?'pessoas':'pessoa'}</small></h3>
+    <p class="small muted">Usado só para a regra do domingo de folga (mulheres a cada 2 semanas). A sugestão vem do primeiro nome: <b>confira antes de salvar</b>.</p>
+    <div class="es-sx">${ps.map(c=>{const g=esSugSexo(c.nome);return `<div class="es-sx-i"><span><b>${esc(c.nome)}</b><small>${esc(c.loja_id?lojaNome(c.loja_id):(c.setor||''))} · ${esc(c.cargo_folha||c.cargo||'')}</small></span>
+      <div class="subnav" data-sx="${c.id}"><button data-v="F" class="${g==='F'?'on':''}">Feminino</button><button data-v="M" class="${g==='M'?'on':''}">Masculino</button></div></div>`}).join('')}</div>
+    <div class="actions mt"><button class="btn" onclick="fecharModal()">Cancelar</button><button class="btn pri" id="sxOk">Salvar</button></div>`,b=>{
+    b.querySelectorAll('[data-sx] button').forEach(x=>x.onclick=()=>{x.parentNode.querySelectorAll('button').forEach(y=>y.classList.toggle('on',y===x))});
+    b.querySelector('#sxOk').onclick=async()=>{busy(true);let ok=0,er=0;
+      for(const el of b.querySelectorAll('[data-sx]')){const v=(el.querySelector('button.on')||{}).dataset;if(!v||!v.v)continue;const {error}=await sb.from('colaboradores').update({sexo:v.v}).eq('id',+el.dataset.sx);error?er++:ok++}
+      busy(false);toast(er?`${ok} salvos, ${er} com erro.`:`${ok} cadastros atualizados.`);fecharModal();await load(['colaboradores']);rhEscalas()}});
+}
+
 // ---------- 5x2 obrigatória ----------
 function esHorario(l){const f={};Object.values(l.dias||{}).forEach(v=>{const t=esTurno(v);if(t.t==='trab')f[v]=(f[v]||0)+1});const v=Object.keys(f).sort((a,b)=>f[b]-f[a])[0];if(!v)return '';const t=esTurno(v);
   return `${esHC(t.ini)}–${esHC(t.fim)}${t.segs.length>1?` · pausa ${esHC(t.segs[0][1])}–${esHC(t.segs[1][0])}`:''} · ${esHoras(t.min)}`}
 function esPoliticaHtml(e){
   const pol=ES_POL(),h=isoHoje(),dO=esDifD(pol.obrigatoria,h),dI=esDifD(pol.implantacao,h);
   const lj=LOJAS.filter(l=>['operando','inauguracao'].includes(l.status)&&(P.gestor||P.veTudo||S.minhas.includes(l.id)));
-  const chips=lj.map(l=>{const x=(S.db.escalas||[]).find(z=>z.unidade===l.id&&esC4(z)&&['vigente','planejada'].includes(z.tipo)),vg=x?esLinhas(x.id).filter(y=>y.vinculo==='Vaga aberta').length:0;
-    return `<button class="es-pol-ch ${x?(vg?'warn':'ok'):'bad'} ${l.id===e.unidade?'on':''}" data-pol="${l.id}" title="${x?'Escala 5x2 lançada'+(vg?` · ${vg} posições a contratar`:''):'Escala 5x2 ainda não lançada'}"><i>${x?(vg?'!':'✓'):'✕'}</i><span><b>${esc(l.nome)}</b><small>${x?(vg?`lançada · ${vg} a contratar`:'lançada e completa'):'não lançada'}</small></span></button>`}).join('');
+  const chips=lj.map(l=>{const x=(S.db.escalas||[]).find(z=>z.unidade===l.id&&esC4(z)&&['vigente','planejada'].includes(z.tipo)),xl=x?esLinhas(x.id):[],vg=xl.filter(y=>y.vinculo==='Vaga aberta').length;
+    const lei=x?(()=>{const out=[],cs=esCols(x,xl);esRegrasLei(x,xl,cs,xl.filter(y=>y.vinculo==='CLT'||(y.vinculo==='Vaga aberta'&&!/Intermit|Horista|Refor/i.test((y.posicao||'')+' '+(y.funcao||'')))),(n,r,d)=>out.push(n));return out.filter(n=>n==='bad').length})():0;
+    const st=!x?'bad':lei?'bad':vg?'warn':'ok', tx=!x?'não lançada':lei?`${lei} ${lei>1?'regras':'regra'} da lei fora`+(vg?` · ${vg} a contratar`:''):vg?`lançada · ${vg} a contratar`:'lançada e completa';
+    return `<button class="es-pol-ch ${st} ${l.id===e.unidade?'on':''}" data-pol="${l.id}" title="${esc(tx)}"><i>${!x||lei?'✕':vg?'!':'✓'}</i><span><b>${esc(l.nome)}</b><small>${tx}</small></span></button>`}).join('');
   const prazo=dO>0?`<b>${dO}</b><span>${dO>1?'dias':'dia'} para a obrigatoriedade</span>`:`<b>✓</b><span>em vigor desde ${fmtD(pol.obrigatoria)}</span>`;
   return `<div class="card es-pol"><div class="es-pol-top"><div class="es-pol-l"><div class="es-pol-tag">Obrigatório · nível Brasil</div>
     <div class="es-pol-t">Escala 5x2 em todas as operações</div>
-    <div class="es-pol-s">${dI>0?`Implantação em <b>${fmtD(pol.implantacao)}</b>. `:`Implantada em ${fmtD(pol.implantacao)}. `}A partir de <b>${fmtD(pol.obrigatoria)}</b> toda loja roda e lança no portal a escala <b>5x2</b>: 5 dias de trabalho, 2 folgas por semana, 44h semanais e pelo menos 1 domingo de folga no ciclo de 4 semanas.</div></div>
+    <div class="es-pol-s">${pol.implantacao!==pol.obrigatoria?(dI>0?`Implantação em <b>${fmtD(pol.implantacao)}</b>. `:`Implantada em ${fmtD(pol.implantacao)}. `):''}${dO>0?'A partir de':'Desde'} <b>${fmtD(pol.obrigatoria)}</b> toda loja roda e lança no portal a escala <b>5x2</b>: 5 dias de trabalho e 2 folgas por semana, até <b>42h semanais</b> (no máximo 8h24 por dia), 11h de descanso entre jornadas e intervalo de 1h a 2h. Domingo de folga: <b>mulheres a cada 2 semanas</b> e homens a cada 3. A partir de ${fmtD((pol.fase2||{}).data||'2027-12-16')} o limite cai para 40h.</div></div>
     <div class="es-pol-c">${prazo}</div></div>
-    <div class="es-pol-lj">${chips}</div></div>`;
+    <div class="es-pol-lj">${chips}</div>${(()=>{const pe=esPodeEditar(e.unidade),sx=(S.db.colaboradores||[]).filter(c=>!c.desligamento&&!c.sexo&&(c.loja_id?P.editar(c.loja_id):P.gestor)).length;
+      return pe&&(sx||(esC4(e)&&e.tipo!=='arquivada'))?`<div class="es-pol-ac">${esC4(e)&&e.tipo!=='arquivada'?'<button class="btn sm pri" id="esLei">Gerar versão ajustada à lei (42h e domingos)</button>':''}${sx?`<button class="btn sm" id="esSx">Informar sexo de ${sx} ${sx>1?'pessoas':'pessoa'}</button>`:''}</div>`:''})()}</div>`;
 }
 
 // ---------- proposta pelos picos de venda ----------
@@ -501,7 +612,7 @@ function esPropostaHtml(e,ls,c){
     <div class="es-pp-wrap"><div>${svg}<div class="es-pp-leg"><span><i class="dem"></i>Demanda (índice do pico)</span><span><i class="pes"></i>Pessoas trabalhando</span><span><i class="alvo"></i>Ideal pela demanda</span>${fal.length?'<span><i class="gap"></i>Abaixo da curva</span>':''}</div></div>
       <div class="es-ins">${ins.map(x=>`<div class="es-in-i ${x.k}"><i>${x.k==='ok'?'✓':x.k==='b'?'!':x.k==='o'?'↓':'•'}</i><span>${esc(x.t)}</span></div>`).join('')}
         <p class="small muted">Ideal = demanda de cada 15 minutos × a equipe que a loja coloca no pico. Cozinha, expedição e gestão; estoque e limpeza ficam fora da conta.</p></div></div>
-    <details class="es-mdl" ${esC4(e)?'':'open'}><summary>Horários propostos para a escala 5x2 <small>44h por semana = 8h48 por dia em 5 dias · pausa sempre fora do pico</small></summary>
+    <details class="es-mdl" ${esC4(e)?'':'open'}><summary>Horários propostos para a escala 5x2 <small>42h por semana = 8h24 por dia em 5 dias · pausa sempre fora do pico</small></summary>
       <div class="tbl-wrap"><table class="es-mt"><tr><th>Posição</th><th>Horário</th><th>Horas/dia</th><th>Almoço</th><th>Jantar</th><th>Por que este horário</th></tr>${mdl}</table></div></details></div>`;
 }
 
