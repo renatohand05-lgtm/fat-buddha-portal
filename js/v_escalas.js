@@ -211,7 +211,7 @@ function rhEscalas(){
   const pend=ruins.length+av.length, saude=ruins.length?'bad':av.length?'warn':'ok';
   const uniNome=(esUnidades().find(u=>u.id===e.unidade)||{}).nome||e.unidade;
   const c4=esC4(e), wSel=c4?cDia.w:null;
-  $('#esCorpo').innerHTML=`${esPoliticaHtml(e)}
+  $('#esCorpo').innerHTML=`${esPoliticaHtml(e)}${typeof rcRedeHtml==='function'?rcRedeHtml():''}
   <div class="card es-hero mt">
     <div class="es-hero-l"><div class="cmg-eyebrow">Escala · ${esc(uniNome)}</div>
       <div class="es-hero-t">${esc(e.nome)} <span class="es-tipo ${e.tipo}">${ES_TIPO[e.tipo]}</span></div>
@@ -223,6 +223,7 @@ function rhEscalas(){
     ${c4?`<span class="es-wk"><span class="es-wk-m"><button data-mes="${addMes(ES.mes,-1)}" title="Mês anterior">‹</button><b>${esc(mesLongo(ES.mes))}</b><button data-mes="${addMes(ES.mes,1)}" title="Próximo mês">›</button></span>${esMesSemanas(e,ES.mes).map((x,i)=>`<button data-sem="${x.seg}" class="${x.seg===ES.sem?'on':''} ${x.antes?'antes':''}" title="${x.antes?'Antes do início do rodízio 5x2 ('+fmtD(e.inicio)+')':'Semana '+x.w+' do rodízio de 4 semanas'}"><b>Semana ${i+1}</b><small>${esDM(x.seg)} a ${esDM(esAddD(x.seg,6))}</small><em>${x.antes?'antes da 5x2':'rodízio · sem. '+x.w}</em></button>`).join('')}</span>`:''}</h3>
     ${c4&&esMesSemanas(e,ES.mes).find(x=>x.seg===ES.sem&&x.antes)?`<p class="small muted" style="margin:-4px 0 10px">O rodízio 5x2 começa em <b>${fmtD(e.inicio)}</b>. Nesta semana ainda vale a escala anterior; os dias abaixo mostram como ficaria pelo rodízio.</p>`:''}
     <div class="es-sem">${esSemanaHtml(e,colsV,dist)}</div></div>
+  ${c4?rcCardHtml(e,todas,esWdo(e,ES.sem),ES.sem):''}
 
   <div class="card mt es-tl-card"><h3>${esc(esDiaNome(cDia,e))}${esEhHoje(e,cDia)?' <span class="es-hoje">hoje</span>':''} <small>quem trabalha e em que horário</small>
     <span class="es-leg2"><i class="manha"></i>manhã<i class="meio"></i>intermediário<i class="noite"></i>noite<i class="dobra"></i>dobra</span></h3>
@@ -246,6 +247,7 @@ function rhEscalas(){
   </div>`;
   esLigar(e,todas,cols);
   $$('#esCorpo [data-dia]').forEach(b=>b.onclick=ev=>{ev.stopPropagation();if(b.dataset.dd){ES.sem=esSeg(b.dataset.dd);ES.mes=ymOf(b.dataset.dd)}ES.dia=b.dataset.dia;rhEscalas()});
+  if(typeof rcLigar==='function')rcLigar();
   $$('#esCorpo [data-sem]').forEach(b=>b.onclick=()=>{ES.sem=b.dataset.sem;ES.dia='w'+esWdo(e,ES.sem)+(cDia?cDia.d:'seg');rhEscalas()});
   $$('#esCorpo [data-mes]').forEach(b=>b.onclick=()=>{ES.mes=b.dataset.mes;ES.sem=null;ES.dia=null;rhEscalas()});
   $$('#esCorpo [data-pol]').forEach(b=>b.onclick=()=>{ES.uni=b.dataset.pol;ES.id=null;ES.quem=null;ES.edit=false;ES.sujo={};rhEscalas()});
