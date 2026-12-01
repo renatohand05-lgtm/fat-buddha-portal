@@ -78,6 +78,10 @@ const esPodeEditar=u=>u==='producao'?P.gestor:P.editar(u);
 function esDaUnidade(u){const ord={vigente:0,planejada:1,proposta:2,arquivada:3};return (S.db.escalas||[]).filter(e=>e.unidade===u).sort((a,b)=>ord[a.tipo]-ord[b.tipo]||(b.mes||'').localeCompare(a.mes||'')||a.nome.localeCompare(b.nome))}
 function esPadrao(u){const es=esDaUnidade(u),m=ymOf(isoHoje());return es.find(e=>esC4(e)&&['vigente','planejada'].includes(e.tipo))||es.find(e=>e.tipo==='vigente'&&e.mes===m)||es.find(e=>e.tipo==='vigente')||es[0]||null}
 const esC4=e=>!!e&&e.modelo==='ciclo4';
+const esSeg=iso=>{let d=iso;while(new Date(d+'T12:00').getDay()!==1)d=esAddD(d,-1);return d};
+const esWdo=(e,iso)=>{const df=esDifD(iso,e.inicio||'2026-12-14');return ((Math.floor(df/7)%4)+4)%4+1};
+function esMesSemanas(e,mes){const [y,m]=mes.split('-').map(Number),ult=`${mes}-${String(new Date(y,m,0).getDate()).padStart(2,'0')}`,r=[];
+  for(let s_=esSeg(mes+'-01');s_<=ult;s_=esAddD(s_,7))r.push({seg:s_,w:esWdo(e,s_),antes:!!e.inicio&&esAddD(s_,6)<e.inicio});return r}
 const esAddD=(iso,n)=>{const d=new Date(iso+'T12:00');d.setDate(d.getDate()+n);return d.toISOString().slice(0,10)};
 const esDifD=(a,b)=>Math.round((new Date(a+'T12:00')-new Date(b+'T12:00'))/864e5);
 const esDM=iso=>iso.slice(8,10)+'/'+iso.slice(5,7);
@@ -193,8 +197,14 @@ function rhEscalas(){
       <p class="small muted" style="margin:-4px 0 12px">Formato do horário: entrada-pausa/volta-saída, ex.: <b>7-13/14-15:20</b>. Escreva <b>FOLGA</b> ou <b>FÉRIAS</b>; acrescente <b>(D)</b> na dobra.</p>
       ${esGradeHtml(e,ls,cols)}</div>`;
     esLigar(e,todas,cols);return}
+  // rodízio: as semanas do mês do calendário (4 ou 5), cada uma ligada à semana do ciclo de 4 semanas
+  let colsV=cols;
+  if(esC4(e)){if(!ES.mes)ES.mes=ymOf(isoHoje());const ws=esMesSemanas(e,ES.mes);
+    if(!ES.sem||!ws.some(x=>x.seg===ES.sem)){const h=esSeg(isoHoje());ES.sem=(ws.find(x=>x.seg===h)||ws.find(x=>!x.antes)||ws[0]).seg;ES.dia=null}
+    const w=esWdo(e,ES.sem);if(!ES.dia||!ES.dia.startsWith('w'+w)){const h=isoHoje(),d=h>=ES.sem&&h<=esAddD(ES.sem,6)?ES_DK[esDifD(h,ES.sem)]:(ES.dia?ES.dia.slice(2):'seg');ES.dia='w'+w+d}
+    colsV=cols.map(c=>{if(c.w!==w)return c;const dt=esAddD(ES.sem,ES_DK.indexOf(c.d));return Object.assign({},c,{date:dt,l:`${ES_DC[c.d]} ${dt.slice(8,10)}`})})}
   if(!ES.dia||!cols.some(c=>c.k===ES.dia))ES.dia=esDiaPadrao(e,cols);
-  const regras=esRegras(e,todas,cols), dist=esDistrib(ls,cols), cDia=cols.find(c=>c.k===ES.dia);
+  const regras=esRegras(e,todas,cols), dist=esDistrib(ls,cols), cDia=colsV.find(c=>c.k===ES.dia);
   const clt=todas.filter(l=>l.vinculo==='CLT'),fr=todas.filter(l=>/Freelancer/.test(l.vinculo)),vg=todas.filter(l=>/Vaga|definir/.test(l.vinculo));
   const ruins=regras.filter(r=>r.nivel==='bad'),av=regras.filter(r=>r.nivel==='warn'),okr=regras.filter(r=>r.nivel==='ok');
   const hMed=clt.length?sum(clt,l=>{const w=esSemanas(l,cols);return w.length?sum(w,s=>s.min)/w.length:0})/clt.length:0;
@@ -210,12 +220,13 @@ function rhEscalas(){
   </div>
 
   <div class="card mt"><h3>Como está a semana <small>toque num dia para ver quem trabalha</small>
-    ${c4?`<span class="es-wk">${[1,2,3,4].map(w=>{const a=cols.find(c=>c.w===w);return `<button data-dia="w${w}${cDia.d}" class="${w===wSel?'on':''}"><b>Semana ${w}</b><small>${esDM(a.date)} a ${esDM(esAddD(a.date,6))}</small></button>`}).join('')}</span>`:''}</h3>
-    <div class="es-sem">${esSemanaHtml(e,cols,dist)}</div></div>
+    ${c4?`<span class="es-wk"><span class="es-wk-m"><button data-mes="${addMes(ES.mes,-1)}" title="Mês anterior">‹</button><b>${esc(mesLongo(ES.mes))}</b><button data-mes="${addMes(ES.mes,1)}" title="Próximo mês">›</button></span>${esMesSemanas(e,ES.mes).map((x,i)=>`<button data-sem="${x.seg}" class="${x.seg===ES.sem?'on':''} ${x.antes?'antes':''}" title="${x.antes?'Antes do início do rodízio 5x2 ('+fmtD(e.inicio)+')':'Semana '+x.w+' do rodízio de 4 semanas'}"><b>Semana ${i+1}</b><small>${esDM(x.seg)} a ${esDM(esAddD(x.seg,6))}</small><em>${x.antes?'antes da 5x2':'rodízio · sem. '+x.w}</em></button>`).join('')}</span>`:''}</h3>
+    ${c4&&esMesSemanas(e,ES.mes).find(x=>x.seg===ES.sem&&x.antes)?`<p class="small muted" style="margin:-4px 0 10px">O rodízio 5x2 começa em <b>${fmtD(e.inicio)}</b>. Nesta semana ainda vale a escala anterior; os dias abaixo mostram como ficaria pelo rodízio.</p>`:''}
+    <div class="es-sem">${esSemanaHtml(e,colsV,dist)}</div></div>
 
   <div class="card mt es-tl-card"><h3>${esc(esDiaNome(cDia,e))}${esEhHoje(e,cDia)?' <span class="es-hoje">hoje</span>':''} <small>quem trabalha e em que horário</small>
     <span class="es-leg2"><i class="manha"></i>manhã<i class="meio"></i>intermediário<i class="noite"></i>noite<i class="dobra"></i>dobra</span></h3>
-    ${esTimelineHtml(e,ls,cDia,dist,cols)}</div>
+    ${esTimelineHtml(e,ls,cDia,dist,colsV)}</div>
 
   ${esPropostaHtml(e,ls,cDia)}
 
@@ -234,7 +245,9 @@ function rhEscalas(){
       <ul class="es-ul">${ES_ORIENT.todos.map(r=>`<li>${esc(r[0])}</li>`).join('')}</ul></div>
   </div>`;
   esLigar(e,todas,cols);
-  $$('#esCorpo [data-dia]').forEach(b=>b.onclick=ev=>{ev.stopPropagation();ES.dia=b.dataset.dia;rhEscalas()});
+  $$('#esCorpo [data-dia]').forEach(b=>b.onclick=ev=>{ev.stopPropagation();if(b.dataset.dd){ES.sem=esSeg(b.dataset.dd);ES.mes=ymOf(b.dataset.dd)}ES.dia=b.dataset.dia;rhEscalas()});
+  $$('#esCorpo [data-sem]').forEach(b=>b.onclick=()=>{ES.sem=b.dataset.sem;ES.dia='w'+esWdo(e,ES.sem)+(cDia?cDia.d:'seg');rhEscalas()});
+  $$('#esCorpo [data-mes]').forEach(b=>b.onclick=()=>{ES.mes=b.dataset.mes;ES.sem=null;ES.dia=null;rhEscalas()});
   $$('#esCorpo [data-pol]').forEach(b=>b.onclick=()=>{ES.uni=b.dataset.pol;ES.id=null;ES.quem=null;ES.edit=false;ES.sujo={};rhEscalas()});
   const iv=$('#esIrVg');if(iv)iv.onclick=()=>{rhSub='vagas';const r=$('#rhLoja');if(r&&[...r.options].some(o=>o.value===e.unidade))r.value=e.unidade;renderRH()};
   $('#esIrAt').onclick=()=>$("#esAtn").scrollIntoView({behavior:'smooth',block:'start'});
@@ -308,7 +321,7 @@ function esGradeHtml(e,ls,cols){
   const ed=ES.edit,c4=!!(cols[0]&&cols[0].w);
   const cab=c4?`<tr class="es-wh"><th class="es-nm"></th>${[1,2,3,4].map(w=>{const a=cols.find(c=>c.w===w);return `<th colspan="7" class="wk">Semana ${w} <span>${esDM(a.date)}–${esDM(esAddD(a.date,6))}</span></th>`}).join('')}<th></th>${ed?'<th></th>':''}</tr>`:'';
   return `${ed?`<datalist id="esTurnos">${['FOLGA','FÉRIAS'].concat(turnos.filter(t=>!/^F(OLGA|ÉRIAS)/i.test(t))).map(t=>`<option value="${esc(t)}">`).join('')}</datalist>`:''}
-  <div class="tbl-wrap es-gw"><table class="es-g ${ed?'ed':''} ${c4?'c4':''}">${cab}<tr class="es-dh"><th class="es-nm">Pessoa</th>${cols.map(c=>`<th class="${c.dom?'dom':''} ${c.d==='seg'?'w0':''} ${!ed&&c.k===ES.dia?'sel':''}" ${ed?'':`data-dia="${c.k}"`}>${c4?`${ES_DC[c.d].slice(0,1)}<small>${c.date.slice(8,10)}</small>`:c.l}</th>`).join('')}<th class="num" title="média das semanas do mês">h/sem</th>${ed?'<th></th>':''}</tr>
+  <div class="tbl-wrap es-gw"><table class="es-g ${ed?'ed':''} ${c4?'c4':''}">${cab}<tr class="es-dh"><th class="es-nm">Pessoa</th>${cols.map(c=>`<th class="${c.dom?'dom':''} ${c.d==='seg'?'w0':''} ${!ed&&c.k===ES.dia?'sel':''}" ${ed?'':`data-dia="${c.k}"${c.date?` data-dd="${c.date}"`:''}`}>${c4?`${ES_DC[c.d].slice(0,1)}<small>${c.date.slice(8,10)}</small>`:c.l}</th>`).join('')}<th class="num" title="média das semanas do mês">h/sem</th>${ed?'<th></th>':''}</tr>
   ${(c4?[...new Set(ls.map(l=>l.grupo||l.setor))]:setores).map(s=>{const doG=l=>c4?(l.grupo||l.setor)===s:l.setor===s;return `<tr class="es-sg"><td colspan="${cols.length+2+(ed?1:0)}">${esc(s)} <span class="muted">· ${ls.filter(doG).length}</span></td></tr>`+ls.filter(doG).map(l=>{const c=esColab(l.colaborador_id),w=esSemanas(l,cols),hm=w.length?sum(w,x=>x.min)/w.length:0,mx=w.length?Math.max(...w.map(x=>x.min)):0,d=ES.sujo[l.id]||{},dias=Object.assign({},l.dias||{},d.dias||{});
     const fun=l.funcao||(c?(c.cargo_folha||c.cargo):'')||'';
     return `<tr class="${esFree(l)?'fr':''}">
@@ -617,7 +630,7 @@ function esPropostaHtml(e,ls,c){
 }
 
 function initEscalas(){
-  $('#esUni').onchange=ev=>{ES.uni=ev.target.value;ES.id=null;ES.quem=null;ES.edit=false;ES.sujo={};rhEscalas()};
+  $('#esUni').onchange=ev=>{ES.uni=ev.target.value;ES.id=null;ES.sem=null;ES.quem=null;ES.edit=false;ES.sujo={};rhEscalas()};
   $('#esEsc').onchange=ev=>{if(ES.edit&&Object.keys(ES.sujo).length&&!confirm('Descartar as alterações não salvas?')){ev.target.value=ES.id;return}ES.id=+ev.target.value;ES.quem=null;ES.edit=false;ES.sujo={};rhEscalas()};
   $$('#esSet button').forEach(b=>b.onclick=()=>{ES.setor=b.dataset.s;ES.quem=null;rhEscalas()});
   $('#esEditar').onclick=()=>{if(ES.edit&&Object.keys(ES.sujo).length&&!confirm('Sair da edição sem salvar?'))return;ES.edit=!ES.edit;ES.sujo={};rhEscalas()};
