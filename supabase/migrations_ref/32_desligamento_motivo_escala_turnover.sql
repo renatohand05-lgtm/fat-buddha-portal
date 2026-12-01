@@ -1,0 +1,8 @@
+-- 32 · saída de colaborador com motivo; escala e turnover automáticos
+-- colaboradores.motivo_desligamento (Pedido de demissão, Dispensa sem/por justa causa, Fim do contrato de experiência,
+--   Acordo entre as partes, Abandono de emprego, Transferência, Outro) e obs_desligamento.
+-- tg_colab_escala (before update/delete): quem é desligado, excluído ou transferido vira "A contratar" nas escalas em uso
+--   (ciclo 4 semanas ou mês atual/futuro; transferência só na loja de origem).
+-- rh_mov_recalc(loja, mes) + tg_colab_turnover: a partir de 2026-12, headcount médio, admissões e desligamentos
+--   (sem transferências) de rh_movimentos saem do cadastro; faltas seguem manuais; dias previstos estimados em 22/pessoa.
+-- Corpo completo aplicado via migrações 32_desligamento_motivo_escala_turnover e 32b_rh_mov_recalc_fix.

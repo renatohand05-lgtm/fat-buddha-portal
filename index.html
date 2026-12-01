@@ -608,7 +608,7 @@
             <label class="f">Dias de falta<input class="inp" type="number" id="mvFa" value="0"></label>
             <label class="f">Dias previstos<input class="inp" type="number" id="mvPr" placeholder="headcount × 26"></label>
           </div>
-          <div class="actions mt"><span class="small muted" style="margin-right:auto" id="mvPrev">Turnover = ((admissões + desligamentos) ÷ 2) ÷ headcount médio · Absenteísmo = dias de falta ÷ dias previstos</span><button class="btn pri" id="mvSave">Salvar mês</button></div>
+          <div class="actions mt"><span class="small muted" style="margin-right:auto" id="mvPrev">Turnover = ((admissões + desligamentos) ÷ 2) ÷ headcount médio · Absenteísmo = dias de falta ÷ dias previstos · a partir de dez/2026 headcount, admissões e desligamentos saem do cadastro sozinhos; aqui lance as faltas</span><button class="btn pri" id="mvSave">Salvar mês</button></div>
         </div>
         <div class="card mt"><h3>Turnover por loja <small>% ao mês</small></h3><div class="tbl-wrap"><table id="tTurnLoja"></table></div></div>
         <div class="card mt"><h3>Absenteísmo por loja <small>% ao mês</small></h3><div class="tbl-wrap"><table id="tAbsLoja"></table></div></div>
@@ -616,6 +616,7 @@
           <div class="card"><h3>Histórico de turnover <small>rede em destaque</small></h3><div class="chart"><canvas id="cTurn"></canvas></div></div>
           <div class="card"><h3>Histórico de absenteísmo</h3><div class="chart"><canvas id="cAbs"></canvas></div></div>
         </div>
+        <div class="card mt"><h3>Saídas por motivo <small>vem do cadastro: toda saída registrada em Quadro de pessoal entra aqui e no turnover do mês</small></h3><div id="mvSaidas"></div></div>
         <div class="card mt"><h3>Lançamentos <small><button class="btn sm" id="mvCsv">Exportar CSV</button></small></h3><div class="tbl-wrap" style="max-height:380px;overflow:auto"><table id="tMov"></table></div></div>
       </div>
 

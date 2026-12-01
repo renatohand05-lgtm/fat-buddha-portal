@@ -42,7 +42,7 @@ function rhQuadro(){
     CARGOS.map(c=>{const g=ps.filter(p=>p.cargo===c);if(!g.length)return '';const m=g.map(p=>mesesCasa(p.admissao)).filter(x=>x!=null);return `<tr><td><b>${c}</b></td><td class="num">${g.length}${m.length<g.length?` <span class="small muted">(${g.length-m.length} sem data)</span>`:''}</td><td class="num">${m.length?casaTxt(Math.round(sum(m)/m.length)):'—'}</td><td class="num">${m.filter(x=>x<6).length}</td><td class="num">${m.filter(x=>x>=6&&x<12).length}</td><td class="num">${m.filter(x=>x>=12).length}</td></tr>`}).join(''):'<tr><td><div class="empty">Nenhum colaborador cadastrado nesta seleção.</div></td></tr>';
   const fil=$('#coFil').value, all=(S.db.colaboradores||[]).filter(p=>ids.includes(p.loja_id)&&(fil==='todos'||(fil==='ativos'?ativo(p):!ativo(p))));
   $('#tCol').innerHTML=all.length?`<tr><th>Nome</th><th>Cargo</th><th>Loja</th><th>Admissão</th><th>Tempo de casa</th><th>Situação</th><th></th></tr>`+
-    all.sort((a,b)=>CARGOS.indexOf(a.cargo)-CARGOS.indexOf(b.cargo)||a.nome.localeCompare(b.nome)).map(p=>`<tr><td><b>${esc(p.nome)}</b>${p.contrato?` <span class="tag">${p.contrato}</span>`:''}</td><td>${esc(p.cargo)}${p.cargo_folha&&p.cargo_folha!==p.cargo?`<br><span class="small muted">${esc(p.cargo_folha)}</span>`:''}</td><td>${esc(lojaNome(p.loja_id))}</td><td>${p.admissao?fmtD(p.admissao):'<span class="muted">sem data</span>'}</td><td>${casaTxt(mesesCasa(p.admissao,p.desligamento&&!ativo(p)?p.desligamento:null))}</td><td>${ativo(p)?'<span class="sem s-ok" style="min-width:0">Ativo</span>':`<span class="sem s-neu" style="min-width:0">Desligado em ${fmtD(p.desligamento)}</span>`}</td><td class="num">${P.editar(p.loja_id)?`<button class="btn sm" data-coe="${p.id}">Editar</button>`:''}</td></tr>`).join('')
+    all.sort((a,b)=>CARGOS.indexOf(a.cargo)-CARGOS.indexOf(b.cargo)||a.nome.localeCompare(b.nome)).map(p=>`<tr><td><b>${esc(p.nome)}</b>${p.contrato?` <span class="tag">${p.contrato}</span>`:''}</td><td>${esc(p.cargo)}${p.cargo_folha&&p.cargo_folha!==p.cargo?`<br><span class="small muted">${esc(p.cargo_folha)}</span>`:''}</td><td>${esc(lojaNome(p.loja_id))}</td><td>${p.admissao?fmtD(p.admissao):'<span class="muted">sem data</span>'}</td><td>${casaTxt(mesesCasa(p.admissao,p.desligamento&&!ativo(p)?p.desligamento:null))}</td><td>${ativo(p)?'<span class="sem s-ok" style="min-width:0">Ativo</span>':`<span class="sem s-neu" style="min-width:0">Desligado em ${fmtD(p.desligamento)}</span>${p.motivo_desligamento?`<br><span class="small muted">${esc(p.motivo_desligamento)}</span>`:`<br><button class="es-lk" data-coe="${p.id}" style="color:#ffd27a">informar motivo →</button>`}`}</td><td class="num">${P.editar(p.loja_id)?`<button class="btn sm" data-coe="${p.id}">Editar</button>`:''}</td></tr>`).join('')
     :'<tr><td><div class="empty">Nenhum colaborador nesta seleção.</div></td></tr>';
   $('#tCol').querySelectorAll('[data-coe]').forEach(b=>b.onclick=()=>editarColab(+b.dataset.coe));
 }
@@ -59,9 +59,12 @@ function editarColab(id){
       <label class="f">Admissão<input class="inp" type="date" id="mAdm" value="${p.admissao||''}"></label>
       <label class="f">Fim da experiência<input class="inp" type="date" id="mExp" value="${p.fim_experiencia||''}"></label>
       <label class="f">Data de desligamento<input class="inp" type="date" id="mDes" value="${p.desligamento||''}"></label>
+      <label class="f ${p.desligamento?'':'hidden'}" id="mMotL">Motivo da saída<select class="inp" id="mMot"><option value="">— escolha —</option>${MOT_SAIDA.concat(p.motivo_desligamento==='Transferência'?['Transferência']:[]).map(m=>`<option ${m===p.motivo_desligamento?'selected':''}>${m}</option>`).join('')}</select></label>
+      <label class="f ${p.desligamento?'':'hidden'}" id="mMoL" style="grid-column:1/-1">Observação da saída<input class="inp" id="mMo" value="${esc(p.obs_desligamento||'')}"></label>
     </div>
-    <p class="small muted mt">Ao informar a data de desligamento o colaborador sai do quadro ativo; o histórico é mantido. Para registrar o desligamento no turnover, lance o mês em "Turnover e absenteísmo".</p>
-    <div class="actions mt">${P.gestor?'<button class="btn" id="mDel">Excluir cadastro</button>':''}<button class="btn pri" id="mOk">Salvar</button></div>`,el=>{
+    <p class="small muted mt">A saída entra sozinha no turnover do mês, abre a vaga de reposição quando a loja fica abaixo do quadro ideal e troca a pessoa por "A contratar" nas escalas.</p>
+    <div class="actions mt">${!p.desligamento&&(P.gestor||(p.loja_id&&P.editar(p.loja_id)))?'<button class="btn" id="mDel">Remover do quadro</button>':''}<button class="btn pri" id="mOk">Salvar</button></div>`,el=>{
+    const dsI=el.querySelector('#mDes');dsI.oninput=()=>{['#mMotL','#mMoL'].forEach(q=>el.querySelector(q).classList.toggle('hidden',!dsI.value))};
     el.querySelector('#mX').onclick=fecharModal;
     const lj=el.querySelector('#mLoja'), cg=el.querySelector('#mCargo');
     const cargos=()=>{const m=lj.value.startsWith('m:'), cur=cg.value||p.cargo;
@@ -69,14 +72,15 @@ function editarColab(id){
     lj.onchange=cargos; el.querySelector('#mCf').oninput=()=>{if(lj.value.startsWith('m:'))cargos()}; cargos();
     el.querySelector('#mOk').onclick=async()=>{const lv=lj.value, m=lv.startsWith('m:'), cf=el.querySelector('#mCf').value.trim()||null;
       const u={nome:el.querySelector('#mNome').value.trim(),setor:m?lv.slice(2):'loja',loja_id:m?null:lv,cargo:m?(cf||p.cargo):cg.value,cargo_folha:cf,contrato:el.querySelector('#mCt').value||null,
-        admissao:el.querySelector('#mAdm').value||null,fim_experiencia:el.querySelector('#mExp').value||null,desligamento:el.querySelector('#mDes').value||null,sexo:el.querySelector('#mSx').value||null};
+        admissao:el.querySelector('#mAdm').value||null,fim_experiencia:el.querySelector('#mExp').value||null,desligamento:el.querySelector('#mDes').value||null,sexo:el.querySelector('#mSx').value||null,
+        motivo_desligamento:el.querySelector('#mDes').value?(el.querySelector('#mMot').value||null):null,obs_desligamento:el.querySelector('#mDes').value?(el.querySelector('#mMo').value.trim()||null):p.obs_desligamento||null};
+      if(u.desligamento&&!u.motivo_desligamento){toast('Escolha o motivo da saída: ele alimenta o turnover.');el.querySelector('#mMot').focus();return}
       if(!u.nome){toast('O nome é obrigatório.');return}
       if(u.desligamento&&u.admissao&&u.desligamento<u.admissao){toast('O desligamento não pode ser antes da admissão.');return}
       if(u.fim_experiencia&&u.admissao&&u.fim_experiencia<u.admissao){toast('O fim da experiência não pode ser antes da admissão.');return}
-      if(await dbw(sb.from('colaboradores').update(u).eq('id',id),'Colaborador atualizado.')){fecharModal();await load(['colaboradores','colaboradores_folha','ninebox_historico','alertas','vagas','quadro_previsto']);renderRH();
+      if(await dbw(sb.from('colaboradores').update(u).eq('id',id),'Colaborador atualizado.')){fecharModal();await load(['colaboradores','colaboradores_folha','ninebox_historico','alertas','vagas','quadro_previsto','rh_movimentos','escala_linhas']);renderRH();
         if(!p.desligamento&&u.desligamento&&u.loja_id&&P.editar(u.loja_id)&&!vagasAnd().some(v=>v.substitui_id===id)){const RC=cfg('escala_racional');if(RC&&RC.ideal&&RC.ideal[u.loja_id]&&/cozinh|l[ií]der|expedidor|gerente/i.test(u.cargo||''))toast('A vaga de reposição foi aberta automaticamente pelo quadro ideal.');else setTimeout(()=>ofertaSubstituicao({...p,...u}),250)}}};
-    const d=el.querySelector('#mDel'); if(d) d.onclick=async()=>{if(!confirm('Excluir o cadastro apaga também as ocorrências e o histórico de nine box desta pessoa. Para quem saiu da empresa, prefira informar a data de desligamento. Excluir mesmo assim?'))return;
-      if(await dbw(sb.from('colaboradores').delete().eq('id',id),'Cadastro excluído.')){fecharModal();await load(['colaboradores','ocorrencias','ninebox_historico','vagas','quadro_previsto']);renderRH()}};
+    const d=el.querySelector('#mDel'); if(d) d.onclick=()=>{fecharModal();setTimeout(()=>removerColab(id),60)};
   });
 }
 function gerScore(id,mes=S.mes){
@@ -200,7 +204,47 @@ function initRH(){
   $('#pfCsv').onclick=()=>csv('avaliacao-gerentes-fat-buddha.csv',[['Período','Loja','Gerente','Vendas','Indicadores','Qualidade','Pessoas','Liderança','Score','Recomendação']].concat((S.db.avaliacoes_gerentes||[]).map(a=>{const c=a.componentes||{},g=(S.db.colaboradores||[]).find(x=>x.id===a.colaborador_id);return [a.periodo,lojaNome(a.loja_id),g?g.nome:'',c.vendas,c.ind,c.qual,c.pessoas,c.lider,a.score,a.recomendacao]})));
 }
 
+/* ================= RH: saída de colaboradores ================= */
+const MOT_SAIDA=['Pedido de demissão','Dispensa sem justa causa','Dispensa por justa causa','Fim do contrato de experiência','Acordo entre as partes','Abandono de emprego','Outro'];
+const motTipo=m=>m==='Pedido de demissão'||m==='Abandono de emprego'?'Voluntária':m==='Transferência'?'Transferência':m?'Involuntária':'Sem motivo';
+function removerColab(id){
+  const p=S.db.colaboradores.find(x=>x.id===id);if(!p)return;
+  const opts=[...MOT_SAIDA.map(m=>[m,m==='Outro'?'descreva na observação · entra no turnover':motTipo(m)==='Voluntária'?'saída voluntária · entra no turnover':'saída pela empresa · entra no turnover']),['Transferência','vai para outra unidade · não conta como saída da rede'],...(P.gestor?[['__apagar','cadastro errado ou duplicado · apaga o registro']]:[])];
+  modal(`<h3>Remover ${esc(p.nome)} do quadro</h3>
+    <p class="small muted">Qual o motivo? Ele alimenta o turnover e abre a vaga de reposição sozinho quando a loja fica abaixo do quadro ideal.</p>
+    <div class="rm-ops">${opts.map(([v,d],i)=>`<label class="rm-op"><input type="radio" name="rmMot" value="${esc(v)}" ${i===0?'':''}><span><b>${v==='__apagar'?'Cadastro errado ou duplicado':esc(v)}</b><small>${d}</small></span></label>`).join('')}</div>
+    <div class="form-row mt" style="grid-template-columns:1fr 1fr">
+      <label class="f" id="rmDtL">Data da saída<input class="inp" type="date" id="rmDt" value="${isoHoje()}"></label>
+      <label class="f hidden" id="rmLjL">Vai para<select class="inp" id="rmLj">${optLojas(lojasEditaveis().filter(l=>l.id!==p.loja_id),'')}</select></label>
+      <label class="f" style="grid-column:1/-1">Observação<input class="inp" id="rmObs" placeholder="Opcional: detalhes da saída"></label></div>
+    <div class="actions mt"><button class="btn" onclick="fecharModal()">Cancelar</button><button class="btn pri" id="rmOk">Confirmar</button></div>`,el=>{
+    const sel=()=>(el.querySelector('[name=rmMot]:checked')||{}).value;
+    el.querySelectorAll('[name=rmMot]').forEach(r=>r.onchange=()=>{const v=sel();el.querySelector('#rmLjL').classList.toggle('hidden',v!=='Transferência');el.querySelector('#rmDtL').classList.toggle('hidden',v==='__apagar')});
+    el.querySelector('#rmOk').onclick=async()=>{const v=sel(),obs=el.querySelector('#rmObs').value.trim()||null,dt=el.querySelector('#rmDt').value;
+      if(!v){toast('Escolha o motivo da saída.');return}
+      const fim=async msg=>{fecharModal();toast(msg);await load(['colaboradores','ocorrencias','ninebox_historico','vagas','quadro_previsto','rh_movimentos','escala_linhas','alertas']);renderRH()};
+      if(v==='__apagar'){if(!confirm('Apagar o cadastro de vez? Ocorrências e nine box desta pessoa também são apagados. Use só para cadastro errado ou duplicado.'))return;
+        if(await dbw(sb.from('colaboradores').delete().eq('id',id)))await fim('Cadastro apagado.');return}
+      if(v==='Transferência'){const lj=el.querySelector('#rmLj').value;if(!lj){toast('Escolha a unidade de destino.');return}
+        if(await dbw(sb.from('colaboradores').update({loja_id:lj,obs_desligamento:`Transferido de ${lojaNome(p.loja_id)} em ${fmtD(dt||isoHoje())}`+(obs?' · '+obs:'')}).eq('id',id)))await fim(`${p.nome} transferido(a) para ${lojaNome(lj)}. A escala da loja de origem ficou com a posição "A contratar".`);return}
+      if(!dt){toast('Informe a data da saída.');return}
+      if(p.admissao&&dt<p.admissao){toast('A saída não pode ser antes da admissão.');return}
+      if(await dbw(sb.from('colaboradores').update({desligamento:dt,motivo_desligamento:v,obs_desligamento:obs}).eq('id',id)))await fim(`Saída registrada (${v}). Turnover, vagas e escalas atualizados.`)};
+  });
+}
+
 /* ================= RH: turnover e absenteísmo ================= */
+function rhSaidas(ids){
+  const el=$('#mvSaidas');if(!el)return;
+  const ini=addMes(S.mes,-11)+'-01',sai=(S.db.colaboradores||[]).filter(p=>ids.includes(p.loja_id)&&p.desligamento&&p.desligamento>=ini&&p.desligamento.slice(0,7)<=S.mes).sort((a,b)=>b.desligamento.localeCompare(a.desligamento));
+  if(!sai.length){el.innerHTML='<div class="empty">Nenhuma saída registrada nos últimos 12 meses.</div>';return}
+  const cnt={};sai.forEach(p=>{const m=p.motivo_desligamento||'Sem motivo';cnt[m]=(cnt[m]||0)+1});
+  const tp={};sai.forEach(p=>{const t=motTipo(p.motivo_desligamento);tp[t]=(tp[t]||0)+1});
+  el.innerHTML=`<div class="rm-res">${Object.entries(tp).map(([t,n])=>`<span class="sem s-${t==='Voluntária'?'warn':t==='Involuntária'?'bad':'neu'}">${n} ${t.toLowerCase()}${n>1&&t!=='Sem motivo'&&t!=='Transferência'?'s':''}</span>`).join(' ')} <span class="small muted">· ${Object.entries(cnt).sort((a,b)=>b[1]-a[1]).map(([m,n])=>`${esc(m)}: ${n}`).join(' · ')}</span></div>
+    <div class="tbl-wrap mt" style="max-height:300px;overflow:auto"><table><tr><th>Data</th><th>Nome</th><th>Loja</th><th>Cargo</th><th>Motivo</th><th>Tipo</th><th>Tempo de casa</th></tr>
+    ${sai.map(p=>`<tr><td>${fmtD(p.desligamento)}</td><td><b>${esc(p.nome)}</b></td><td>${esc(lojaNome(p.loja_id))}</td><td>${esc(p.cargo_folha||p.cargo)}</td><td>${p.motivo_desligamento?esc(p.motivo_desligamento):`<button class="es-lk" data-mvc="${p.id}" style="color:#ffd27a">informar motivo →</button>`}${p.obs_desligamento?`<br><span class="small muted">${esc(p.obs_desligamento)}</span>`:''}</td><td>${motTipo(p.motivo_desligamento)}</td><td>${casaTxt(mesesCasa(p.admissao,p.desligamento))}</td></tr>`).join('')}</table></div>`;
+  el.querySelectorAll('[data-mvc]').forEach(b=>b.onclick=()=>editarColab(+b.dataset.mvc));
+}
 function rhMov(){
   const reg=S.db.rh_movimentos||[];
   const ids=rhIds().filter(id=>OPER.some(l=>l.id===id)||reg.some(r=>r.loja_id===id));
@@ -222,6 +266,7 @@ function rhMov(){
   $('#tMov').innerHTML=lst.length?`<tr><th>Mês</th><th>Loja</th><th class="num">Headcount</th><th class="num">Admissões</th><th class="num">Desligamentos</th><th class="num">Dias de falta</th><th class="num">Dias previstos</th><th class="num">Turnover</th><th class="num">Absenteísmo</th><th></th></tr>`+
     lst.map(r=>`<tr><td>${mesTxt(r.mes)}</td><td><b>${esc(lojaNome(r.loja_id))}</b></td><td class="num">${nf1.format(r.headcount).replace(',0','')}</td><td class="num">${r.admissoes}</td><td class="num">${r.desligamentos}</td><td class="num">${nf1.format(r.faltas).replace(',0','')}</td><td class="num">${nf0.format(r.dias_previstos)}</td><td class="num">${nf1.format(turnOf(r))}%</td><td class="num">${nf1.format(absOf(r))}%</td><td class="num">${P.excluir(r.loja_id)?`<button class="btn sm" data-mv="${r.loja_id}|${r.mes}">Excluir</button>`:''}</td></tr>`).join('')
     :'<tr><td><div class="empty">Nenhum lançamento.</div></td></tr>';
+  rhSaidas(ids);
   $('#tMov').querySelectorAll('[data-mv]').forEach(b=>b.onclick=async()=>{if(!confirm('Excluir este lançamento?'))return;const [l,m]=b.dataset.mv.split('|');if(await dbw(sb.from('rh_movimentos').delete().eq('loja_id',l).eq('mes',m),'Lançamento excluído.')){await load(['rh_movimentos']);rhMov()}});
 }
 function initMov(){

@@ -1323,3 +1323,10 @@ tr.ctg-atual td{background:rgba(242,179,61,.06)}
 .rc-in{width:64px;padding:5px 6px;text-align:center}
 .rc-sem{table-layout:fixed;min-width:620px}.rc-sem th:first-child{width:150px}
 .rc-rede .rc-t td small{display:inline;margin-left:1px}.rc-rede .rc-gap{display:inline;margin-left:6px}
+/* ---------- saída de colaborador ---------- */
+.rm-ops{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.rm-op{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:12px;padding:9px 11px;cursor:pointer;background:rgba(0,0,0,.15)}
+.rm-op:has(input:checked){border-color:var(--red);background:rgba(229,48,63,.10)}
+.rm-op input{margin-top:3px;accent-color:#e5303f}.rm-op span{display:flex;flex-direction:column}.rm-op small{font-size:11px;color:var(--muted)}
+.rm-res{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+@media (max-width:700px){.rm-ops{grid-template-columns:1fr}}
