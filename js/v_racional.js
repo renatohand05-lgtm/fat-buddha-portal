@@ -87,7 +87,7 @@ function rcParametros(){
     b.querySelector('#rcOk').onclick=async()=>{C.diaria_freela=Math.max(0,+b.querySelector('#rcDi').value||0);
       b.querySelectorAll('[data-p]').forEach(i=>{const [t,l,f,T]=i.dataset.p.split('.'),v=Math.max(0,Math.round(+i.value||0));
         if(t==='m'){C.minimos[l]=C.minimos[l]||{};C.minimos[l][f]=C.minimos[l][f]||{};C.minimos[l][f][T]=v}else{C.ideal[l]=C.ideal[l]||{};C.ideal[l][f]=v}});
-      if(await dbw(sb.from('config').upsert({chave:'escala_racional',valor:C}),'Parâmetros salvos.')){fecharModal();await load(['config']);rhEscalas()}}});
+      if(await dbw(sb.from('config').upsert({chave:'escala_racional',valor:C}),'Parâmetros salvos.')){fecharModal();await load(['config','vagas','quadro_previsto']);rhEscalas()}}});
 }
 function rcLigar(){
   $$('#rcCen button').forEach(b=>b.onclick=()=>{ES.rcen=b.dataset.c;rhEscalas()});

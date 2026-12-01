@@ -73,10 +73,10 @@ function editarColab(id){
       if(!u.nome){toast('O nome é obrigatório.');return}
       if(u.desligamento&&u.admissao&&u.desligamento<u.admissao){toast('O desligamento não pode ser antes da admissão.');return}
       if(u.fim_experiencia&&u.admissao&&u.fim_experiencia<u.admissao){toast('O fim da experiência não pode ser antes da admissão.');return}
-      if(await dbw(sb.from('colaboradores').update(u).eq('id',id),'Colaborador atualizado.')){fecharModal();await load(['colaboradores','colaboradores_folha','ninebox_historico','alertas']);renderRH();
-        if(!p.desligamento&&u.desligamento&&u.loja_id&&P.editar(u.loja_id)&&!vagasAnd().some(v=>v.substitui_id===id))setTimeout(()=>ofertaSubstituicao({...p,...u}),250)}};
+      if(await dbw(sb.from('colaboradores').update(u).eq('id',id),'Colaborador atualizado.')){fecharModal();await load(['colaboradores','colaboradores_folha','ninebox_historico','alertas','vagas','quadro_previsto']);renderRH();
+        if(!p.desligamento&&u.desligamento&&u.loja_id&&P.editar(u.loja_id)&&!vagasAnd().some(v=>v.substitui_id===id)){const RC=cfg('escala_racional');if(RC&&RC.ideal&&RC.ideal[u.loja_id]&&/cozinh|l[ií]der|expedidor|gerente/i.test(u.cargo||''))toast('A vaga de reposição foi aberta automaticamente pelo quadro ideal.');else setTimeout(()=>ofertaSubstituicao({...p,...u}),250)}}};
     const d=el.querySelector('#mDel'); if(d) d.onclick=async()=>{if(!confirm('Excluir o cadastro apaga também as ocorrências e o histórico de nine box desta pessoa. Para quem saiu da empresa, prefira informar a data de desligamento. Excluir mesmo assim?'))return;
-      if(await dbw(sb.from('colaboradores').delete().eq('id',id),'Cadastro excluído.')){fecharModal();await load(['colaboradores','ocorrencias','ninebox_historico']);renderRH()}};
+      if(await dbw(sb.from('colaboradores').delete().eq('id',id),'Cadastro excluído.')){fecharModal();await load(['colaboradores','ocorrencias','ninebox_historico','vagas','quadro_previsto']);renderRH()}};
   });
 }
 function gerScore(id,mes=S.mes){
@@ -134,7 +134,7 @@ function rhNine(){
   $('#tNine').innerHTML=ps.length?`<tr><th>Nome</th><th>Cargo</th><th>Loja</th><th>Tempo de casa</th><th>Desempenho</th><th>Potencial</th><th>Quadrante</th></tr>`+
     ps.sort((a,b)=>CARGOS.indexOf(a.cargo)-CARGOS.indexOf(b.cargo)||a.loja_id.localeCompare(b.loja_id)).map(p=>`<tr><td><b>${esc(p.nome)}</b></td><td>${esc(p.cargo)}</td><td>${esc(lojaNome(p.loja_id))}</td><td>${casaTxt(mesesCasa(p.admissao))}</td><td>${sel(p,'desempenho',p.desempenho)}</td><td>${sel(p,'potencial',p.potencial)}</td><td><span class="tag" style="color:${NB[p.desempenho+'-'+p.potencial][2]}">${NB[p.desempenho+'-'+p.potencial][0]}</span></td></tr>`).join('')
     :'<tr><td><div class="empty">Cadastre colaboradores em "Quadro de pessoal" para avaliá-los no nine box.</div></td></tr>';
-  $('#tNine').querySelectorAll('.nbsel').forEach(s=>s.onchange=async()=>{if(await dbw(sb.from('colaboradores').update({[s.dataset.f]:+s.value}).eq('id',s.dataset.id),'Avaliação atualizada.')){await load(['colaboradores','ninebox_historico']);rhNine()}});
+  $('#tNine').querySelectorAll('.nbsel').forEach(s=>s.onchange=async()=>{if(await dbw(sb.from('colaboradores').update({[s.dataset.f]:+s.value}).eq('id',s.dataset.id),'Avaliação atualizada.')){await load(['colaboradores','ninebox_historico','vagas','quadro_previsto']);rhNine()}});
   const ids=rhIds(), cb=Object.fromEntries((S.db.colaboradores||[]).map(c=>[c.id,c]));
   const hist=(S.db.ninebox_historico||[]).filter(x=>cb[x.colaborador_id]&&ids.includes(cb[x.colaborador_id].loja_id)&&x.ant_desempenho!=null).sort((a,b)=>b.em.localeCompare(a.em)).slice(0,200);
   $('#tNbHist').innerHTML=hist.length?`<tr><th>Quando</th><th>Colaborador</th><th>Loja</th><th>Antes</th><th>Depois</th></tr>`+hist.map(x=>{const c=cb[x.colaborador_id];return `<tr><td>${new Date(x.em).toLocaleString('pt-BR')}</td><td><b>${esc(c.nome)}</b></td><td>${esc(lojaNome(c.loja_id))}</td><td>${NB[x.ant_desempenho+'-'+x.ant_potencial][0]}</td><td><b style="color:${NB[x.desempenho+'-'+x.potencial][2]}">${NB[x.desempenho+'-'+x.potencial][0]}</b></td></tr>`}).join(''):'<tr><td><div class="empty">Nenhuma alteração registrada ainda.</div></td></tr>';
@@ -187,7 +187,7 @@ function initRH(){
     if(!r.nome||!r.admissao||!lv){toast('Informe nome, unidade e admissão.');return}
     if(m&&!cf){toast('Para a matriz, informe o cargo na folha.');return}
     if((S.db.colaboradores||[]).some(p=>ativo(p)&&p.nome.toLowerCase()===r.nome.toLowerCase()&&p.loja_id===r.loja_id)&&!confirm('Já existe um colaborador ativo com este nome nesta loja. Cadastrar mesmo assim?'))return;
-    if(await dbw(sb.from('colaboradores').insert(r),'Colaborador cadastrado.')){$('#coNome').value='';$('#coCf').value='';await load(['colaboradores','ninebox_historico']);initOcoPes();rhQuadro()}};
+    if(await dbw(sb.from('colaboradores').insert(r),'Colaborador cadastrado.')){$('#coNome').value='';$('#coCf').value='';await load(['colaboradores','ninebox_historico','vagas','quadro_previsto']);initOcoPes();rhQuadro()}};
   $('#coCsv').onclick=()=>csv('colaboradores-fat-buddha.csv',[['Nome','Cargo','Loja','Admissão','Desligamento','Desempenho','Potencial']].concat((S.db.colaboradores||[]).filter(p=>rhIds().includes(p.loja_id)).map(p=>[p.nome,p.cargo,lojaNome(p.loja_id),p.admissao,p.desligamento,LV[p.desempenho],LV[p.potencial]])));
   // performance
   $('#ldLoja').innerHTML=optLojas(lojasEditaveis(true));
@@ -518,14 +518,22 @@ function ofertaSubstituicao(p){
 function editarMeta(){
   const ids=rhIds();
   modal(`<h3>Quadro meta <small><button class="btn sm" id="mX">Fechar</button></small></h3>
-    <p class="small muted">Quantas pessoas cada loja deve ter por cargo. Entre parênteses, os ativos hoje. A diferença vira "falta para o quadro meta" na aba Vagas.</p>
+    <p class="small muted">Quantas pessoas cada loja deve ter por cargo. Entre parênteses, os ativos hoje. Nas lojas, cozinha (cozinheiro + auxiliar), liderança, expedição e gerente formam o quadro ideal do racional de escalas: ao salvar, as vagas abrem ou fecham sozinhas.</p>
     <div class="tbl-wrap mt"><table><tr><th>Cargo</th>${ids.map(id=>`<th class="num">${esc(lojaNome(id))}</th>`).join('')}</tr>${CARGOS.map(c=>`<tr><td><b>${c}</b></td>${ids.map(id=>`<td class="num" style="white-space:nowrap"><input class="inp" type="number" min="0" max="99" style="width:64px;text-align:right;padding:5px 6px" data-ml="${id}" data-mc="${c}" value="${quadroPrev(id,c)}"> <span class="small muted">(${quadroAtivo(id,c)})</span></td>`).join('')}</tr>`).join('')}</table></div>
     <div class="actions mt"><button class="btn pri" id="mtOk">Salvar quadro meta</button></div>`,el=>{
     el.querySelector('#mX').onclick=fecharModal;
     el.querySelector('#mtOk').onclick=async()=>{const rows=[...el.querySelectorAll('[data-ml]')].map(i=>({loja_id:i.dataset.ml,cargo:i.dataset.mc,previsto:Math.max(0,Math.round(+i.value||0))}))
         .filter(r=>r.previsto!==quadroPrev(r.loja_id,r.cargo));
       if(!rows.length){fecharModal();return}
-      if(await dbw(sb.from('quadro_previsto').upsert(rows,{onConflict:'loja_id,cargo'}),'Quadro meta salvo.')){fecharModal();await load(['quadro_previsto']);renderRH()}};
+      // lojas do racional de escalas: cozinha, liderança, expedição e gerente viram o quadro ideal (vagas e meta se recalculam sozinhas)
+      const RC=cfg('escala_racional'),F={'Cozinheiro':'coz','Auxiliar de cozinha':'coz','Líder de turno':'lid','Expedidor':'exp','Gerente de loja':'ger'};
+      const rac=rows.filter(r=>RC&&RC.ideal&&RC.ideal[r.loja_id]&&F[r.cargo]),resto=rows.filter(r=>!rac.includes(r));
+      if(rac.length){const C=JSON.parse(JSON.stringify(RC)),val=(l,c)=>{const i=el.querySelector(`[data-ml="${l}"][data-mc="${c}"]`);return Math.max(0,Math.round(+(i&&i.value)||0))};
+        [...new Set(rac.map(r=>r.loja_id))].forEach(l=>{C.ideal[l]={coz:val(l,'Cozinheiro')+val(l,'Auxiliar de cozinha'),lid:val(l,'Líder de turno'),exp:val(l,'Expedidor'),ger:val(l,'Gerente de loja')};
+          const d=(C.ideal_dia||{})[l];if(d){d.coz=Math.min(d.coz??0,C.ideal[l].coz);d.lid=Math.min(d.lid??0,C.ideal[l].lid)}});
+        if(!(await dbw(sb.from('config').upsert({chave:'escala_racional',valor:C}))))return}
+      if(resto.length&&!(await dbw(sb.from('quadro_previsto').upsert(resto,{onConflict:'loja_id,cargo'}))))return;
+      toast('Quadro meta salvo.'+(rac.length?' As vagas das lojas foram recalculadas.':''));fecharModal();await load(['quadro_previsto','config','vagas']);renderRH()};
   });
 }
 function initVagas(){

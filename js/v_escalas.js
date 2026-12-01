@@ -533,7 +533,7 @@ function esSexoModal(){
     b.querySelectorAll('[data-sx] button').forEach(x=>x.onclick=()=>{x.parentNode.querySelectorAll('button').forEach(y=>y.classList.toggle('on',y===x))});
     b.querySelector('#sxOk').onclick=async()=>{busy(true);let ok=0,er=0;
       for(const el of b.querySelectorAll('[data-sx]')){const v=(el.querySelector('button.on')||{}).dataset;if(!v||!v.v)continue;const {error}=await sb.from('colaboradores').update({sexo:v.v}).eq('id',+el.dataset.sx);error?er++:ok++}
-      busy(false);toast(er?`${ok} salvos, ${er} com erro.`:`${ok} cadastros atualizados.`);fecharModal();await load(['colaboradores']);rhEscalas()}});
+      busy(false);toast(er?`${ok} salvos, ${er} com erro.`:`${ok} cadastros atualizados.`);fecharModal();await load(['colaboradores','vagas','quadro_previsto']);rhEscalas()}});
 }
 
 // ---------- 5x2 obrigatória ----------

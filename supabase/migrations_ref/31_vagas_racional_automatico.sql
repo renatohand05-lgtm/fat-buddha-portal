@@ -1,0 +1,5 @@
+-- 31 · vagas e quadro meta das lojas seguem o racional de escalas automaticamente.
+-- vagas_do_racional(): para cada loja/função/turno, falta = quadro ideal (config.escala_racional.ideal + ideal_dia) - equipe ativa;
+-- abre, aumenta, reduz ou cancela vagas origem 'racional' e reescreve quadro_previsto.
+-- Disparada por qualquer insert/update/delete em colaboradores e por mudança em config.escala_racional.
+-- (corpo completo aplicado no banco via migração 31_vagas_racional_automatico; ver pg_get_functiondef('public.vagas_do_racional'))
