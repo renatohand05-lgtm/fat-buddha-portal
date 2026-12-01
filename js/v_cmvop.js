@@ -14,10 +14,11 @@ const fq = v => v==null?'—':nf1.format(v).replace(',0','');
 const ctlTol = () => {const v=cfg('controle_tolerancia');return v==null?0:+v};
 
 function renderCmvTab(){
-  if(P.papel==='colaborador'&&cmSub==='sem') cmSub='ctl';
-  $$('#cmNav button').forEach(b=>{b.classList.toggle('on',b.dataset.s===cmSub);if(b.dataset.s==='sem')b.classList.toggle('hidden',P.papel==='colaborador')});
+  if(P.papel==='colaborador'&&(cmSub==='sem'||cmSub==='cont')) cmSub='ctl';
+  $$('#cmNav button').forEach(b=>{b.classList.toggle('on',b.dataset.s===cmSub);if(b.dataset.s==='sem'||b.dataset.s==='cont')b.classList.toggle('hidden',P.papel==='colaborador')});
   $$('#tab-cmv > .ccs').forEach(s=>s.classList.toggle('on',s.id==='cm-'+cmSub));
-  ({sem:renderCMV,ctl:renderControle,per:renderPerdas,prod:renderProducao})[cmSub]();
+  if(cmSub!=='cont'&&typeof ctgSalvarJa==='function') ctgSalvarJa();
+  ({sem:renderCMV,cont:renderContLoja,ctl:renderControle,per:renderPerdas,prod:renderProducao})[cmSub]();
 }
 
 /* ---------------- controle diário ---------------- */
@@ -248,5 +249,7 @@ function initProducao(){
 }
 function initCmvOp(){
   $$('#cmNav button').forEach(b=>b.onclick=()=>{cmSub=b.dataset.s;renderCmvTab()});
+  $('#cmIrCont').onclick=()=>{cmSub='cont';go('cmv')};
+  $('#cmMostrarRs').onclick=()=>{const c=$('#cmLancCard');c.classList.toggle('hidden');if(!c.classList.contains('hidden'))c.scrollIntoView({behavior:'smooth',block:'start'})};
   initControle(); initPerdas(); initProducao();
 }

@@ -16,7 +16,7 @@ const GRUPOS=[
   {g:'geral',n:'Visão geral',it:[{t:'geral'}]},
   {g:'painel',n:'Painel operacional',loja:true,it:[{l:'Resultado',t:'painel',s:'res'},{l:'Metas e indicadores',t:'metas'},{l:'Produtividade',t:'painel',s:'prod'},{l:'Voz do cliente',t:'painel',s:'voz'},{l:'Bases de dados',t:'painel',s:'bases'}]},
   {g:'vendas',n:'Vendas e iFood',it:[{l:'Vendas',t:'vendas'},{l:'iFood',t:'ifood'}]},
-  {g:'estoque',n:'Estoque e CMV',it:[{h:'Loja'},{l:'CMV semanal',t:'cmv',s:'sem',ok:naoColab},{l:'Controle diário',t:'cmv',s:'ctl'},{l:'Perdas e desperdício',t:'cmv',s:'per'},{l:'Produção do dia',t:'cmv',s:'prod'},
+  {g:'estoque',n:'Estoque e CMV',it:[{h:'Loja'},{l:'CMV semanal',t:'cmv',s:'sem',ok:naoColab},{l:'Contagem semanal e mensal',t:'cmv',s:'cont',ok:naoColab},{l:'Controle diário',t:'cmv',s:'ctl'},{l:'Perdas e desperdício',t:'cmv',s:'per'},{l:'Produção do dia',t:'cmv',s:'prod'},
     {h:'Cozinha central'},{l:'Rupturas',t:'cc',s:'rup'},{l:'Estoque da cozinha central',t:'cc',s:'est',ok:naoColab},{l:'Contagem de estoque',t:'cc',s:'cont',ok:naoColab}]},
   {g:'financeiro',n:'Financeiro',it:[{l:'DRE por loja',t:'dre'},{l:'Notas fiscais',t:'notas'},{l:'Orçamento de inaugurações',t:'orc'}]},
   {g:'rh',n:'Indicadores de RH',it:[{t:'rh'}]},

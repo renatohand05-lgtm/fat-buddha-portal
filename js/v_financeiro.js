@@ -35,7 +35,7 @@ function renderCMV(){
   $('#tCmvReg').querySelectorAll('[data-cm]').forEach(b=>b.onclick=async()=>{if(!confirm('Excluir esta contagem?'))return;if(await dbw(sb.from('cmv_contagens').delete().eq('id',b.dataset.cm),'Contagem excluída.')){await load(['cmv_contagens']);renderCMV()}});
   $('#tCmvReg').querySelectorAll('[data-ce]').forEach(b=>b.onclick=()=>{const r=regAll.find(x=>x.id==b.dataset.ce);
     [['#cmLoja','loja_id'],['#cmSem','semana'],['#cmVen','vendas'],['#cmTeo','cmv_teorico'],['#cmEi','estoque_inicial'],['#cmCo','compras'],['#cmTe','transf_entrada'],['#cmTs','transf_saida'],['#cmDev','devolucoes'],['#cmEf','estoque_final'],['#cmResp','responsavel'],['#cmObs','obs']].forEach(([s,k])=>$(s).value=r[k]??'');
-    $('#cmSave').scrollIntoView({behavior:'smooth',block:'center'});toast('Contagem carregada. Ao salvar, ela é atualizada.')});
+    $('#cmLancCard').classList.remove('hidden');$('#cmSave').scrollIntoView({behavior:'smooth',block:'center'});toast('Contagem carregada. Ao salvar, ela é atualizada.')});
 }
 function initCMV(){
   $('#cmLoja').innerHTML=optLojas(lojasEditaveis()); $('#ciLoja').innerHTML=optLojas(lojasEditaveis());
