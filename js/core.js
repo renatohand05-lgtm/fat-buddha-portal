@@ -138,7 +138,7 @@ function noData(id,msg){
 const yR = {grid:{color:C.grid},border:{display:false},ticks:{callback:v=>brlK(v)}};
 const xG = {grid:{display:false},border:{display:false}};
 const tipBrl = {callbacks:{label:c=>' '+c.dataset.label+': '+brl(c.parsed.y)}};
-const PAL = ['#d93a48','#c98f2c','#5a8fd8','#2c9f73','#b9aa9e','#c2410c']; // lojas: paleta validada (contraste, daltonismo) no fundo escuro
+const PAL = ['#d93a48','#c98f2c','#5a8fd8','#2c9f73','#9b6bd6','#c2410c']; // lojas: paleta validada (contraste, daltonismo) no fundo escuro
 const yPct = {grid:{color:C.grid},border:{display:false},ticks:{callback:v=>nf1.format(v)+'%'}};
 const tipPct = {callbacks:{label:c=>' '+c.dataset.label+': '+nf1.format(c.parsed.y)+'%'}};
 
@@ -154,7 +154,7 @@ const TABLES = {
   ifood_diario:{order:'data'}, notas_fiscais:{order:'emissao'}, itens_controle:{order:'ordem'}, producao_padrao:{order:'ordem'}, nf_regras:{}, contagens_estoque:{order:'created_at'},
   google_notas:{order:'data'}, google_reviews:{order:'publicado_em'}, ifood_comentarios:{order:'data'},
   escalas:{order:'nome'}, escala_linhas:{order:'ordem'},
-  rel_semanas:{order:'semana'}, rel_kpis:{}, rel_ruptura_itens:{}, log_operacoes:{order:'data'}
+  rel_semanas:{order:'semana'}, rel_kpis:{}, rel_ruptura_itens:{}, log_operacoes:{order:'data'}, rel_vendas_dia:{order:'data'}
 };
 function busy(on){const l=$('#loading');if(on){l.classList.add('on');l.style.width='70%'}else{l.style.width='100%';setTimeout(()=>{l.classList.remove('on');l.style.width='0'},300)}}
 async function fetchAll(t){

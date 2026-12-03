@@ -215,7 +215,6 @@ begin
         if c0 = 'Indicador' and jsonb_array_length(r) > 3 then
           hdr := r; jm := null;
           for j in 0 .. jsonb_array_length(hdr)-1 loop if btrim(coalesce(hdr->>j,'')) ~* '^meta' then jm := j; end if; end loop;
-          delete from rel_kpis where semana = sem and grupo = 'kpi';
         end if;
         continue;
       end if;
@@ -230,7 +229,8 @@ begin
         values (sem,'kpi',c0,lj,o,nullif(btrim(r->>1),''),rel_num(r->>j),nullif(btrim(coalesce(r->>j,'')),''),
                 case when jm is not null then rel_num(r->>jm) end, case when jm is not null then nullif(btrim(coalesce(r->>jm,'')),'') end,
                 case when c0 ~* '(avalia|nota|resposta|online)' then 'maior' else 'menor' end)
-        on conflict do nothing;
+        on conflict (semana, grupo, indicador, loja) do update set ordem = excluded.ordem, unidade = excluded.unidade,
+          valor = excluded.valor, texto = excluded.texto, meta = excluded.meta, meta_txt = excluded.meta_txt, sentido = excluded.sentido;
         q_k := q_k + 1;
       end loop;
     end loop;
@@ -419,7 +419,8 @@ begin
       'planilha_id', coalesce(p->'arquivo'->>'id', cfgv->>'planilha_id'), 'arquivo_nome', coalesce(nullif(v_nome,''), cfgv->>'arquivo_nome')))
   on conflict (chave) do update set valor = excluded.valor;
 
-  return jsonb_build_object('semana',sem,'fim',fim,'kpis',q_k,'vendas',q_v,'qualidade',q_q,'ruptura',q_r,'ruptura_itens',q_ri,
+  -- P.A. da semana e abas flash (função da migração 34)
+  return jsonb_build_object('abas', rel_importar_abas(sem, p), 'semana',sem,'fim',fim,'kpis',q_k,'vendas',q_v,'qualidade',q_q,'ruptura',q_r,'ruptura_itens',q_ri,
     'log_novos',q_ln,'log_atualizados',q_la,'planos_criados',q_pc,'planos_concluidos',q_pf);
 end $$;
 revoke all on function public.importar_relatorio(jsonb) from public, anon;
