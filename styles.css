@@ -1330,3 +1330,9 @@ tr.ctg-atual td{background:rgba(242,179,61,.06)}
 .rm-op input{margin-top:3px;accent-color:#e5303f}.rm-op span{display:flex;flex-direction:column}.rm-op small{font-size:11px;color:var(--muted)}
 .rm-res{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 @media (max-width:700px){.rm-ops{grid-template-columns:1fr}}
+/* relatório semanal */
+.rs-top{display:flex;gap:18px;align-items:center;flex-wrap:wrap}.rs-top .f span{font-size:11.5px;color:var(--muted,#b9aa9e);display:block;margin-bottom:4px}
+.rs-top a{color:#f7cf7a}
+.rs-d{font-size:10.5px;margin-top:3px;color:var(--muted,#b9aa9e);white-space:nowrap}.rs-d.up{color:#7fe3b8}.rs-d.dn{color:#ff9aa2}
+.rs-alerta{margin-top:12px;padding:10px 12px;border-radius:10px;background:rgba(242,179,61,.10);box-shadow:inset 0 0 0 1px rgba(242,179,61,.25);font-size:13px;line-height:1.5}
+#tRsKpi td,#tRsVen td,#tRsQual td,#tRsRupL td{vertical-align:top}

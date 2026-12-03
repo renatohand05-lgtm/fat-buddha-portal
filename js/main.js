@@ -1,11 +1,11 @@
 /* ================= navegação, login e inicialização ================= */
 const TITLES={painel:['Painel operacional','D-1, acumulado, projeção e meta por loja · produtividade · voz do cliente · bases'],ifood:['iFood','Vendas, tempo online, cancelamentos, nota e custos do iFood por loja'],notas:['Notas fiscais','Compras por fornecedor, classificação no DRE e compras do CMV'],geral:['Visão geral','Visão da diretoria: tendência da rede, comparação entre meses, expansão e indicadores'],loja:['Minha loja','Resultado da loja: dia, mês, projeção, pendências e alertas'],vendas:['Vendas','Venda diária, hora a hora e por canal'],metas:['Metas e indicadores','Metas do plano de gestão e semáforo por loja'],qualidade:['Qualidade','Visita de qualidade, vistoria diária de operações e notas do Google'],delivery:['Checklist de indicadores de delivery','Acompanhamento diário ou semanal por loja'],dre:['DRE por loja','Resultado operacional de cada loja no mês'],orc:['Orçamento de inaugurações','DRE orçado de uma nova loja, maturação, cenários e rede com 10 lojas'],rh:['Indicadores de RH','Quadro, turnover, absenteísmo, ocorrências, performance, nine box e sucessão'],cmv:['CMV por loja','CMV semanal, controle diário de bebidas, sobremesas e proteínas, perdas e produção do dia'],cc:['Cozinha central','Rupturas das lojas e estoque da cozinha central'],
-  planos:['Planos de ação','Desvios dos checklists e indicadores, com responsável, prazo e verificação'],treino:['Treinamento','Guias das praças Wok e Fritadeira, receitas de produção e quiz da cozinha'],fichas:['Fichas técnicas','Todos os pratos e preparos: insumos, gramaturas, embalagens e montagem'],relatorios:['Relatórios','Relatórios gerenciais em PDF e CSV'],config:['Configurações','Lojas, metas, premissas, quadro, usuários e histórico']};
-const RENDER={painel:renderPainel,ifood:renderIfood,notas:renderNotas,geral:renderGeral,loja:renderLoja,vendas:renderVendas,metas:renderMetas,dre:renderDRE,orc:renderOrc,rh:renderRH,cmv:renderCmvTab,cc:renderCC,qualidade:renderQualidade,delivery:()=>{buildDel();renderDelHist()},planos:renderPlanos,treino:renderTreino,fichas:renderFichas,relatorios:renderRelatorios,config:renderConfig};
+  relsem:['Relatório semanal de operações','KPIs, vendas, qualidade, ruptura e log de ocorrências da planilha semanal · atualiza todo dia às 06h'],planos:['Planos de ação','Desvios dos checklists e indicadores, com responsável, prazo e verificação'],treino:['Treinamento','Guias das praças Wok e Fritadeira, receitas de produção e quiz da cozinha'],fichas:['Fichas técnicas','Todos os pratos e preparos: insumos, gramaturas, embalagens e montagem'],relatorios:['Relatórios','Relatórios gerenciais em PDF e CSV'],config:['Configurações','Lojas, metas, premissas, quadro, usuários e histórico']};
+const RENDER={painel:renderPainel,ifood:renderIfood,notas:renderNotas,geral:renderGeral,loja:renderLoja,vendas:renderVendas,metas:renderMetas,dre:renderDRE,orc:renderOrc,rh:renderRH,cmv:renderCmvTab,cc:renderCC,qualidade:renderQualidade,delivery:()=>{buildDel();renderDelHist()},planos:renderPlanos,relsem:renderRelSem,treino:renderTreino,fichas:renderFichas,relatorios:renderRelatorios,config:renderConfig};
 function abasPermitidas(){
   const p=P.papel;
   if(p==='colaborador') return ['cmv','cc','delivery','treino','fichas'];
-  const t=['geral','painel','loja','vendas','ifood','metas','cmv','cc','dre','notas','rh','qualidade','delivery','treino','fichas','planos','relatorios'];
+  const t=['geral','painel','loja','vendas','ifood','metas','relsem','cmv','cc','dre','notas','rh','qualidade','delivery','treino','fichas','planos','relatorios'];
   if(P.veTudo) t.splice(t.indexOf('notas')+1,0,'orc');
   if(P.gestor) t.push('config');
   return t;
@@ -14,7 +14,7 @@ function abasPermitidas(){
 const naoColab=()=>P.papel!=='colaborador';
 const GRUPOS=[
   {g:'geral',n:'Visão geral',it:[{t:'geral'}]},
-  {g:'painel',n:'Painel operacional',loja:true,it:[{l:'Resultado',t:'painel',s:'res'},{l:'Metas e indicadores',t:'metas'},{l:'Produtividade',t:'painel',s:'prod'},{l:'Voz do cliente',t:'painel',s:'voz'},{l:'Bases de dados',t:'painel',s:'bases'}]},
+  {g:'painel',n:'Painel operacional',loja:true,it:[{l:'Resultado',t:'painel',s:'res'},{l:'Metas e indicadores',t:'metas'},{l:'Relatório semanal',t:'relsem'},{l:'Produtividade',t:'painel',s:'prod'},{l:'Voz do cliente',t:'painel',s:'voz'},{l:'Bases de dados',t:'painel',s:'bases'}]},
   {g:'vendas',n:'Vendas e iFood',it:[{l:'Vendas',t:'vendas'},{l:'iFood',t:'ifood'}]},
   {g:'estoque',n:'Estoque e CMV',it:[{h:'Loja'},{l:'CMV semanal',t:'cmv',s:'sem',ok:naoColab},{l:'Contagem semanal e mensal',t:'cmv',s:'cont',ok:naoColab},{l:'Controle diário',t:'cmv',s:'ctl'},{l:'Perdas e desperdício',t:'cmv',s:'per'},{l:'Produção do dia',t:'cmv',s:'prod'},
     {h:'Cozinha central'},{l:'Rupturas',t:'cc',s:'rup'},{l:'Estoque da cozinha central',t:'cc',s:'est',ok:naoColab},{l:'Contagem de estoque',t:'cc',s:'cont',ok:naoColab}]},
@@ -72,7 +72,7 @@ function go(t){
   window.scrollTo({top:0});
 }
 function aplicarLojas(){
-  initVendas(); initMetas(); initCMV(); initDRE(); initCC(); initIfood(); initNotas(); initCont(); initCmvOp(); initRH(); initMov(); initOco(); initPlanos(); initChecklists(); initGoogle(); initOper(); initPainel();
+  initVendas(); initMetas(); initCMV(); initDRE(); initCC(); initIfood(); initNotas(); initCont(); initCmvOp(); initRH(); initMov(); initOco(); initPlanos(); initChecklists(); initRelSem(); initGoogle(); initOper(); initPainel();
   $('#foot').innerHTML=`Fat Buddha | Rice &amp; Deli<br>${OPER.length} loja${OPER.length===1?'':'s'} em operação${LOJAS.filter(l=>l.status==='inauguracao').map(l=>' · '+esc(l.nome)+(l.inauguracao?' em '+esc(l.inauguracao):'')).join('')}`;
   // visibilidade por permissão
   const tem=(sel,cond)=>$$(sel).forEach(e=>e.classList.toggle('hidden',!cond));

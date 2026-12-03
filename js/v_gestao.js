@@ -1,23 +1,24 @@
 /* ================= PLANOS DE AÇÃO ================= */
-const ORIG={visita:'Visita de qualidade',vistoria:'Vistoria de operações',delivery:'Checklist de delivery',indicador:'Indicador fora da meta',manual:'Manual',google:'Avaliação do Google'};
+const ORIG={visita:'Visita de qualidade',vistoria:'Vistoria de operações',delivery:'Checklist de delivery',indicador:'Indicador fora da meta',manual:'Manual',google:'Avaliação do Google',ifood:'Avaliação do iFood',reuniao:'Reunião semanal (log)'};
 const atrasado = a => !['Concluído','Cancelado'].includes(a.status) && a.prazo && a.prazo<isoHoje();
 function renderPlanos(){
   const all=S.db.planos_acao||[], hoje=isoHoje();
   const aberto=a=>!['Concluído','Cancelado'].includes(a.status);
   const lj=$('#paLoja').value||'todas', st=$('#paSt').value, or=$('#paOr').value;
-  const base=all.filter(a=>lj==='todas'||a.loja_id===lj);
+  const base=all.filter(a=>lj==='todas'||(lj==='rede'?a.loja_id==null:a.loja_id===lj));
   const concMes=base.filter(a=>a.status==='Concluído'&&a.concluido_em&&ymOf(a.concluido_em)===S.mes);
   $('#paKpis').innerHTML=kpi('Ações em aberto',base.filter(aberto).length,'int','pendentes e em andamento')+kpi('Atrasadas',base.filter(atrasado).length,'int','prazo vencido',base.filter(aberto).length?base.filter(atrasado).length/base.filter(aberto).length*100:null)+
     kpi('Sem responsável ou prazo',base.filter(a=>aberto(a)&&(!a.responsavel||!a.prazo)).length,'int','completar o plano')+kpi('Concluídas no mês',concMes.length,'int',mesLongo(S.mes))+
     kpi('Aguardando verificação',base.filter(a=>a.status==='Concluído'&&!a.verificado).length,'int','concluídas sem verificação')+kpi('Prioridade alta abertas',base.filter(a=>aberto(a)&&a.prioridade==='Alta').length,'int','');
   animateKpis($('#paKpis'));
-  $('#tPaLoja').innerHTML=`<tr><th>Loja</th><th class="num">Abertas</th><th class="num">Atrasadas</th><th class="num">Concluídas</th></tr>`+LOJAS.map(l=>{const a=all.filter(x=>x.loja_id===l.id);return `<tr><td><b>${esc(l.nome)}</b></td><td class="num">${a.filter(aberto).length}</td><td class="num">${a.filter(atrasado).length?`<span class="sem s-bad" style="min-width:0">${a.filter(atrasado).length}</span>`:'0'}</td><td class="num">${a.filter(x=>x.status==='Concluído').length}</td></tr>`}).join('');
+  $('#tPaLoja').innerHTML=`<tr><th>Loja</th><th class="num">Abertas</th><th class="num">Atrasadas</th><th class="num">Concluídas</th></tr>`+LOJAS.map(l=>{const a=all.filter(x=>x.loja_id===l.id);return `<tr><td><b>${esc(l.nome)}</b></td><td class="num">${a.filter(aberto).length}</td><td class="num">${a.filter(atrasado).length?`<span class="sem s-bad" style="min-width:0">${a.filter(atrasado).length}</span>`:'0'}</td><td class="num">${a.filter(x=>x.status==='Concluído').length}</td></tr>`}).join('')+
+    (()=>{const a=all.filter(x=>x.loja_id==null);return a.length?`<tr><td><b>Rede / gestão</b></td><td class="num">${a.filter(aberto).length}</td><td class="num">${a.filter(atrasado).length?`<span class="sem s-bad" style="min-width:0">${a.filter(atrasado).length}</span>`:'0'}</td><td class="num">${a.filter(x=>x.status==='Concluído').length}</td></tr>`:''})();
   const lst=base.filter(a=>(or==='todos'||(or==='semanal'?a.pa_semanal:a.origem===or))&&(st==='todos'||(st==='abertos'?aberto(a):st==='atrasados'?atrasado(a):a.status===st)))
     .sort((a,b)=>(atrasado(b)-atrasado(a))||({Alta:0,'Média':1,Baixa:2}[a.prioridade]-{Alta:0,'Média':1,Baixa:2}[b.prioridade])||(a.prazo||'9').localeCompare(b.prazo||'9'));
   $('#paCount').textContent=`${lst.length} ação(ões)`;
   const ed=a=>P.editar(a.loja_id);
   $('#tPa').innerHTML=lst.length?`<tr><th>Loja</th><th>Origem</th><th>Problema</th><th>Ação</th><th>Responsável</th><th>Prazo</th><th>Prioridade</th><th>Status</th><th>Evidência</th><th></th></tr>`+lst.map(a=>{const e=ed(a),d=e?'':'disabled';return `<tr ${atrasado(a)?'style="background:rgba(255,92,104,.07)"':''}>
-    <td><b>${esc(lojaNome(a.loja_id))}</b></td><td><span class="tag">${ORIG[a.origem]}</span>${a.pa_semanal?' <span class="tag" style="background:rgba(242,179,61,.18);color:#f7cf7a">P.A. semanal</span>':''}<div class="small muted">${fmtD(a.created_at.slice(0,10))}</div></td>
+    <td><b>${esc(a.loja_id?lojaNome(a.loja_id):(a.escopo||'Rede / gestão'))}</b>${a.loja_id==null&&a.escopo?'<div class="small muted">rede / gestão</div>':''}</td><td><span class="tag">${ORIG[a.origem]||esc(a.origem)}</span>${a.pa_semanal?' <span class="tag" style="background:rgba(242,179,61,.18);color:#f7cf7a">P.A. semanal</span>':''}<div class="small muted">${fmtD(a.created_at.slice(0,10))}</div></td>
     <td style="white-space:normal;min-width:200px"><b>${esc(a.problema)}</b>${a.secao?`<div class="small muted">${esc(a.secao)}</div>`:''}${a.obs?`<div class="small muted">${esc(a.obs)}</div>`:''}</td>
     <td style="min-width:200px"><input class="inp" data-pa="${a.id}" data-f="acao" value="${esc(a.acao)}" placeholder="O que será feito" ${d}></td>
     <td style="min-width:130px"><input class="inp" data-pa="${a.id}" data-f="responsavel" value="${esc(a.responsavel)}" placeholder="Quem" ${d}></td>
@@ -34,13 +35,13 @@ function renderPlanos(){
   $('#tPa').querySelectorAll('[data-pdel]').forEach(b=>b.onclick=async()=>{if(!confirm('Excluir esta ação?'))return;if(await dbw(sb.from('planos_acao').delete().eq('id',b.dataset.pdel),'Ação excluída.')){await load(['planos_acao']);renderPlanos()}});
 }
 function initPlanos(){
-  $('#paLoja').innerHTML='<option value="todas">Todas as lojas</option>'+optLojas(LOJAS);
+  $('#paLoja').innerHTML='<option value="todas">Todas as lojas</option>'+(P.veTudo?'<option value="rede">Rede / gestão</option>':'')+optLojas(LOJAS);
   ['#paLoja','#paSt','#paOr'].forEach(s=>$(s).onchange=renderPlanos);
-  $('#pnLoja').innerHTML=optLojas(lojasEditaveis());
-  $('#pnSave').onclick=async()=>{const r={loja_id:$('#pnLoja').value,origem:$('#pnOr').value,problema:$('#pnProb').value.trim(),acao:$('#pnAc').value||null,responsavel:$('#pnResp').value||null,prazo:$('#pnPrazo').value||null,prioridade:$('#pnPri').value};
+  $('#pnLoja').innerHTML=optLojas(lojasEditaveis())+(P.gestor?'<option value="">Rede / gestão</option>':'');
+  $('#pnSave').onclick=async()=>{const r={loja_id:$('#pnLoja').value||null,origem:$('#pnOr').value,problema:$('#pnProb').value.trim(),acao:$('#pnAc').value||null,responsavel:$('#pnResp').value||null,prazo:$('#pnPrazo').value||null,prioridade:$('#pnPri').value};
     if(!r.problema){toast('Descreva o problema.');return}
     if(await dbw(sb.from('planos_acao').insert(r),'Ação criada.')){['#pnProb','#pnAc','#pnResp','#pnPrazo'].forEach(s=>$(s).value='');await load(['planos_acao']);renderPlanos()}};
-  $('#paCsv').onclick=()=>csv('planos-de-acao-fat-buddha.csv',[['Loja','Origem','Criada em','Problema','Seção','Ação','Responsável','Prazo','Prioridade','Status','Concluída em','Verificada','Evidência','Observações','Atrasada']].concat((S.db.planos_acao||[]).map(a=>[lojaNome(a.loja_id),ORIG[a.origem],a.created_at.slice(0,10),a.problema,a.secao,a.acao,a.responsavel,a.prazo,a.prioridade,a.status,a.concluido_em,a.verificado?'Sim':'Não',a.evidencia,a.obs,atrasado(a)?'Sim':'Não'])));
+  $('#paCsv').onclick=()=>csv('planos-de-acao-fat-buddha.csv',[['Loja','Origem','Criada em','Problema','Seção','Ação','Responsável','Prazo','Prioridade','Status','Concluída em','Verificada','Evidência','Observações','Atrasada']].concat((S.db.planos_acao||[]).map(a=>[a.loja_id?lojaNome(a.loja_id):(a.escopo||'Rede / gestão'),ORIG[a.origem]||a.origem,a.created_at.slice(0,10),a.problema,a.secao,a.acao,a.responsavel,a.prazo,a.prioridade,a.status,a.concluido_em,a.verificado?'Sim':'Não',a.evidencia,a.obs,atrasado(a)?'Sim':'Não'])));
 }
 
 /* ================= RELATÓRIOS ================= */

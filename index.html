@@ -764,13 +764,36 @@
     <!-- ============ PLANOS DE AÇÃO ============ -->
     <section class="tab kz-tab" id="tab-treino"><div id="kzTreino"></div></section>
     <section class="tab kz-tab" id="tab-fichas"><div id="kzFichas"></div></section>
+    <section class="tab" id="tab-relsem">
+      <div class="card" id="rsTop"></div>
+      <div class="grid g6 mt" id="rsKpis"></div>
+      <div class="card mt"><h3>Indicadores operacionais <small>verde: na meta · amarelo: até 10% fora · vermelho: fora da meta · seta: comparação com a semana anterior</small></h3><div class="tbl-wrap"><table id="tRsKpi"></table></div></div>
+      <div class="mt">
+        <div class="card"><h3>Vendas da semana <small>Colibri · faturamento, pedidos e ticket</small></h3><div class="tbl-wrap"><table id="tRsVen"></table></div></div>
+        <div class="card mt"><h3>Qualidade iFood <small>chamados, cancelamentos, resposta ao cliente, tempo online e bônus</small></h3><div class="tbl-wrap"><table id="tRsQual"></table></div><div id="rsQualObs"></div></div>
+      </div>
+      <div class="card mt"><h3>Ruptura no iFood <small>itens fechados ou sem venda no cardápio · perda estimada pelo iFood</small></h3>
+        <div class="tbl-wrap"><table id="tRsRupL"></table></div><div id="rsRupComum"></div>
+        <div class="tbl-wrap mt" style="max-height:520px;overflow:auto"><table id="tRsRupI"></table></div></div>
+      <div class="card mt"><h3>Log de ocorrências <small id="rsLCount"></small></h3>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
+          <select class="inp" id="rsLLoja" style="max-width:190px"></select>
+          <select class="inp" id="rsLSit" style="max-width:220px"><option value="abertas">Em aberto</option><option value="acao">Com ação no portal</option><option value="sem">Só no log (sem ação)</option><option value="resolvida">Resolvidas</option><option value="todas">Todas</option></select>
+          <input class="inp" id="rsLBusca" placeholder="Buscar no log" style="max-width:240px">
+          <span style="margin-left:auto;display:flex;gap:8px"><button class="btn sm" id="rsIrPlanos">Ver ações da reunião</button><button class="btn sm" id="rsLCsv">Exportar CSV</button></span>
+        </div>
+        <div class="tbl-wrap" style="max-height:720px;overflow:auto"><table id="tRsLog"></table></div>
+        <p class="small muted" style="margin-top:10px">O que está em aberto na planilha, ou foi citado nas últimas 5 semanas pedindo alguma providência, vira ação em Planos de ação. Notas apenas informativas ficam aqui; use “Criar ação” quando precisarem de dono e prazo. Item marcado como resolvido (ou “OK”) na planilha conclui a ação.</p>
+      </div>
+    </section>
+
     <section class="tab" id="tab-planos">
       <div class="grid g6" id="paKpis"></div>
       <div class="card mt" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:12px 14px">
         <b>Filtrar</b>
         <select class="inp" id="paLoja" style="max-width:200px"></select>
         <select class="inp" id="paSt" style="max-width:200px"><option value="abertos">Em aberto</option><option value="atrasados">Atrasados</option><option value="todos">Todos</option><option>Pendente</option><option>Em andamento</option><option>Concluído</option><option>Cancelado</option></select>
-        <select class="inp" id="paOr" style="max-width:200px"><option value="todos">Todas as origens</option><option value="visita">Visita de qualidade</option><option value="vistoria">Vistoria de operações</option><option value="semanal">Só P.A. semanal</option><option value="google">Avaliação do Google</option><option value="delivery">Checklist de delivery</option><option value="indicador">Indicador fora da meta</option><option value="manual">Manual</option></select>
+        <select class="inp" id="paOr" style="max-width:200px"><option value="todos">Todas as origens</option><option value="visita">Visita de qualidade</option><option value="vistoria">Vistoria de operações</option><option value="semanal">Só P.A. semanal</option><option value="google">Avaliação do Google</option><option value="delivery">Checklist de delivery</option><option value="indicador">Indicador fora da meta</option><option value="reuniao">Reunião semanal (log)</option><option value="manual">Manual</option></select>
         <span style="margin-left:auto"><button class="btn sm" id="paCsv">Exportar CSV</button></span>
       </div>
       <div class="card mt only-edit"><h3>Nova ação</h3>
@@ -902,6 +925,7 @@
 <script src="js/v_cozinha.js"></script>
 <script src="js/v_contagem.js"></script>
 <script src="js/v_racional.js"></script>
+<script src="js/v_relsem.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>

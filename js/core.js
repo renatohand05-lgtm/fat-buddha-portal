@@ -153,7 +153,8 @@ const TABLES = {
   ninebox_historico:{order:'em'}, alertas:{order:'criado_em'}, alertas_lidos:{},
   ifood_diario:{order:'data'}, notas_fiscais:{order:'emissao'}, itens_controle:{order:'ordem'}, producao_padrao:{order:'ordem'}, nf_regras:{}, contagens_estoque:{order:'created_at'},
   google_notas:{order:'data'}, google_reviews:{order:'publicado_em'}, ifood_comentarios:{order:'data'},
-  escalas:{order:'nome'}, escala_linhas:{order:'ordem'}
+  escalas:{order:'nome'}, escala_linhas:{order:'ordem'},
+  rel_semanas:{order:'semana'}, rel_kpis:{}, rel_ruptura_itens:{}, log_operacoes:{order:'data'}
 };
 function busy(on){const l=$('#loading');if(on){l.classList.add('on');l.style.width='70%'}else{l.style.width='100%';setTimeout(()=>{l.classList.remove('on');l.style.width='0'},300)}}
 async function fetchAll(t){
@@ -205,7 +206,7 @@ const cfg = k => {const r=(S.db.config||[]).find(x=>x.chave===k);return r?r.valo
 
 /* ---------------- lojas e permissões ---------------- */
 let LOJAS=[], OPER=[], LBYID={};
-const lojaNome = id => (LBYID[id]||{}).nome||id;
+const lojaNome = id => id==null?'Rede / gestão':(LBYID[id]||{}).nome||id;
 const P = {
   get papel(){return S.perfil&&S.perfil.ativo?S.perfil.papel:null},
   get admin(){return ['admin','diretoria'].includes(this.papel)},
