@@ -37,6 +37,7 @@ function gdIds(){
 }
 const gdAll=(ids,k)=>ids.flatMap(id=>(gdL(id)[k]||[]).map(x=>({...x,loja:id})));
 
+const gdDireto=()=>((gdMeta().sources)||[]).some(s=>s.id==='portal');
 /* ---------- cálculos (mesma regra do app do Toqan) ---------- */
 function gdK(ids,w){
   const rows=ids.map(id=>gdL(id).kpis&&gdL(id).kpis[w]).filter(Boolean);
@@ -123,7 +124,7 @@ function renderGD(){
   const ids=gdIds();
   const topo=`<div class="card gd-top"><div class="subnav" id="gdNav">${GD_SUBS.map(([k,l])=>`<button data-s="${k}" class="${GD.sub===k?'on':''}">${l}</button>`).join('')}</div>
     <div class="gd-top-r"><div class="subnav" id="gdJan"><button data-j="d7" class="${w==='d7'?'on':''}">7 dias</button><button data-j="d30" class="${w==='d30'?'on':''}">30 dias</button></div>
-    <span class="small muted">${GD.snap?`Fonte: iFood via Toqan · ${win?`${fmtD(win.start)} a ${fmtD(win.end)}`:''}${winP?` vs ${fmtD(winP.start)} a ${fmtD(winP.end)}`:''} · dados até ${fmtD(GD.snap.data_ate)}`:''}</span></div></div>`;
+    <span class="small muted">${GD.snap?`Fonte: ${gdDireto()?'Portal do Parceiro iFood (leitura direta)':'iFood via Toqan'} · ${win?`${fmtD(win.start)} a ${fmtD(win.end)}`:''}${winP?` vs ${fmtD(winP.start)} a ${fmtD(winP.end)}`:''} · dados até ${fmtD(GD.snap.data_ate)}`:''}</span></div></div>`;
   let corpo='';
   if(!GD.snap) corpo=gdVazio(`Nenhum arquivo do Toqan importado ainda. ${P.gestor?'Vá em <b>Fontes e importação</b> e envie o index.html do app Gestão de Delivery.':'Peça para um gestor importar o arquivo do Toqan.'}`);
   else if(!ids.length&&GD.sub!=='fontes') corpo=gdVazio('As lojas que você acompanha não estão no arquivo importado.');
@@ -319,11 +320,12 @@ function gdOpp(ids){
 function gdFontes(){
   const meta=GD.snap?gdMeta():{}, src=meta.sources||[], st={usada:['ok','usada'],parcial:['warn','parcial'],nao_usada:['neu','não usada']};
   GD_AFTER.fontes=()=>{const f=$('#gdArq'); if(f) f.onchange=()=>gdImportar(f.files[0])};
-  return `<div class="card"><h3>Importar o app do Toqan</h3>
+  return `<div class="card"><h3>Atualização direta do iFood</h3><p class="small muted">Os dados desta área são lidos direto do Portal do Parceiro iFood (vendas, cancelamentos e motivos, disponibilidade, funil, itens, clientes, avaliações, cardápio e financeiro), pela sessão do iFood aberta no seu Chrome. Para atualizar, peça ao Claude: <b>"atualizar iFood"</b>.${GD.snap?` Última leitura: <b>${fmtD(GD.snap.data_ate)}</b>${gdDireto()?' (direto do portal)':' (arquivo do Toqan)'}.`:''}</p></div>
+  <div class="card mt"><h3>Alternativa: importar o app do Toqan</h3>
     <p class="small muted" style="margin-bottom:10px">No Toqan, abra o app <b>Gestão de Delivery</b>, clique em <b>Atualizar</b> e baixe o <b>index.html</b>. Envie o arquivo aqui: o portal lê os dados de dentro dele e atualiza todas as telas de Delivery. Cada loja só vê os próprios dados.</p>
     ${P.gestor?`<label class="btn pri" style="cursor:pointer">Escolher arquivo do Toqan (index.html ou .json)<input type="file" id="gdArq" accept=".html,.htm,.json,text/html,application/json" hidden></label>`:'<div class="small muted">Somente gestores podem importar.</div>'}
     <div class="small" id="gdArqMsg" style="margin-top:10px">${GD.snap?`Último arquivo: dados até <b>${fmtD(GD.snap.data_ate)}</b>, gerado em ${new Date(GD.snap.gerado_em).toLocaleString('pt-BR')} · importado em ${new Date(GD.snap.importado_em).toLocaleString('pt-BR')} · ${Object.keys(GD.snap.lojas).length} lojas`:'Nenhum arquivo importado.'}</div></div>
-  ${src.length?`<div class="card mt"><h3>Fontes e cobertura <small>o que o Toqan conseguiu buscar no iFood</small></h3>${gdTab([['Fonte'],['Situação'],['Observação']],src.map(s=>`<tr><td><b>${esc(s.label)}</b></td><td>${poCel((st[s.status]||['neu',s.status])[1],(st[s.status]||['neu'])[0])}</td><td class="small muted po-wrap">${esc(s.note||'')}</td></tr>`))}</div>`:''}`;
+  ${src.length?`<div class="card mt"><h3>Fontes e cobertura <small>o que foi possível buscar no iFood</small></h3>${gdTab([['Fonte'],['Situação'],['Observação']],src.map(s=>`<tr><td><b>${esc(s.label)}</b></td><td>${poCel((st[s.status]||['neu',s.status])[1],(st[s.status]||['neu'])[0])}</td><td class="small muted po-wrap">${esc(s.note||'')}</td></tr>`))}</div>`:''}`;
 }
 function gdJsonDe(txt){
   const t=txt.trim(); if(t.startsWith('{')) return JSON.parse(t);
