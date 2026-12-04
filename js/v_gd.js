@@ -52,6 +52,7 @@ function gdCmp(ids,w){
 }
 function gdCatScore(c){
   if(!c||!gdN(c.items)||!c.items) return null;
+  if(c.photoMissing==null&&c.descMissing==null&&c.pausedAddonGroups&&!c.pausedAddonGroups.length&&!c.addonsLidos) return null;
   let s=1-((c.photoMissing||0)+(c.descMissing||0))/(2*c.items);
   if((c.pausedAddonGroups||[]).length) s=Math.min(s,0.59);
   return Math.max(0,Math.min(1,s));
