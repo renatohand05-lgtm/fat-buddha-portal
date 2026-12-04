@@ -49,6 +49,7 @@
       <button data-g="geral"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>Visão geral</button>
       <button data-g="painel"><svg viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>Painel operacional</button>
       <button data-g="vendas"><svg viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg>Vendas e iFood</button>
+      <button data-g="gd"><svg viewBox="0 0 24 24"><path d="M3 7h11v9H3z"/><path d="M14 10h4l3 3v3h-7"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/></svg>Gestão de Delivery</button>
       <button data-g="estoque"><svg viewBox="0 0 24 24"><path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/></svg>Estoque e CMV</button>
       <button data-g="financeiro"><svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h6"/></svg>Financeiro</button>
       <button data-g="rh"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18.5 14.8c1.7.8 2.7 2.5 3 5.2"/></svg>Indicadores de RH</button>
@@ -445,6 +446,9 @@
       <div class="card mt"><h3>Comparativo por loja <small id="ifCompSub"></small></h3><div class="tbl-wrap"><table id="tIfComp"></table></div></div>
       <div class="card mt"><h3>Dias recebidos <small><button class="btn sm" id="ifExp">Exportar CSV</button></small></h3><div class="tbl-wrap" style="max-height:420px;overflow:auto"><table id="tIfDias"></table></div></div>
     </section>
+
+    <!-- ============ GESTÃO DE DELIVERY (Toqan / iFood) ============ -->
+    <section class="tab" id="tab-gd"><div id="gdRoot"></div></section>
 
     <!-- ============ NOTAS FISCAIS ============ -->
     <section class="tab" id="tab-notas">
@@ -948,6 +952,7 @@
 <script src="js/v_operacoes.js"></script>
 <script src="js/v_rh.js"></script>
 <script src="js/v_rhrec.js"></script>
+<script src="js/v_gd.js"></script>
 <script src="js/v_checklists.js"></script>
 <script src="js/v_gestao.js"></script>
 <script src="js/v_integracao.js"></script>
