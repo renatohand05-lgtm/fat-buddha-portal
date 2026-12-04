@@ -55,9 +55,12 @@ function renderMix(){
   const ifA=A?mxPct(A.c.iFood||0,A.f):null, ifB=B?mxPct(B.c.iFood||0,B.f):null;
   const prA=A?mxPct(A.c['Delivery próprio']||0,A.f):null, prB=B?mxPct(B.c['Delivery próprio']||0,B.f):null;
   const jA=A?mxPct(A.t.Jantar||0,(A.t.Jantar||0)+(A.t['Almoço']||0)):null, jB=B?mxPct(B.t.Jantar||0,(B.t.Jantar||0)+(B.t['Almoço']||0)):null;
+  // mês em andamento: faturamento e pedidos não se comparam com o mês anterior inteiro
+  const parcial=MX.mes===ymOf(isoHoje()), ult=parcial?diasDoMes(MX.mes).filter(d=>mxIds().some(id=>IDX.vd.has(id+'|'+d))).at(-1):null;
+  const subP=parcial?`mês em andamento${ult?' · de 01 a '+fmtD(ult).slice(0,5):''}`:null;
   $('#mxKpis').innerHTML=
-    kpi('Faturamento',A&&A.f,'brlK',mxDelta(A&&A.f,B&&B.f))+
-    kpi('Pedidos',A&&A.p,'int',mxDelta(A&&A.p,B&&B.p))+
+    kpi('Faturamento',A&&A.f,'brlK',subP||mxDelta(A&&A.f,B&&B.f))+
+    kpi('Pedidos',A&&A.p,'int',subP||mxDelta(A&&A.p,B&&B.p))+
     kpi('Ticket médio',tA,'ticket',mxDelta(tA,tB))+
     kpi('Participação iFood',ifA,'pct1',mxDelta(ifA,ifB,true))+
     kpi('Delivery próprio',prA,'pct1',mxDelta(prA,prB,true))+
@@ -68,16 +71,18 @@ function renderMix(){
   const ms=meses.slice().reverse().slice(-12), M=ms.map(mxMes);
   const canais=MX_CANAIS.concat([...new Set(M.flatMap(x=>x?Object.keys(x.c):[]))].filter(c=>!MX_CANAIS.includes(c)));
   const usados=canais.filter(c=>M.some(x=>x&&(x.c[c]||0)>0));
-  mk('cMxCanal',{type:'bar',data:{labels:ms.map(m=>mesLongo(m).slice(0,3)+'/'+m.slice(2,4)),
+  mk('cMxCanal',{type:'bar',data:{labels:ms.map(m=>mesLongo(m).slice(0,3)+'/'+m.slice(2,4)+(m===ymOf(isoHoje())?' (parcial)':'')),
     datasets:usados.map(c=>({label:c,data:M.map(x=>x?Math.round(x.c[c]||0):null),backgroundColor:PAL[canais.indexOf(c)%PAL.length],borderColor:'rgba(20,14,12,1)',borderWidth:{top:2},borderRadius:4,stack:'s'}))},
     options:{plugins:{legend:{display:true,position:'bottom'},tooltip:{callbacks:{label:c=>{const t=M[c.dataIndex];return ` ${c.dataset.label}: ${brl(c.parsed.y)} · ${nf1.format(c.parsed.y/t.f*100)}%`}}}},scales:{y:{...yR,stacked:true},x:{...xG,stacked:true}}}});
 
   // categorias do mês
   const cats=A?Object.entries(A.g).filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1]):[];
   const totC=sum(cats,c=>c[1]);
-  $('#tMxCat').innerHTML=cats.length?`<thead><tr><th>Categoria</th><th class="num">Faturamento</th><th class="num">%</th><th class="num">vs mês anterior</th></tr></thead><tbody>${cats.map(([k,v])=>{
-      const pb=B&&B.g[k]?(v/B.g[k]-1)*100:null;
-      return `<tr><td>${esc(k)}</td><td class="num">${brl(v)}</td><td class="num rs-heat" style="--o:${(v/cats[0][1]*.55).toFixed(2)}"><i></i><span>${nf1.format(v/totC*100)}%</span></td><td class="num ${pb==null?'':pb>=0?'up':'down'}">${pb==null?'—':(pb>0?'+':'')+nf1.format(pb)+'%'}</td></tr>`}).join('')}</tbody>`
+  $('#tMxCat').innerHTML=cats.length?`<thead><tr><th>Categoria</th><th class="num">Faturamento</th><th class="num">%</th><th class="num">${parcial?'mix vs mês anterior':'vs mês anterior'}</th></tr></thead><tbody>${cats.map(([k,v])=>{
+      const totB=B?sum(Object.values(B.g),x=>+x||0):0;
+      // mês em andamento: compara a participação no mix (p.p.), não o valor
+      const pb=parcial?(B&&totB?(v/totC-(B.g[k]||0)/totB)*100:null):(B&&B.g[k]?(v/B.g[k]-1)*100:null);
+      return `<tr><td>${esc(k)}</td><td class="num">${brl(v)}</td><td class="num rs-heat" style="--o:${(v/cats[0][1]*.55).toFixed(2)}"><i></i><span>${nf1.format(v/totC*100)}%</span></td><td class="num ${pb==null?'':pb>=0?'up':'down'}">${pb==null?'—':(pb>0?'+':'')+nf1.format(pb)+(parcial?' p.p.':'%')}</td></tr>`}).join('')}</tbody>`
     :'<tr><td><div class="empty">Sem categorias neste mês.</div></td></tr>';
 
   mxProdutos(); mxHora();
@@ -91,7 +96,7 @@ async function mxProdutos(){
   let ac=0; const rows=cur.filter(r=>r.valor>0).map((r,i)=>{ac+=r.valor;const pa=ac/tot;return {...r,rank:i+1,part:r.valor/tot,classe:pa<=.8?'A':pa<=.95?'B':'C',ant:antM.get(r.produto)}});
   const b=MX.busca.trim().toLowerCase(), vis=b?rows.filter(r=>(r.produto+' '+r.categoria).toLowerCase().includes(b)):rows;
   $('#mxProdInfo').textContent=rows.length?`${rows.length} produtos · ${brl(tot)}${m===ymOf(isoHoje())?' · soma dos dias importados':''}`:'';
-  if(!rows.length){el.innerHTML=`<tr><td><div class="empty">A curva de produtos de ${mesLongo(m).toLowerCase()} ainda não foi importada. A tarefa diária preenche um mês por vez.</div></td></tr>`;return}
+  if(!rows.length){el.innerHTML=`<tr><td><div class="empty">${m===ymOf(isoHoje())?`Os produtos de ${mesLongo(m).toLowerCase()} entram dia a dia: a tarefa das 05h40 grava os produtos vendidos no dia anterior.`:`A curva de produtos de ${mesLongo(m).toLowerCase()} ainda não foi importada. A tarefa diária preenche um mês por vez.`}</div></td></tr>`;return}
   el.innerHTML=`<thead><tr><th class="num">#</th><th>Produto</th><th>Categoria</th><th class="num">Qtd</th><th class="num">Faturamento</th><th class="num">% do mês</th><th>Curva</th><th class="num">Qtd mês anterior</th><th class="num">Variação</th></tr></thead><tbody>${vis.slice(0,150).map(r=>{
     const v=r.ant&&r.ant.qtd?(r.qtd/r.ant.qtd-1)*100:null;
     return `<tr><td class="num muted">${r.rank}</td><td><b>${esc(r.produto)}</b></td><td class="small muted">${esc(r.categoria||'')}</td><td class="num">${nf0.format(r.qtd)}</td><td class="num">${brl(r.valor)}</td><td class="num">${nf1.format(r.part*100)}%</td><td><span class="tag mx-${r.classe.toLowerCase()}">${r.classe}</span></td><td class="num muted">${r.ant?nf0.format(r.ant.qtd):'—'}</td><td class="num ${v==null?'':v>=0?'up':'down'}">${v==null?'—':(v>0?'+':'')+nf1.format(v)+'%'}</td></tr>`}).join('')}</tbody>`;
