@@ -62,13 +62,13 @@ FB.coletar=async function(de,ate,op){
     (await consulta('VENDA_MATERIAIS_GRUPO_LOJA','consultas.vendas.materiais',d,d)).forEach(x=>{if(x.fatoItemVendaQtd)add(M,loja(x.lojaNome),d,'prod',[x.grupoNome,x.materialCod,x.materialDescri,x.fatoItemVendaQtd,r2(x.fatoItemVendaVlTotal)])});
     (await consulta('VOLUME_DE_VENDAS_POR_ATENDENTE','consultas.vendas.volume-de-vendas-por-atendente',d,d)).forEach(x=>add(M,loja(x.lojaNome),d,'atend',[x.atendente,x.quantidade,r2(x.valorTotal)]));
     if(op.canais){
-      // canal por hora: balcão (modo ≠ entrega), iFood e 99Food (pelo meio de pagamento online) e delivery próprio (resto da entrega, sem a taxa de serviço)
-      const C={}, k=(l,h)=>{const o=C[l]||(C[l]={}); return o[h]||(o[h]=[h,0,0,0,0,0,0,0])};
-      (await consulta('FATURAMENTO_MEIO_PIVOT_GRID','consultas.faturamento.faturamento-meio-pivot',d,d)).forEach(x=>{const l=loja(x.lojaNome); if(!l)return; const o=k(l,+x.hora), v=+x.valor||0;
-        if(String(x.modoVenda)!=='2') o[1]+=v; else if(/ifood/i.test(x.meioPagamento)) o[2]+=v; else if(/99/.test(x.meioPagamento)) o[3]+=v; else o[4]+=v});
-      (await consulta('FATURAMENTO_PIVOT_GRID','consultas.faturamento.faturamento-pivot-grid',d,d)).forEach(x=>{const l=loja(x.lojaNome); if(!l)return; const o=k(l,+x.hora), ent=String(x.modoVenda)==='2';
-        if(ent){o[4]-=+x.valorServico||0; o[6]+=+x.numeroAtendimentos||0} else o[5]+=+x.numeroAtendimentos||0; o[7]+=+x.valorServico||0});
-      Object.entries(C).forEach(([l,hs])=>Object.values(hs).sort((a,b)=>a[0]-b[0]).forEach(o=>add(M,l,d,'canal_hora',[o[0],r2(o[1]),r2(o[2]),r2(o[3]),r2(Math.max(0,o[4])),o[5],o[6]])));
+      // canal por hora: balcão e entrega pelo faturamento real (sem taxa de entrega); dentro da entrega, iFood e 99Food pelo meio de pagamento online; o resto é delivery próprio
+      const C={}, k=(l,h)=>{const o=C[l]||(C[l]={}); return o[h]||(o[h]={h,bal:0,ent:0,ifd:0,n99:0,pb:0,pe:0})};
+      (await consulta('FATURAMENTO_PIVOT_GRID','consultas.faturamento.faturamento-pivot-grid',d,d)).forEach(x=>{const l=loja(x.lojaNome); if(!l)return; const o=k(l,+x.hora);
+        if(String(x.modoVenda)==='2'){o.ent+=+x.valorReal||0; o.pe+=+x.numeroAtendimentos||0} else {o.bal+=+x.valorReal||0; o.pb+=+x.numeroAtendimentos||0}});
+      (await consulta('FATURAMENTO_MEIO_PIVOT_GRID','consultas.faturamento.faturamento-meio-pivot',d,d)).forEach(x=>{const l=loja(x.lojaNome); if(!l||String(x.modoVenda)!=='2')return; const o=k(l,+x.hora);
+        if(/ifood/i.test(x.meioPagamento)) o.ifd+=+x.valor||0; else if(/99/.test(x.meioPagamento)) o.n99+=+x.valor||0});
+      Object.entries(C).forEach(([l,hs])=>Object.values(hs).sort((a,b)=>a.h-b.h).forEach(o=>add(M,l,d,'canal_hora',[o.h,r2(o.bal),r2(o.ifd),r2(o.n99),r2(Math.max(0,o.ent-o.ifd-o.n99)),o.pb,o.pe])));
     }
   }
   const itens=Object.values(D).concat(Object.values(M));
