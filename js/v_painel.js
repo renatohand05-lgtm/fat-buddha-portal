@@ -144,7 +144,7 @@ function poBases(){
       txt=st==='ok'?'em dia':`${lag-a} dia${lag-a===1?'':'s'} de atraso`}
     return Object.assign(o,{ult:ult?ult.slice(0,10):null,st,txt})};
   const out=[
-    B({k:'caixa',n:'Vendas do caixa (Colibri)',freq:'diaria',rows:db.vendas_hora_mes,f:r=>r.ate,alim:'Resultado por loja, Vendas, Minha loja, Produtividade',como:'relatório "Faturamento por hora e loja" do Colibri'}),
+    B({k:'caixa',n:'Vendas do caixa (Colibri)',freq:'diaria',rows:db.vendas_hora_mes,f:r=>r.ate,alim:'Resultado por loja, Vendas, Minha loja, Produtividade',como:'automático: consultas do Colibri Cloud ("atualizar Colibri" ou rotina diária)'}),
     B({k:'vd',n:'Venda diária por canal',freq:'diaria',rows:db.vendas_diarias,f:r=>r.data,alim:'D-1, meta do dia, venda dia a dia, salão × delivery',como:'automático pelo MyDash (05h40) · ou Vendas › importar o faturamento diário do Colibri'}),
     B({k:'mydash',n:'MyDash · canais, categorias e produtos',freq:'diaria',rows:db.mydash_mes,f:r=>r.atualizado_em,alim:'Produtos, canais e hora a hora',como:'tarefa diária das 05h40 (conector MyDash)'}),
     B({k:'ifood',n:'iFood · desempenho',freq:'diaria',rows:db.ifood_diario,f:r=>r.data,alim:'nota, tempo de preparo, cancelamento e tempo online',como:'iFood › importar relatório ou conectar a API'}),
