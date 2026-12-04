@@ -12,11 +12,11 @@
   async function grava(fonte,p){
     if(fonte==='colibri'){
       const it=(p&&p.itens)||[], tot={itens:0,vendas_diarias:0,hora_mes:0,itens_vendidos:0};
-      for(let i=0;i<it.length;i+=1200){
-        const {data,error}=await sb.rpc('colibri_importar',{p:{itens:it.slice(i,i+1200)}});
+      for(let i=0;i<it.length;i+=300){
+        const {data,error}=await sb.rpc('colibri_importar',{p:{itens:it.slice(i,i+300)}});
         if(error) throw new Error(error.message);
         Object.keys(tot).forEach(k=>tot[k]+=(data&&data[k])||0);
-        if(typeof toast==='function') toast(`Colibri: ${Math.min(i+1200,it.length)} de ${it.length} blocos gravados`);
+        if(typeof toast==='function') toast(`Colibri: ${Math.min(i+300,it.length)} de ${it.length} blocos gravados`);
       }
       return Object.assign(tot,{de:p.de,ate:p.ate});
     }
