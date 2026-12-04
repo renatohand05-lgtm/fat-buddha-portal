@@ -104,6 +104,42 @@ function initIfood(){
 }
 
 /* ---------------- vendas em tempo real ---------------- */
+/* vendas de hoje pelo Colibri (copiado de hora em hora) quando não há pedidos reais em tempo real */
+async function liveColibri(el, ids, canvasId){
+  const hoje=isoHoje();
+  const {data,error}=await sb.from('colibri_dado').select('loja_id,rel,x,atualizado_em').in('loja_id',ids).eq('data',hoje).in('rel',['dia','hora','canal_hora']);
+  if(error||!data||!data.length) return false;
+  const R=r=>data.filter(x=>x.rel===r), quando=new Date(Math.max(...data.map(r=>+new Date(r.atualizado_em)))).toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit'});
+  const CN=[['Balcão',1,C.gold],['iFood',2,C.red],['99Food',3,'#f7d35c'],['Delivery próprio',4,'#5a8fd8']];
+  const porH={}, porL={};
+  ids.forEach(id=>{const ch=R('canal_hora').find(r=>r.loja_id===id), hr=R('hora').find(r=>r.loja_id===id), dia=R('dia').find(r=>r.loja_id===id);
+    const o=porL[id]={real:0,ped:0,c:[0,0,0,0,0]};
+    if(ch) ch.x.forEach(e=>{const h=+e[0], a=porH[h]||(porH[h]=[0,0,0,0,0,0]); [1,2,3,4].forEach(i=>{a[i]+=+e[i]||0;o.c[i]+=+e[i]||0})});
+    else if(hr) hr.x.forEach(e=>{const h=+e[0], a=porH[h]||(porH[h]=[0,0,0,0,0,0]); a[5]+=+e[3]||0; o.c[0]+=+e[3]||0});
+    o.real=dia?+dia.x[2]||0:sum(o.c); o.ped=dia?+dia.x[3]||0:(hr?sum(hr.x,e=>+e[4]||0):0)});
+  const tot=sum(Object.values(porL),o=>o.real), ped=sum(Object.values(porL),o=>o.ped);
+  if(!tot&&!ped) return false;
+  const can=[1,2,3,4].map(i=>sum(Object.values(porL),o=>o.c[i])), semCanal=sum(Object.values(porL),o=>o.c[0]), cT=sum(can)+semCanal||1;
+  const horas=Object.keys(porH).map(Number).filter(h=>porH[h].slice(1).some(v=>v>0)).sort((a,b)=>a-b), hmax=horas.length?horas[horas.length-1]:null;
+  const metaD=ids.length===1?metaDiaLoja(ids[0],hoje):sum(ids,id=>metaDiaLoja(id,hoje)||0)||null;
+  const pc=v=>nf0.format(v/cT*100)+'%';
+  const vis=CN.filter(c=>can[c[1]-1]>0);
+  el.innerHTML=`<div class="card live" style="margin-bottom:16px">
+    <div class="live-h"><span class="live-dot"></span><b>Vendas de hoje</b><span class="small muted">${fmtD(hoje)} · ${ids.length===1?esc(lojaNome(ids[0])):ids.length+' lojas'} · Colibri, atualizado às ${quando}${hmax!=null?` · vendas até ${hmax}h59`:''} · atualiza de hora em hora</span></div>
+    <div class="live-g">
+      <div class="live-k"><div><span>Vendido</span><b>${brl(tot)}</b>${metaD?`<em>${nf0.format(tot/metaD*100)}% da meta do dia (${brl(metaD)})</em>`:''}</div>
+        <div><span>Pedidos</span><b>${nf0.format(ped)}</b><em>ticket ${ped?'R$ '+nf2.format(tot/ped):'—'}</em></div>
+        <div><span>${vis.map(c=>c[0]==='Delivery próprio'?'Próprio':c[0]).join(' · ')||'Canais'}</span><b>${vis.map(c=>pc(can[c[1]-1])).join(' · ')||'—'}</b><em>${vis.map(c=>brl(can[c[1]-1])).join(' · ')}</em></div></div>
+      <div class="chart" style="height:150px"><canvas id="${canvasId}"></canvas></div>
+      <div class="live-list">${ids.map(id=>({id,o:porL[id]})).filter(x=>x.o.real||x.o.ped).sort((a,b)=>b.o.real-a.o.real).slice(0,6).map(x=>`<div><span>${nf0.format(x.o.ped)} ped.</span><span>${esc(lojaNome(x.id))}</span><b>${brl(x.o.real)}</b></div>`).join('')||'<div><span></span><span class="muted">sem vendas ainda</span><b></b></div>'}</div>
+    </div></div>`;
+  const ds=CN.map(c=>({label:c[0],data:horas.map(h=>porH[h][c[1]]),backgroundColor:c[2],borderRadius:4,stack:'s'})).filter(d=>d.data.some(v=>v>0));
+  if(semCanal) ds.push({label:'Total',data:horas.map(h=>porH[h][5]),backgroundColor:'#8b8b8b',borderRadius:4,stack:'s'});
+  mk(canvasId,{type:'bar',data:{labels:horas.map(h=>h+'h'),datasets:ds},
+    options:{animation:false,plugins:{legend:{display:true,position:'bottom',labels:{boxWidth:8,font:{size:10.5}}},tooltip:{callbacks:{label:c=>' '+c.dataset.label+': '+brl(c.parsed.y)}}},scales:{y:{stacked:true,grid:{color:C.grid},border:{display:false},ticks:{callback:v=>brlK(v),maxTicksLimit:4}},x:Object.assign({stacked:true},xG)}}});
+  return true;
+}
+
 let LIVE_CH=null, LIVE_T=null;
 async function liveRender(el, ids, canvasId){
   if(!el) return;
@@ -111,6 +147,7 @@ async function liveRender(el, ids, canvasId){
   const hoje=isoHoje();
   let {data:ps,error}=await sb.from('pedidos_tempo_real').select('id,loja_id,data_hora,data,hora,canal,plataforma,valor,status,demo').in('loja_id',ids).eq('data',hoje).order('data_hora',{ascending:false}).limit(5000);
   if(error){el.innerHTML='';return}
+  if(!ps.some(p=>!p.demo)&&await liveColibri(el,ids,canvasId)) return;
   let dia=hoje;
   if(!ps.length){
     const {data:ult}=await sb.from('pedidos_tempo_real').select('data').in('loja_id',ids).order('data',{ascending:false}).limit(1);

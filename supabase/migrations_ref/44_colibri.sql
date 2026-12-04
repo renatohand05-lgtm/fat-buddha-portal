@@ -18,6 +18,7 @@
 --      desc x=[[modo, motivo, descricao, funcionario, qtd, valor],...]
 --      entrega x=[[entregador, qtd, taxa, total],...]
 --      cancel x=[[...campos],...]
+--      canal_hora x=[[hora, balcao, ifood, 99food, delivery_proprio, atend_balcao, atend_entrega],...]  (só nas cargas de até 10 dias)
 
 create table if not exists colibri_dado (
   loja_id text not null,

@@ -1,6 +1,7 @@
 /* Coletor do Colibri Cloud → Portal Fat Buddha
    Roda dentro da aba do Colibri Cloud (grupofatbuddha.colibricloud.com), com a sessão do usuário.
    Uso:  await FBColibri.coletar('2026-12-01','2026-12-03')  → monta o pacote em FBColibri.pacote
+         (até 10 dias também traz o canal por hora: balcão, iFood, 99Food e delivery próprio)
          FBColibri.botao()   → mostra o botão "Enviar ao Portal Fat Buddha" (o envio precisa de um clique)
    O portal recebe o pacote pela aba aberta pelo botão e grava com a sessão de gestor (colibri_importar). */
 (function(){
@@ -40,7 +41,7 @@ const add=(M,l,d,r,row)=>{if(!l||!d)return; const k=l+'|'+d+'|'+r; (M[k]=M[k]||{
 
 /* opções: porDia (hora, modo de venda, produtos, atendentes) — padrão true */
 FB.coletar=async function(de,ate,op){
-  op=Object.assign({porDia:true},op||{}); FB.estado='coletando'; FB.log=[]; const M={}, D={};
+  op=Object.assign({porDia:true},op||{}); if(op.canais==null) op.canais=dias(de,ate).length<=10; FB.estado='coletando'; FB.log=[]; const M={}, D={};
   try{
   // consultas por período (trazem a data em cada linha), em blocos de até 31 dias
   for(let a=de;a<=ate;){ let b=addD(a,30); if(b>ate)b=ate;
@@ -60,6 +61,15 @@ FB.coletar=async function(de,ate,op){
     (await consulta('FATURAMENTO_POR_MODO_DE_VENDA','consultas.faturamento.faturamento-por-modo-de-venda',d,d)).forEach(x=>add(M,loja(x.lojaNome),d,'modo',[x.nomeModoVenda,r2(x.faturamento),x.pessoas,r2(x.servico),x.atendimentos]));
     (await consulta('VENDA_MATERIAIS_GRUPO_LOJA','consultas.vendas.materiais',d,d)).forEach(x=>{if(x.fatoItemVendaQtd)add(M,loja(x.lojaNome),d,'prod',[x.grupoNome,x.materialCod,x.materialDescri,x.fatoItemVendaQtd,r2(x.fatoItemVendaVlTotal)])});
     (await consulta('VOLUME_DE_VENDAS_POR_ATENDENTE','consultas.vendas.volume-de-vendas-por-atendente',d,d)).forEach(x=>add(M,loja(x.lojaNome),d,'atend',[x.atendente,x.quantidade,r2(x.valorTotal)]));
+    if(op.canais){
+      // canal por hora: balcão (modo ≠ entrega), iFood e 99Food (pelo meio de pagamento online) e delivery próprio (resto da entrega, sem a taxa de serviço)
+      const C={}, k=(l,h)=>{const o=C[l]||(C[l]={}); return o[h]||(o[h]=[h,0,0,0,0,0,0,0])};
+      (await consulta('FATURAMENTO_MEIO_PIVOT_GRID','consultas.faturamento.faturamento-meio-pivot',d,d)).forEach(x=>{const l=loja(x.lojaNome); if(!l)return; const o=k(l,+x.hora), v=+x.valor||0;
+        if(String(x.modoVenda)!=='2') o[1]+=v; else if(/ifood/i.test(x.meioPagamento)) o[2]+=v; else if(/99/.test(x.meioPagamento)) o[3]+=v; else o[4]+=v});
+      (await consulta('FATURAMENTO_PIVOT_GRID','consultas.faturamento.faturamento-pivot-grid',d,d)).forEach(x=>{const l=loja(x.lojaNome); if(!l)return; const o=k(l,+x.hora), ent=String(x.modoVenda)==='2';
+        if(ent){o[4]-=+x.valorServico||0; o[6]+=+x.numeroAtendimentos||0} else o[5]+=+x.numeroAtendimentos||0; o[7]+=+x.valorServico||0});
+      Object.entries(C).forEach(([l,hs])=>add(M,l,d,'canal_hora',Object.values(hs).sort((a,b)=>a[0]-b[0]).map(o=>[o[0],r2(o[1]),r2(o[2]),r2(o[3]),r2(Math.max(0,o[4])),o[5],o[6]])));
+    }
   }
   const itens=Object.values(D).concat(Object.values(M));
   FB.pacote={fonte:'colibri',de,ate,geradoEm:new Date().toISOString(),itens};
