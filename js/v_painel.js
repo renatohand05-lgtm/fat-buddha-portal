@@ -92,7 +92,7 @@ function poProd(id,mes=S.mes){
     alm+=a; jan+=j});
   const horas=min/60;
   const venda=Array(25).fill(null);
-  if(s.acum) Object.entries(s.acum.horas).forEach(([h,v])=>venda[+h]=(venda[+h]||0)+v);
+  const hsrc=s.acum||IDX.vhm.get(id+'|'+mes); if(hsrc) Object.entries(hsrc.horas).forEach(([h,v])=>venda[+h]=(venda[+h]||0)+v);
   const ped=s.ped;
   return CACHE[k]={escala:esc_.e,aprox:esc_.aprox,dias:ds.length,pessoas:ls.length,horas,fat:s.fat,ped,rsH:horas?s.fat/horas:null,pedH:horas&&ped?ped/horas:null,
     alm:ds.length?alm/ds.length:null,jan:ds.length?jan/ds.length:null,ph,venda,temHora:venda.some(v=>v)};
@@ -116,7 +116,8 @@ function poBases(){
     return Object.assign(o,{ult:ult?ult.slice(0,10):null,st,txt})};
   const out=[
     B({k:'caixa',n:'Vendas do caixa (Colibri)',freq:'diaria',rows:db.vendas_hora_mes,f:r=>r.ate,alim:'Resultado por loja, Vendas, Minha loja, Produtividade',como:'relatório "Faturamento por hora e loja" do Colibri'}),
-    B({k:'vd',n:'Venda diária por canal',freq:'diaria',rows:db.vendas_diarias,f:r=>r.data,alim:'D-1, meta do dia, venda dia a dia, salão × delivery',como:'Vendas › importar o faturamento diário do Colibri'}),
+    B({k:'vd',n:'Venda diária por canal',freq:'diaria',rows:db.vendas_diarias,f:r=>r.data,alim:'D-1, meta do dia, venda dia a dia, salão × delivery',como:'automático pelo MyDash (05h40) · ou Vendas › importar o faturamento diário do Colibri'}),
+    B({k:'mydash',n:'MyDash · canais, categorias e produtos',freq:'diaria',rows:db.mydash_mes,f:r=>r.atualizado_em,alim:'Produtos, canais e hora a hora',como:'tarefa diária das 05h40 (conector MyDash)'}),
     B({k:'ifood',n:'iFood · desempenho',freq:'diaria',rows:db.ifood_diario,f:r=>r.data,alim:'nota, tempo de preparo, cancelamento e tempo online',como:'iFood › importar relatório ou conectar a API'}),
     B({k:'ifc',n:'iFood · comentários',freq:'semanal',rows:db.ifood_comentarios,f:r=>r.data,alim:'Voz do cliente',como:'Painel operacional › Voz do cliente › importar comentários'}),
     B({k:'google',n:'Google · nota e avaliações',freq:'diaria',rows:db.google_notas,f:r=>r.data,alim:'nota pública e comentários do Google',como:'atualização automática (Qualidade › Google)'}),

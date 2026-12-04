@@ -765,6 +765,18 @@
     <!-- ============ PLANOS DE AÇÃO ============ -->
     <section class="tab kz-tab" id="tab-treino"><div id="kzTreino"></div></section>
     <section class="tab kz-tab" id="tab-fichas"><div id="kzFichas"></div></section>
+    <section class="tab" id="tab-mix">
+      <div class="card" id="mxTop"></div>
+      <div class="grid g6 mt" id="mxKpis"></div>
+      <div class="grid g2 mt">
+        <div class="card"><h3>Faturamento por canal <small>mês a mês · iFood, delivery próprio, balcão e 99Food</small></h3><div class="chart lg"><canvas id="cMxCanal"></canvas></div></div>
+        <div class="card"><h3>Categorias do cardápio <small>mês escolhido e variação contra o mês anterior</small></h3><div class="tbl-wrap"><table id="tMxCat"></table></div></div>
+      </div>
+      <div class="card mt"><h3>Venda hora a hora <small id="mxHoraInfo"></small></h3><div class="tbl-wrap"><table id="tMxHora"></table></div></div>
+      <div class="card mt"><h3>Produtos <small id="mxProdInfo"></small></h3>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><input class="inp" id="mxBusca" placeholder="Buscar produto ou categoria" style="max-width:320px"><button class="btn" id="mxCsv">Exportar CSV</button><span class="small muted">curva A = 80% do faturamento · B = até 95% · C = o resto</span></div>
+        <div class="tbl-wrap"><table id="tMxProd"></table></div></div>
+    </section>
     <section class="tab" id="tab-relsem">
       <div class="card" id="rsTop"></div>
       <div class="grid g6 mt" id="rsKpis"></div>
@@ -937,6 +949,7 @@
 <script src="js/v_contagem.js"></script>
 <script src="js/v_racional.js"></script>
 <script src="js/v_relsem.js"></script>
+<script src="js/v_mydash.js"></script>
 <script src="js/v_clima.js"></script>
 <script src="js/main.js"></script>
 </body>

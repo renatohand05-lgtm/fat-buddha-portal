@@ -1364,3 +1364,6 @@ tr.ctg-atual td{background:rgba(242,179,61,.06)}
 @media (max-width:760px){.cl-um{grid-template-columns:1fr}}
 .seg button.on[data-m]{background:rgba(242,179,61,.22);color:#f7cf7a}
 @media (max-width:760px){.cl-tiles{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:4px}.cl-tile{min-width:165px;scroll-snap-align:start}}
+/* produtos (MyDash): curva ABC */
+.tag.mx-a{background:rgba(63,197,142,.18);color:#9fe8c6}.tag.mx-b{background:rgba(242,179,61,.18);color:#f6d38f}.tag.mx-c{background:var(--glass2);color:var(--muted,#b9aa9e)}
+#tMxHora td,#tMxHora th{padding:6px 7px;font-size:12px}
