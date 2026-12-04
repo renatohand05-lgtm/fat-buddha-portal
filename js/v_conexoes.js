@@ -125,7 +125,7 @@ async function liveColibri(el, ids, canvasId){
   const pc=v=>nf0.format(v/cT*100)+'%';
   const vis=CN.filter(c=>can[c[1]-1]>0);
   el.innerHTML=`<div class="card live" style="margin-bottom:16px">
-    <div class="live-h"><span class="live-dot"></span><b>Vendas de hoje</b><span class="small muted">${fmtD(hoje)} · ${ids.length===1?esc(lojaNome(ids[0])):ids.length+' lojas'} · Colibri, atualizado às ${quando}${hmax!=null?` · vendas até a faixa das ${hmax}h`:''} · atualiza de hora em hora</span></div>
+    <div class="live-h"><span class="live-dot"></span><b>Vendas de hoje</b><span class="small muted">${fmtD(hoje)} · ${ids.length===1?esc(lojaNome(ids[0])):ids.length+' lojas'} · Colibri${ids.includes("butanta")?" e iFood (Butantã)":""}, atualizado às ${quando}${hmax!=null?` · vendas até a faixa das ${hmax}h`:''} · atualiza de hora em hora</span></div>
     <div class="live-g">
       <div class="live-k"><div><span>Vendido</span><b>${brl(tot)}</b>${metaD?`<em>${nf0.format(tot/metaD*100)}% da meta do dia (${brl(metaD)})</em>`:''}</div>
         <div><span>Pedidos</span><b>${nf0.format(ped)}</b><em>ticket ${ped?'R$ '+nf2.format(tot/ped):'—'}</em></div>
