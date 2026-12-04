@@ -26,9 +26,33 @@ function cbTab(cab,linhas,vazio){
 }
 const cbBar = (p,cls) => `<div class="cb-bar ${cls||''}"><i style="width:${Math.max(0,Math.min(100,p||0))}%"></i></div>`;
 
+
+/* hoje até agora: a rotina copia o Colibri de hora em hora */
+async function cbHoje(){
+  const el=$('#cbHoje'); if(!el) return;
+  const hoje=isoHoje(), d7=(()=>{const x=new Date(hoje+'T12:00');x.setDate(x.getDate()-7);return x.toISOString().slice(0,10)})(), ids=cbIds();
+  const {data,error}=await sb.from('colibri_dado').select('loja_id,data,rel,x,atualizado_em').in('loja_id',ids).in('data',[hoje,d7]).in('rel',['dia','hora']);
+  if(error){el.innerHTML='';return}
+  const H=(data||[]).filter(r=>r.data===hoje);
+  if(!H.length){el.innerHTML=`<div class="card"><h3>Hoje até agora <small>${fmtD(hoje)}</small></h3><div class="empty">Ainda sem vendas de hoje no portal. A rotina copia o Colibri de hora em hora, das 11h à meia-noite.</div></div>`;return}
+  const quando=new Date(Math.max(...H.map(r=>+new Date(r.atualizado_em)))).toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit'});
+  const hmax=Math.max(-1,...H.filter(r=>r.rel==='hora').flatMap(r=>r.x.filter(e=>(+e[1]||0)>0).map(e=>+e[0])));
+  const lin=ids.map(id=>{const dia=H.find(r=>r.loja_id===id&&r.rel==='dia'), hr=H.find(r=>r.loja_id===id&&r.rel==='hora');
+    const real=dia?+dia.x[2]||0:hr?sum(hr.x,e=>+e[3]||0):0, pes=dia?+dia.x[3]||0:hr?sum(hr.x,e=>+e[4]||0):0;
+    const ant=(data||[]).find(r=>r.loja_id===id&&r.data===d7&&r.rel==='hora'), base=ant?sum(ant.x.filter(e=>+e[0]<=hmax),e=>+e[3]||0):null;
+    return {id,real,pes,base}}).filter(o=>o.real||o.base);
+  const T=sum(lin,o=>o.real), TB=lin.every(o=>o.base==null)?null:sum(lin,o=>o.base||0), P=sum(lin,o=>o.pes);
+  const v=(a,b)=>b?`<span class="cb-dif ${a>=b?'ok':'bad'}">${a>=b?'▲':'▼'} ${nf1.format(Math.abs(a/b-1)*100)}%</span>`:'—';
+  el.innerHTML=`<div class="card"><h3>Hoje até agora <small>${fmtD(hoje)} · atualizado às ${quando} · vendas até as ${hmax>=0?hmax+'h59':'—'} · comparação com o mesmo dia da semana passada até o mesmo horário</small></h3>
+    <div class="grid g3" style="margin-bottom:10px">${kpi('Faturamento hoje',T,'brl',TB!=null?`semana passada até ${hmax}h59: ${brl(TB)}`:'')}${kpi('Pedidos / pessoas',P,'int',P?'ticket '+cb2(T/P):'')}${kpi('Variação',TB?(T/TB-1)*100:null,'pct1','contra o mesmo horário da semana passada')}</div>
+    ${cbTab([['Loja'],['Faturamento','num'],['Pedidos','num'],['Ticket','num'],['Semana passada (mesmo horário)','num'],['Variação','num']],
+      lin.sort((a,b)=>b.real-a.real).map(o=>`<tr><td><b>${esc((LOJAS.find(l=>l.id===o.id)||{}).nome||o.id)}</b></td><td class="num">${brl(o.real)}</td><td class="num">${nf0.format(o.pes)}</td><td class="num">${o.pes?cb2(o.real/o.pes):'—'}</td><td class="num">${o.base!=null?brl(o.base):'—'}</td><td class="num">${v(o.real,o.base)}</td></tr>`))}</div>`;
+  animateKpis(el);
+}
+
 async function renderCaixa(){
   const top=$('#cbTop'), ls=cbLojas(), c=cfg('colibri')||{};
-  if(!c.ate){ top.innerHTML='<div class="empty">Ainda não há dados do Colibri no portal. Peça ao Claude: <b>"atualizar Colibri"</b>, com o Colibri Cloud aberto e logado no seu Chrome.</div>'; ['#cbKpis','#cbCorpo'].forEach(s=>$(s).innerHTML=''); return }
+  if(!c.ate){ top.innerHTML='<div class="empty">Ainda não há dados do Colibri no portal. Peça ao Claude: <b>"atualizar Colibri"</b>, com o Colibri Cloud aberto e logado no seu Chrome.</div>'; ['#cbKpis','#cbCorpo','#cbHoje'].forEach(s=>$(s).innerHTML=''); return }
   if(CB.loja&&!ls.some(l=>l.id===CB.loja)) CB.loja='';
   const meses=[]; for(let m=ymOf(c.ate); m>=ymOf(c.de||c.ate); m=addMes(m,-1)) meses.push(m);
   if(!CB.mes||!meses.includes(CB.mes)) CB.mes=meses[0];
@@ -38,6 +62,7 @@ async function renderCaixa(){
     <div class="small muted">Fonte: <b>Colibri Cloud</b> (consultas do PDV)${quando?` · atualizado em ${quando}`:''} · dados até ${fmtD(c.ate)}</div></div>`;
   $('#cbLoja').onchange=e=>{CB.loja=e.target.value;renderCaixa()};
   $('#cbMes').onchange=e=>{CB.mes=e.target.value;renderCaixa()};
+  cbHoje();
   $('#cbCorpo').innerHTML='<div class="card"><div class="empty">Carregando os dados do Colibri…</div></div>';
   const rows=await cbCarrega(CB.mes), R=r=>rows.filter(x=>x.rel===r);
   const L=id=>{const l=LOJAS.find(x=>x.id===id);return l?l.nome:id};

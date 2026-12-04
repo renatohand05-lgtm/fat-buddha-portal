@@ -4,7 +4,8 @@
 -- O MyDash continua sendo a base de vendas (traz o canal iFood × delivery próprio);
 -- o Colibri completa: meios de pagamento, fechamento de caixa por turno, descontos,
 -- entregadores, atendentes, taxa de serviço, pessoas, venda por hora de cada dia e
--- serve de reserva quando o MyDash não trouxe o dia.
+-- serve de reserva quando o MyDash não trouxe o dia. A rotina roda de hora em hora: o dia de hoje
+-- (parcial) fica só em colibri_dado e no acumulado por hora; venda diária e itens recebem só dias fechados.
 --
 -- p = { de:'AAAA-MM-DD', ate:'AAAA-MM-DD', itens:[{l:loja_id, d:'AAAA-MM-DD', r:rel, x:jsonb}] }
 -- rel: dia  x=[fat_total, servico, fat_real, pessoas]
@@ -53,7 +54,7 @@ begin
       sum(case when e->>0 ilike 'entrega%' or e->>0 ilike 'delivery%' then 0 else coalesce((e->>4)::int,0) end) psal,
       sum(case when e->>0 ilike 'entrega%' or e->>0 ilike 'delivery%' then coalesce((e->>4)::int,0) else 0 end) pdel
     from colibri_dado c, jsonb_array_elements(c.x) e
-    where c.rel = 'modo' and c.data between dmin and dmax group by 1,2),
+    where c.rel = 'modo' and c.data between dmin and dmax and c.data < (now() at time zone 'America/Sao_Paulo')::date group by 1,2),
   d as (select c.loja_id, c.data, (c.x->>2)::numeric real from colibri_dado c where c.rel='dia' and c.data between dmin and dmax)
   insert into vendas_diarias(loja_id, data, salao, delivery, pedidos_salao, pedidos_delivery, origem, demo)
   select m.loja_id, m.data,
@@ -88,7 +89,7 @@ begin
   insert into vendas_itens(loja_id, data, item, quantidade, valor, origem, demo)
   select c.loja_id, c.data, e->>2, sum((e->>3)::numeric), sum((e->>4)::numeric), 'colibri', false
     from colibri_dado c, jsonb_array_elements(c.x) e
-   where c.rel = 'prod' and c.data between dmin and dmax and coalesce((e->>3)::numeric,0) > 0
+   where c.rel = 'prod' and c.data between dmin and dmax and c.data < (now() at time zone 'America/Sao_Paulo')::date and coalesce((e->>3)::numeric,0) > 0
      and not exists (select 1 from vendas_itens v where v.loja_id = c.loja_id and v.data = c.data and v.origem = 'mydash')
    group by 1,2,3
   on conflict (loja_id, data, item) do update set quantidade = excluded.quantidade, valor = excluded.valor
