@@ -1369,3 +1369,7 @@ tr.ctg-atual td{background:rgba(242,179,61,.06)}
 #tMxHora td,#tMxHora th{padding:6px 7px;font-size:12px}
 .grp-dia input[type=date]{width:auto;min-width:150px;padding:7px 10px;border-radius:9px;font-weight:650;color-scheme:dark}
 .grp-dia .btn.sm{padding:6px 10px}
+
+.rr-dest{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
+.rr-d1{display:flex;flex-direction:column;gap:3px;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:linear-gradient(180deg,rgba(242,179,61,.14),rgba(242,179,61,.04))}
+.rr-d1 b{font-size:15px}

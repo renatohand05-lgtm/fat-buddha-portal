@@ -154,7 +154,8 @@ const TABLES = {
   ifood_diario:{order:'data'}, notas_fiscais:{order:'emissao'}, itens_controle:{order:'ordem'}, producao_padrao:{order:'ordem'}, nf_regras:{}, contagens_estoque:{order:'created_at'},
   google_notas:{order:'data'}, google_reviews:{order:'publicado_em'}, ifood_comentarios:{order:'data'},
   escalas:{order:'nome'}, escala_linhas:{order:'ordem'},
-  rel_semanas:{order:'semana'}, rel_kpis:{}, rel_ruptura_itens:{}, log_operacoes:{order:'data'}, rel_vendas_dia:{order:'data'}, clima_cache:{}, mydash_mes:{order:'mes'}
+  rel_semanas:{order:'semana'}, rel_kpis:{}, rel_ruptura_itens:{}, log_operacoes:{order:'data'}, rel_vendas_dia:{order:'data'}, clima_cache:{}, mydash_mes:{order:'mes'},
+  rh_destaques:{order:'mes'}, rh_vagas_rh:{order:'ordem'}, rh_recrutamento:{order:'semana'}
 };
 function busy(on){const l=$('#loading');if(on){l.classList.add('on');l.style.width='70%'}else{l.style.width='100%';setTimeout(()=>{l.classList.remove('on');l.style.width='0'},300)}}
 async function fetchAll(t){

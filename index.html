@@ -538,13 +538,14 @@
     <section class="tab" id="tab-rh">
       <div class="card" style="display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:16px;padding:12px 14px">
         <div class="subnav" id="rhNav">
-          <button data-s="quadro" class="on">Quadro de pessoal</button><button data-s="escalas">Escalas</button><button data-s="vagas">Vagas</button><button data-s="mov">Turnover e absenteísmo</button><button data-s="oco">Ocorrências e advertências</button><button data-s="perf">Performance de gerentes</button><button data-s="nine">Nine box</button><button data-s="suc">Sucessão e carreira</button><button data-s="folha">Folha salarial</button>
+          <button data-s="quadro" class="on">Quadro de pessoal</button><button data-s="escalas">Escalas</button><button data-s="vagas">Vagas</button><button data-s="rec">Recrutamento</button><button data-s="mov">Turnover e absenteísmo</button><button data-s="oco">Ocorrências e advertências</button><button data-s="perf">Performance de gerentes</button><button data-s="nine">Nine box</button><button data-s="suc">Sucessão e carreira</button><button data-s="folha">Folha salarial</button>
         </div>
         <select class="inp" id="rhLoja" style="max-width:240px"></select>
       </div>
 
       <div class="rhs on" id="rh-quadro">
         <div class="grid g6" id="rhKpis"></div>
+        <div class="card mt"><h3>Destaque do mês <small>escolhido pelo RH</small></h3><div id="rhDestaques"></div></div>
         <div class="card mt"><h3>Quadro de pessoal x quadro meta <small>ativos / meta por cargo · +N = vagas em andamento</small><span style="margin-left:auto;display:flex;gap:8px"><button class="btn sm" id="btnNovaVaga">Abrir vaga</button><button class="btn sm" id="btnMeta">Editar quadro meta</button></span></h3><div class="tbl-wrap"><table id="tQuadro"></table></div></div>
         <div class="card mt"><h3>Tempo de casa por cargo</h3><div class="tbl-wrap"><table id="tCasa"></table></div></div>
         <div class="card mt only-edit"><h3>Cadastrar colaborador</h3>
@@ -570,6 +571,18 @@
         <div class="card mt"><h3>Vagas <small><select class="inp" id="vgFil" style="display:inline-block;width:auto;padding:5px 10px"><option value="andamento">Em andamento</option><option value="todas">Todas</option><option value="encerradas">Encerradas</option></select></small><span style="margin-left:auto"><button class="btn pri sm" id="btnNovaVaga2">Abrir vaga</button></span></h3>
           <p class="small muted">O gerente solicita; o supervisor regional ou a gestão aprova; depois a vaga vai para seleção e é encerrada ao registrar as contratações. Vaga parada há 2 dias sem aprovação ou com prazo vencido aparece no sino.</p>
           <div class="tbl-wrap"><table id="tVagas"></table></div></div>
+      </div>
+
+      <div class="rhs" id="rh-rec">
+        <div class="grid g6" id="rrKpis"></div>
+        <div class="card mt"><h3>Painel de vagas por unidade <small id="rrAtual"></small></h3><div class="tbl-wrap"><table id="tRrPainel"></table></div>
+          <p class="small muted" style="margin-top:8px">Cadeiras no quadro vêm da planilha de vagas do RH; ativos são os colaboradores cadastrados no portal. Alerta: até 10 dias no prazo, 11 a 20 dias atenção, mais de 20 dias crítica.</p></div>
+        <div class="card mt"><h3>Vagas abertas e avisos prévios <small>planilha VAGAS FAT BUDDHA</small></h3><div class="tbl-wrap" style="max-height:520px;overflow:auto"><table id="tRrVagas"></table></div></div>
+        <div class="grid g21 mt">
+          <div class="card"><h3>Funil de recrutamento por semana <small>entrevistas → testes → aprovados → admitidos</small></h3><div class="chart"><canvas id="cRrFunil"></canvas></div></div>
+          <div class="card"><h3>Contratações recentes</h3><div class="tbl-wrap" style="max-height:330px;overflow:auto"><table id="tRrFech"></table></div></div>
+        </div>
+        <div class="card mt"><h3>Indicadores semanais de recrutamento</h3><div class="tbl-wrap"><table id="tRrSem"></table></div></div>
       </div>
 
       <div class="rhs" id="rh-escalas">
@@ -933,6 +946,7 @@
 <script src="js/v_financeiro.js"></script>
 <script src="js/v_operacoes.js"></script>
 <script src="js/v_rh.js"></script>
+<script src="js/v_rhrec.js"></script>
 <script src="js/v_checklists.js"></script>
 <script src="js/v_gestao.js"></script>
 <script src="js/v_integracao.js"></script>
