@@ -1367,3 +1367,5 @@ tr.ctg-atual td{background:rgba(242,179,61,.06)}
 /* produtos (MyDash): curva ABC */
 .tag.mx-a{background:rgba(63,197,142,.18);color:#9fe8c6}.tag.mx-b{background:rgba(242,179,61,.18);color:#f6d38f}.tag.mx-c{background:var(--glass2);color:var(--muted,#b9aa9e)}
 #tMxHora td,#tMxHora th{padding:6px 7px;font-size:12px}
+.grp-dia input[type=date]{width:auto;min-width:150px;padding:7px 10px;border-radius:9px;font-weight:650;color-scheme:dark}
+.grp-dia .btn.sm{padding:6px 10px}

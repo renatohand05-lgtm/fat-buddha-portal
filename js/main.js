@@ -46,10 +46,14 @@ function grupoBarra(t){
   const ativo=i=>(i.t===t||(t==='loja'&&i.t==='painel'&&i.s==='res'))&&(!i.s||t==='loja'||subDe(t)===i.s);
   let sel='';
   if(G.loja){const ls=poLojas();if(!PO.lojaSel)PO.lojaSel=ls.length===1?ls[0].id:'rede';if(t==='loja')PO.lojaSel=mlSel;
-    sel=`<label class="grp-loja"><span>Visão</span><select class="inp" id="grpLoja">${ls.length>1?`<option value="rede">Rede · todas as lojas</option>`:''}${optLojas(ls,PO.lojaSel)}</select></label>`}
+    sel=`<label class="grp-loja"><span>Visão</span><select class="inp" id="grpLoja">${ls.length>1?`<option value="rede">Rede · todas as lojas</option>`:''}${optLojas(ls,PO.lojaSel)}</select></label>`
+    if(t==='painel'||t==='loja'){if(PO.dia&&ymOf(PO.dia)!==S.mes)PO.dia='';
+      sel+=`<label class="grp-loja grp-dia" title="Escolha um dia para ver a venda desse dia, o acumulado e a projeção até ele. Vazio = ontem (D-1)."><span>Dia</span><input type="date" class="inp" id="grpDia" min="${iniMes(S.mes)}" max="${fimMes(S.mes)}" value="${PO.dia||''}">${PO.dia?'<button class="btn sm" id="grpDiaX" title="Voltar para ontem (D-1)">D-1</button>':''}</label>`}}
   el.innerHTML=sel+`<div class="subnav grp-nav">${its.map((i,k)=>i.h?`<span class="grp-h">${esc(i.h)}</span>`:`<button data-k="${k}" class="${ativo(i)?'on':''}">${esc(i.l)}</button>`).join('')}</div>`;
   el.classList.remove('hidden');
   el.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>irItem(its[+b.dataset.k]));
+  const gd=$('#grpDia'); if(gd){const set=v=>{PO.dia=v&&ymOf(v)===S.mes?v:'';if(t==='loja'){const md=$('#mlDia');if(md)md.value=PO.dia}go(t)};
+    gd.onchange=()=>set(gd.value); const gx=$('#grpDiaX'); if(gx)gx.onclick=()=>set('')}
   const gl=$('#grpLoja'); if(gl){gl.value=PO.lojaSel;gl.onchange=()=>{PO.lojaSel=gl.value;const v=gl.value;
     if(t==='loja'||(t==='painel'&&PO.sub==='res')){if(v==='rede'){PO.sub='res';go('painel')}else{mlSel=v;go('loja')}}
     else if(t==='painel'){if(v!=='rede'){PO.prLoja=v;PO.vcLoja=v}else PO.vcLoja='';go('painel')}

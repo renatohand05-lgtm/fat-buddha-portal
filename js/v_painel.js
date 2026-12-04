@@ -5,7 +5,7 @@
    ===================================================================== */
 FMTS.dec1=v=>nf1.format(v);
 const poYR={grid:{color:C.grid},border:{display:false},ticks:{callback:v=>Math.abs(v)>=1000?brlK(v):'R$ '+nf0.format(v)}};
-let PO={sub:'res',vz:'com',lojaSel:null,loja:'rede',prLoja:null,vcPer:'mes',vcFonte:'todas',vcLoja:'',vcTema:'',vcNeg:true};
+let PO={dia:'',sub:'res',vz:'com',lojaSel:null,loja:'rede',prLoja:null,vcPer:'mes',vcFonte:'todas',vcLoja:'',vcTema:'',vcNeg:true};
 
 const poLojas=()=>OPER.filter(l=>P.veTudo||S.minhas.includes(l.id));
 const poFaixas=hs=>{const g=[];hs.forEach(h=>{const u=g.at(-1);if(u&&h===u[1]+1)u[1]=h;else g.push([h,h])});const f=h=>String(h%24).padStart(2,'0')+'h';return g.map(([a,b])=>a===b?f(a):f(a)+'–'+f(b)).join(', ')};
@@ -16,19 +16,25 @@ const poCel=(txt,st)=>`<span class="sem s-${st||'neu'}">${txt}</span>`;
 const poDM=iso=>iso?iso.slice(8,10)+'/'+iso.slice(5,7):'—';
 const poDiaSem=iso=>({dom:'domingo',seg:'segunda',ter:'terça',qua:'quarta',qui:'quinta',sex:'sexta',sab:'sábado'})[wkOfIso(iso)];
 /* dia de referência do D-1: ontem no mês corrente; último dia do mês nos meses fechados */
-function poRef(mes=S.mes){const h=isoHoje(),m=ymOf(h);let r=mes===m?addDia(h,-1):mes<m?fimMes(mes):null;if(r&&ymOf(r)!==mes)r=null;return r}
+/* dia escolhido no filtro "Dia" do painel (vazio = automático: ontem) */
+const poDiaSel=(mes=S.mes)=>PO.dia&&ymOf(PO.dia)===mes?PO.dia:null;
+function poRef(mes=S.mes){const ds=poDiaSel(mes);if(ds)return ds;const h=isoHoje(),m=ymOf(h);let r=mes===m?addDia(h,-1):mes<m?fimMes(mes):null;if(r&&ymOf(r)!==mes)r=null;return r}
 /* meta ponderada: o peso do dia da semana (configurado) define quanto da meta do mês cabe a cada dia */
 function poPesoAte(mes,ate){const pw=pesoDia();return sum(diasDoMes(mes).filter(d=>d<=ate),d=>pw[wkOfIso(d)])}
 const poPesoMes=mes=>poPesoAte(mes,fimMes(mes));
 
 /* ---------- linha de uma loja (todos os indicadores do painel) ---------- */
 function poLinha(id,mes=S.mes){
-  const k='po|'+id+'|'+mes; if(CACHE[k]) return CACHE[k];
+  const k='po|'+id+'|'+mes+'|'+(poDiaSel(mes)||''); if(CACHE[k]) return CACHE[k];
   const s=lojaStats(id,mes), ref=poRef(mes), pm=poPesoMes(mes);
   let ate=null, fonte='';
-  if(s.nReg){ate=diasDoMes(mes).filter(d=>IDX.vd.has(id+'|'+d)).at(-1);fonte='venda diária lançada'}
+  const dSel=poDiaSel(mes);
+  if(s.nReg){ate=diasDoMes(mes).filter(d=>IDX.vd.has(id+'|'+d)&&(!dSel||d<=dSel)).at(-1);fonte='venda diária lançada'}
   else if(s.acum){ate=s.acum.ate&&ymOf(s.acum.ate)===mes?s.acum.ate:fimMes(mes);fonte=(s.acum.fonte||'caixa')+' · acumulado'}
-  const real=s.temVenda?s.fat:null, meta=s.meta;
+  let real=s.temVenda?s.fat:null, pedM=s.temVenda?s.ped:null, ticketM=s.ticket; const meta=s.meta;
+  // filtro de dia: realizado e pedidos acumulados só até o dia escolhido
+  if(dSel&&s.nReg){const rs=diasDoMes(mes).filter(d=>d<=dSel).map(d=>IDX.vd.get(id+'|'+d)).filter(Boolean);
+    real=rs.length?sum(rs,r=>(+r.salao)+(+r.delivery)):null;pedM=rs.length?sum(rs,r=>(+r.pedidos_salao)+(+r.pedidos_delivery)):null;ticketM=pedM?real/pedM:null;if(!rs.length)ate=null}
   const pa=ate?poPesoAte(mes,ate):null;
   const metaAte=meta!=null&&ate?meta*pa/pm:null;
   const proj=real!=null&&pa?real*pm/pa:null;
@@ -52,7 +58,7 @@ function poLinha(id,mes=S.mes){
   const vagas=typeof vagasAnd==='function'?sum(vagasAnd().filter(x=>x.loja_id===id),x=>x.quantidade-x.preenchidas):0;
   const prod=poProd(id,mes);
   const o={id,nome:lojaNome(id),s,ate,fonte,real,meta,metaAte,pMtd:metaAte?real/metaAte*100:null,proj,pProj:meta&&proj!=null?proj/meta*100:null,
-    ref,d1,d1p,m1,pD1:m1&&d1!=null?d1/m1*100:null,ped:s.temVenda?s.ped:null,ticket:s.ticket,
+    ref,d1,d1p,m1,pD1:m1&&d1!=null?d1/m1*100:null,ped:pedM,ticket:ticketM,
     ifood:ind('ifood'),preparo:ind('preparo'),cancel:ind('cancel'),online:ind('online'),cmv:ind('cmv'),google,visita,
     quadro:{atv,prev,st:prev?(atv>=prev?'ok':atv>=prev*.8?'warn':'bad'):'neu'},vagas,prod};
   return CACHE[k]=o;
@@ -80,10 +86,13 @@ function poChave(e,iso){const dk=wkOfIso(iso);
   if(esC4(e)){const df=esDifD(iso,e.inicio||'2026-12-14');if(df<0)return null;return `w${Math.floor((df%28)/7)+1}${dk}`}
   return dk==='dom'?'dom'+Math.ceil(+iso.slice(8,10)/7):dk}
 function poProd(id,mes=S.mes){
-  const k='pr|'+id+'|'+mes; if(CACHE[k]!==undefined) return CACHE[k];
+  const k='pr|'+id+'|'+mes+'|'+(poDiaSel(mes)||''); if(CACHE[k]!==undefined) return CACHE[k];
   const s=lojaStats(id,mes), esc_=poEscala(id,mes);
   if(!s.temVenda||!esc_) return CACHE[k]=null;
-  const ds=s.nReg?diasDoMes(mes).filter(d=>IDX.vd.has(id+'|'+d)):diasDoMes(mes).filter(d=>d<=(s.acum.ate&&ymOf(s.acum.ate)===mes?s.acum.ate:fimMes(mes)));
+  let ds=s.nReg?diasDoMes(mes).filter(d=>IDX.vd.has(id+'|'+d)):diasDoMes(mes).filter(d=>d<=(s.acum.ate&&ymOf(s.acum.ate)===mes?s.acum.ate:fimMes(mes)));
+  // filtro de dia: produtividade só do dia escolhido (precisa da venda do dia)
+  const dSel=poDiaSel(mes); if(dSel){if(!s.nReg||!IDX.vd.has(id+'|'+dSel))return CACHE[k]=null;ds=[dSel]}
+  const fatP=s.nReg?sum(ds,d=>{const r=IDX.vd.get(id+'|'+d);return r?(+r.salao)+(+r.delivery):0}):s.fat, pedP=s.nReg?sum(ds,d=>{const r=IDX.vd.get(id+'|'+d);return r?(+r.pedidos_salao)+(+r.pedidos_delivery):0}):s.ped;
   const linhas=e=>esLinhas(e.id).filter(l=>!/Vaga|definir/i.test(l.vinculo||''));
   const ls=linhas(esc_.e);
   // escala nova (rodízio) que só começa no meio do mês: antes do início vale a escala semanal mais recente
@@ -103,9 +112,9 @@ function poProd(id,mes=S.mes){
   if(hr.length){hr.forEach(x=>venda[x.hora]=(venda[x.hora]||0)+(+x.salao||0)+(+x.delivery||0));diasH=new Set(hr.map(x=>x.data)).size;fonteH=`venda real por hora · ${diasH} dia${diasH>1?'s':''} (MyDash)`}
   else{const hsrc=s.acum||IDX.vhm.get(id+'|'+mes); if(hsrc){Object.entries(hsrc.horas).forEach(([h,v])=>venda[+h]=(venda[+h]||0)+v);
     if(hsrc.ate&&ymOf(hsrc.ate)===mes)diasH=diasDoMes(mes).filter(d=>d<=hsrc.ate).length;fonteH=`${hsrc.fonte||'caixa'} · acumulado${hsrc.ate?' até '+fmtD(hsrc.ate).slice(0,5):''}`}}
-  const ped=s.ped;
+  const ped=pedP;
   const escala=nAnt&&nNova?{nome:`${ant.nome} + ${esc_.e.nome} (desde ${fmtD(esc_.e.inicio).slice(0,5)})`}:nAnt?ant:esc_.e, aprox=nAnt&&!nNova?ant.mes!==mes:esc_.aprox;
-  return CACHE[k]={escala,aprox,dias:ds.length,pessoas:ls.length,horas,fat:s.fat,ped,rsH:horas?s.fat/horas:null,pedH:horas&&ped?ped/horas:null,
+  return CACHE[k]={escala,aprox,dias:ds.length,pessoas:ls.length,horas,fat:fatP,ped,rsH:horas?fatP/horas:null,pedH:horas&&ped?ped/horas:null,
     alm:ds.length?alm/ds.length:null,jan:ds.length?jan/ds.length:null,ph,venda,diasH,fonteH,temHora:venda.some(v=>v)};
 }
 
@@ -172,15 +181,15 @@ function poResultado(){
   const tot=f=>com.length?sum(com,f):null;
   const real=tot(x=>x.real), metaAte=tot(x=>x.metaAte||0), meta=sum(L,x=>x.meta||0), proj=tot(x=>x.proj||0);
   const ped=tot(x=>x.ped||0), ates=uniq(com.map(x=>x.ate)).sort(), ateTxt=ates.length?(ates.length===1?poDM(ates[0]):`${poDM(ates[0])} a ${poDM(ates.at(-1))}`):'';
-  const ref=poRef(mes), d1L=L.filter(x=>x.d1!=null), hoje=isoHoje(), ehAtual=ymOf(hoje)===mes;
+  const ref=poRef(mes), dSel=poDiaSel(mes), d1L=L.filter(x=>x.d1!=null), hoje=isoHoje(), ehAtual=ymOf(hoje)===mes&&!dSel;
   const metaHoje=ehAtual?sum(ls,l=>metaDiaLoja(l.id,hoje)||0):null;
   const kp=(lbl,val,f,sub,st,bar)=>kpi(lbl,val,f,sub,bar).replace('class="card kpi"',`class="card kpi${st?' kpi-'+st:''}"`);
   $('#poKpis').innerHTML=
-    kp('Realizado no mês',real,'brlK',com.length?`até ${ateTxt} · ${com.length} de ${ls.length} lojas`:'sem venda no mês',null,meta&&real!=null?real/meta*100:null)+
+    kp(dSel?`Realizado até ${poDM(dSel)}`:'Realizado no mês',real,'brlK',com.length?`até ${ateTxt} · ${com.length} de ${ls.length} lojas`:'sem venda no mês',null,meta&&real!=null?real/meta*100:null)+
     kp('Versus meta até a data',metaAte&&real!=null?real/metaAte*100:null,'pct1',metaAte?`meta até ${ateTxt}: ${brlK(metaAte)}`:'meta do mês não cadastrada',metaAte&&real!=null?poSt(real/metaAte*100):'')+
     kp('Projeção de fechamento',proj||null,'brlK',meta&&proj?`${poPct(proj/meta*100)} da meta de ${brlK(meta)}`:'pelo ritmo do mês',meta&&proj?poSt(proj/meta*100):'')+
-    kp(`Ontem (D-1)${ref?' · '+poDM(ref):''}`,d1L.length?sum(d1L,x=>x.d1):null,'brlK',d1L.length?`meta do dia ${brlK(sum(d1L,x=>x.m1||0))}`:'aguardando a venda diária do caixa',d1L.length?poSt(sum(d1L,x=>x.d1)/sum(d1L,x=>x.m1||0)*100):'')+
-    kp('Ticket médio',ped?real/ped:null,'ticket',ped?`${nf0.format(ped)} pedidos no mês`:'sem pedidos no período')+
+    kp(dSel?`Dia ${poDM(dSel)} · ${poDiaSem(dSel)}`:`Ontem (D-1)${ref?' · '+poDM(ref):''}`,d1L.length?sum(d1L,x=>x.d1):null,'brlK',d1L.length?`meta do dia ${brlK(sum(d1L,x=>x.m1||0))}`:dSel?'sem venda lançada nesse dia':'aguardando a venda diária do caixa',d1L.length?poSt(sum(d1L,x=>x.d1)/sum(d1L,x=>x.m1||0)*100):'')+
+    kp('Ticket médio',ped?real/ped:null,'ticket',ped?`${nf0.format(ped)} pedidos ${dSel?'até '+poDM(dSel):'no mês'}`:'sem pedidos no período')+
     kp(ehAtual?`Meta de hoje · ${poDiaSem(hoje)}`:'Meta média por dia',ehAtual?metaHoje:meta?meta/diasNoMes(mes):null,'brlK',ehAtual?'peso do dia da semana aplicado':'meta do mês ÷ dias');
   animateKpis($('#poKpis'));
 
@@ -235,7 +244,11 @@ function poGraficoCurva(ids,mes){
 }
 
 function poMetaDiaHtml(ls,mes){
-  const hoje=isoHoje(), ref=poRef(mes);
+  const hoje=isoHoje(), ref=poRef(mes), dSel=poDiaSel(mes);
+  if(dSel){const prox=addDia(dSel,1)<=fimMes(mes)?addDia(dSel,1):null;
+    return `<table class="po-dia"><thead><tr><th>Loja</th><th class="num">Dia ${poDM(dSel)}<div class="po-th2">${poDiaSem(dSel)} · real · meta</div></th><th class="num">Var.</th></tr></thead><tbody>${ls.map(l=>{const x=poLinha(l.id,mes);
+      return `<tr><td><b>${esc(l.nome)}</b></td><td class="num">${x.d1!=null?poCel(brlK(x.d1),poSt(x.pD1))+`<div class="small muted">meta ${brlK(x.m1)}</div>`:`<span class="muted">— · ${x.m1!=null?brlK(x.m1):'—'}</span>`}</td><td class="num">${x.pD1!=null?poCel(poVar(x.pD1-100),poSt(x.pD1)):'—'}${x.d1p?`<div class="small muted">${nf0.format(x.d1p)} ped.</div>`:''}</td></tr>`}).join('')}</tbody></table>
+      <p class="small muted" style="margin-top:10px">Filtro de dia ligado: a tabela, o acumulado e a projeção vão até ${poDM(dSel)}.${prox?` Meta de ${poDM(prox)} (${poDiaSem(prox)}): ${brlK(sum(ls,l=>metaDiaLoja(l.id,prox)||0))} na rede.`:''}</p>`}
   if(ymOf(hoje)===mes){
     const am=addDia(hoje,1)<=fimMes(mes)?addDia(hoje,1):null;
     return `<table class="po-dia"><thead><tr><th>Loja</th><th class="num">Ontem ${poDM(ref)}<div class="po-th2">real · meta</div></th><th class="num">Hoje ${poDM(hoje)}<div class="po-th2">${poDiaSem(hoje)}</div></th></tr></thead><tbody>${ls.map(l=>{const x=poLinha(l.id,mes);
@@ -270,7 +283,7 @@ function poTabelaHtml(L,mes){
   rede.ticket=rede.ped?rede.real/rede.ped:null; rede.quadro.st=rede.quadro.prev?(rede.quadro.atv>=rede.quadro.prev?'ok':rede.quadro.atv>=rede.quadro.prev*.8?'warn':'bad'):'neu';
   const hs=L.filter(x=>x.prod&&x.prod.horas); rede.prod=hs.length?{rsH:sum(hs,x=>x.prod.fat)/sum(hs,x=>x.prod.horas)}:null;
   return `<table class="po-tbl"><thead>
-    <tr><th class="po-fix"></th>${g('Vendas ontem (D-1)',3,'c1')}${g('Acumulado no mês',3,'c2')}${g('Projeção do mês',3,'c3')}${g('Pedidos',2,'c4')}${g('Delivery',4,'c5')}${g('Qualidade',2,'c6')}${g('Custo',1,'c7')}${g('Pessoas',3,'c8')}</tr>
+    <tr><th class="po-fix"></th>${g(poDiaSel(mes)?'Vendas do dia '+poDM(poDiaSel(mes)):'Vendas ontem (D-1)',3,'c1')}${g(poDiaSel(mes)?'Acumulado até '+poDM(poDiaSel(mes)):'Acumulado no mês',3,'c2')}${g('Projeção do mês',3,'c3')}${g('Pedidos',2,'c4')}${g('Delivery',4,'c5')}${g('Qualidade',2,'c6')}${g('Custo',1,'c7')}${g('Pessoas',3,'c8')}</tr>
     <tr><th class="po-fix">Loja</th><th class="num">Real</th><th class="num">Meta</th><th class="num">Var.</th><th class="num po-gs">Real</th><th class="num">Meta até a data</th><th class="num">Var.</th>
     <th class="num po-gs">Projeção</th><th class="num">Meta do mês</th><th class="num">% meta</th><th class="num po-gs">Pedidos</th><th class="num">Ticket</th>
     <th class="num po-gs">Nota iFood</th><th class="num">Preparo</th><th class="num">Cancel.</th><th class="num">Online</th><th class="num po-gs">Google</th><th class="num">Visita</th><th class="num po-gs">CMV</th>
@@ -285,14 +298,14 @@ function poProdutividade(){
   $('#prKpis').innerHTML=
     kpi('Venda por hora trabalhada',H?F/H:null,'brl','rede · faturamento ÷ horas escaladas')+
     kpi('Pedidos por hora trabalhada',H&&Pd?Pd/H:null,'dec1',Pd?'rede · pedidos ÷ horas escaladas':'sem pedidos no período')+
-    kpi('Horas escaladas',H||null,'int',com.length?`${com.length} loja${com.length>1?'s':''} · ${uniq(com.map(r=>r.p.dias)).join('/')} dias do mês`:'sem escala ou venda no mês')+
+    kpi('Horas escaladas',H||null,'int',com.length?`${com.length} loja${com.length>1?'s':''} · ${poDiaSel(mes)?'dia '+poDM(poDiaSel(mes)):uniq(com.map(r=>r.p.dias)).join('/')+' dias do mês'}`:'sem escala ou venda no mês')+
     kpi('Pessoas na escala',com.length?sum(com,r=>r.p.pessoas):null,'int','sem contar vagas abertas');
   animateKpis($('#prKpis'));
   const mx=Math.max(1,...com.map(r=>r.p.rsH));
   $('#prTabela').innerHTML=R.length?`<table><thead><tr><th>Loja</th><th>Escala usada</th><th class="num">Dias</th><th class="num">Horas escaladas</th><th class="num">Faturamento</th><th class="num" style="min-width:150px">R$ por hora trab.</th><th class="num">Pedidos/hora</th><th class="num">Almoço<div class="po-th2">pessoas 12h30</div></th><th class="num">Jantar<div class="po-th2">pessoas 20h</div></th></tr></thead><tbody>${R.map(({l,p})=>p?`<tr>
       <td><b>${esc(l.nome)}</b></td><td>${esc(p.escala.nome)}${p.aprox?' <span class="tag" title="Não há escala salva para este mês; usamos a mais recente">aproximada</span>':''}</td><td class="num">${p.dias}</td><td class="num">${nf0.format(p.horas)} h</td><td class="num">${brlK(p.fat)}</td>
       <td class="num"><b>${p.rsH?'R$ '+nf0.format(p.rsH):'—'}</b><div class="po-mini"><i style="width:${p.rsH?p.rsH/mx*100:0}%"></i></div></td><td class="num">${p.pedH?nf1.format(p.pedH):'—'}</td><td class="num">${p.alm!=null?nf1.format(p.alm):'—'}</td><td class="num">${p.jan!=null?nf1.format(p.jan):'—'}</td></tr>`
-      :`<tr><td><b>${esc(l.nome)}</b></td><td colspan="8" class="muted">${lojaStats(l.id,mes).temVenda?'sem escala cadastrada':'sem venda no mês'}</td></tr>`).join('')}</tbody></table>`:'<div class="empty">Nenhuma loja em operação.</div>';
+      :`<tr><td><b>${esc(l.nome)}</b></td><td colspan="8" class="muted">${poDiaSel(mes)&&!IDX.vd.has(l.id+'|'+poDiaSel(mes))?'sem venda lançada em '+poDM(poDiaSel(mes)):lojaStats(l.id,mes).temVenda?'sem escala cadastrada':'sem venda no mês'}</td></tr>`).join('')}</tbody></table>`:'<div class="empty">Nenhuma loja em operação.</div>';
 
   const op=com.filter(r=>r.p.temHora);
   if(!PO.prLoja||!op.some(r=>r.l.id===PO.prLoja)) PO.prLoja=op.length?op[0].l.id:null;
@@ -302,7 +315,7 @@ function poProdutividade(){
   const hs=[];for(let h=6;h<=24;h++) if((p.venda[h]||0)>0||p.ph[h]>0) hs.push(h);
   const lab=hs.map(h=>String(h%24).padStart(2,'0')+'h'), vd=hs.map(h=>p.venda[h]?p.venda[h]/(p.diasH||p.dias):0), pe=hs.map(h=>p.ph[h]/p.dias), rp=hs.map((h,i)=>pe[i]>0?vd[i]/pe[i]:null);
   const tv=sum(hs.filter(h=>p.ph[h]>0),h=>p.venda[h]||0), tp=sum(hs,h=>p.ph[h]), med=tp?tv/tp:null;
-  $('#prSub').textContent=`${p.dias} dias · ${p.escala.nome}${p.aprox?' (aproximada)':''}${p.fonteH?' · '+p.fonteH:''}`;
+  $('#prSub').textContent=`${poDiaSel(mes)?'dia '+poDM(poDiaSel(mes))+' ('+poDiaSem(poDiaSel(mes))+')':p.dias+' dias'} · ${p.escala.nome}${p.aprox?' (aproximada)':''}${p.fonteH?' · '+p.fonteH:''}`;
   mk('cPrVenda',{type:'bar',data:{labels:lab,datasets:[{label:'Venda média',data:vd,backgroundColor:'#c98f2c',borderRadius:4,maxBarThickness:26}]},
     options:{plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>' Venda média: '+brl(c.parsed.y)+' por dia'}}},scales:{y:poYR,x:{...xG,ticks:{maxRotation:0,autoSkipPadding:6}}}}});
   mk('cPrPessoa',{type:'bar',data:{labels:lab,datasets:[

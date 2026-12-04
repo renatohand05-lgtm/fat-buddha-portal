@@ -13,8 +13,8 @@ function renderLoja(){
   $('#mlLoja').innerHTML=optLojas(ls,mlSel); $('#mlLoja').disabled=ls.length===1;
   $('#mlLoja').onchange=()=>{mlSel=$('#mlLoja').value;$('#mlDia').value='';renderLoja();liveAtualizar()};
   const id=mlSel, L=LBYID[id];
-  let ref=$('#mlDia').value; if(!ref||!ref.startsWith(S.mes)) ref=diaRefLoja(id);
-  $('#mlDia').value=ref; $('#mlDia').min=iniMes(S.mes); $('#mlDia').max=fimMes(S.mes); $('#mlDia').onchange=renderLoja;
+  let ref=PO.dia&&PO.dia.startsWith(S.mes)?PO.dia:$('#mlDia').value; if(!ref||!ref.startsWith(S.mes)) ref=diaRefLoja(id);
+  $('#mlDia').value=ref; $('#mlDia').min=iniMes(S.mes); $('#mlDia').max=fimMes(S.mes); $('#mlDia').onchange=()=>{PO.dia=$('#mlDia').value||'';go('loja')};
   const s=lojaStats(id), dias=diasDoMes(S.mes), ate=dias.filter(d=>d<=ref);
   const vd=d=>{const r=IDX.vd.get(id+'|'+d);return r?(+r.salao)+(+r.delivery):0};
   const vDia=vd(ref), rDia=IDX.vd.get(id+'|'+ref), pDia=rDia?rDia.pedidos_salao+rDia.pedidos_delivery:0;
