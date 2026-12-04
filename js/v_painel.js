@@ -43,13 +43,22 @@ function poLinha(id,mes=S.mes){
   const m1=ref?metaDiaLoja(id,ref):null;
   // indicadores com meta (mesma regra do semáforo de Metas e indicadores)
   const ms=Object.fromEntries(METAS(id,mes).map(m=>[m.k,m])), v=s.vals;
-  const ind=k=>({v:v[k]??null,st:ms[k]?status(ms[k],v[k]):'neu',src:s.src[k]||''});
-  // Google: posição no fim do mês (ou hoje)
-  const gs=typeof ggSerie==='function'?ggSerie(id):[], gr=gs.length?ggEm(gs,fimMes(mes)<isoHoje()?fimMes(mes):isoHoje()):null;
+  let ind=k=>({v:v[k]??null,st:ms[k]?status(ms[k],v[k]):'neu',src:s.src[k]||''});
+  // filtro de dia: indicadores acumulados só até o dia escolhido
+  if(dSel){const vv={},sr={};
+    const ifd=(S.db.ifood_diario||[]).filter(r=>r.loja_id===id&&ymOf(r.data)===mes&&r.data<=dSel);
+    if(ifd.length&&typeof ifResumo==='function'){const R=ifResumo(ifd),t=`iFood · ${ifd.length} dia${ifd.length>1?'s':''} até ${poDM(dSel)}`;
+      [['preparo',R.preparo],['cancel',R.cancel],['ifood',R.nota],['online',R.online]].forEach(([k,x])=>{if(x!=null){vv[k]=x;sr[k]=t}})}
+    const cm=(S.db.cmv_contagens||[]).filter(r=>r.loja_id===id&&ymOf(r.semana)===mes&&r.semana<=dSel);
+    if(cm.length&&typeof cmvRealR==='function'){const vs=sum(cm,r=>r.vendas);if(vs>0){vv.cmv=sum(cm,cmvRealR)/vs*100;sr.cmv=`${cm.length} contage${cm.length>1?'ns':'m'} até ${poDM(dSel)}`}}
+    ind=k=>({v:vv[k]??null,st:ms[k]&&vv[k]!=null?status(ms[k],vv[k]):'neu',src:sr[k]||`sem dado até ${poDM(dSel)}`})}
+  // Google: posição no fim do mês (ou hoje); com filtro de dia, a nota daquele dia
+  const gRef=dSel||(fimMes(mes)<isoHoje()?fimMes(mes):isoHoje());
+  const gs=typeof ggSerie==='function'?ggSerie(id):[], gr=gs.length?ggEm(gs,gRef):null;
   const gm=typeof ggMeta==='function'?ggMeta():4.5;
   const google={v:gr?+gr.nota:null,st:gr?(+gr.nota>=gm?'ok':+gr.nota>=gm-.3?'warn':'bad'):'neu',total:gr?gr.total:null,data:gr?gr.data:null};
   // visita de qualidade: média do mês; na falta, a última antes do fim do mês
-  const vq=(S.db.visitas_qualidade||[]).filter(x=>x.loja_id===id&&x.data<=fimMes(mes)).sort((a,b)=>a.data.localeCompare(b.data));
+  const vq=(S.db.visitas_qualidade||[]).filter(x=>x.loja_id===id&&x.data<=(dSel||fimMes(mes))).sort((a,b)=>a.data.localeCompare(b.data));
   const vm=vq.filter(x=>ymOf(x.data)===mes), mq=metaQual(id,mes);
   const visita=vm.length?{v:sum(vm,x=>x.score)/vm.length,data:vm.at(-1).data,mes:true}:vq.length?{v:+vq.at(-1).score,data:vq.at(-1).data,mes:false}:{v:null};
   visita.st=visita.v==null?'neu':visita.v>=mq?'ok':visita.v>=mq-10?'warn':'bad';
@@ -224,7 +233,7 @@ function poResultado(){
   });
   poBases().filter(b=>b.st==='bad'||b.st==='warn').forEach(b=>at.push([b.st,`Base atrasada: ${b.n}`,`último dado ${fmtD(b.ult)} · ${b.txt}`,300]));
   at.sort((a,b)=>(a[0]==='bad'?0:1)-(b[0]==='bad'?0:1)||a[3]-b[3]);
-  $('#poAtencao').innerHTML=at.length?at.map(([c,t,d])=>`<div class="alert"><span class="dot" style="background:var(--${c==='bad'?'bad':'amber'})"></span><div><b>${esc(t)}</b><div class="small muted">${esc(d)}</div></div></div>`).join(''):'<div class="empty">Nada fora do esperado no mês.</div>';
+  $('#poAtencao').innerHTML=at.length?at.map(([c,t,d])=>`<div class="alert"><span class="dot" style="background:var(--${c==='bad'?'bad':'amber'})"></span><div><b>${esc(t)}</b><div class="small muted">${esc(d)}</div></div></div>`).join(''):`<div class="empty">Nada fora do esperado ${poDiaSel(mes)?'até '+poDM(poDiaSel(mes)):'no mês'}.</div>`;
 }
 
 function poGraficoCurva(ids,mes){
@@ -362,8 +371,9 @@ function poVoz(){
   $('#vz-com').classList.toggle('hidden',PO.vz!=='com'); $('#qs-google').classList.toggle('hidden',PO.vz!=='gg');
   if(PO.vz==='gg'){renderGoogle();return}
   const mes=S.mes, ls=poLojas(), ids=ls.map(l=>l.id);
-  const ini=PO.vcPer==='mes'?iniMes(mes):addDia(isoHoje(),-90), fim=PO.vcPer==='mes'?fimMes(mes):isoHoje();
-  $('#vcPerTxt').textContent=PO.vcPer==='mes'?mesLongo(mes):'últimos 90 dias';
+  const dSel=poDiaSel(mes);
+  const ini=dSel||(PO.vcPer==='mes'?iniMes(mes):addDia(isoHoje(),-90)), fim=dSel||(PO.vcPer==='mes'?fimMes(mes):isoHoje());
+  $('#vcPerTxt').textContent=dSel?`dia ${poDM(dSel)} (filtro de dia)`:PO.vcPer==='mes'?mesLongo(mes):'últimos 90 dias';
   $$('#vcPer button').forEach(b=>{b.classList.toggle('on',b.dataset.p===PO.vcPer);b.onclick=()=>{PO.vcPer=b.dataset.p;poVoz()}});
   const base=poComentarios().filter(x=>ids.includes(x.loja)&&x.data>=ini&&x.data<=fim);
   const comNota=base.filter(x=>x.nota!=null), neg=base.filter(x=>x.neg), comTxt=base.filter(x=>x.texto.trim());
