@@ -5,7 +5,7 @@
    ===================================================================== */
 FMTS.dec1=v=>nf1.format(v);
 const poYR={grid:{color:C.grid},border:{display:false},ticks:{callback:v=>Math.abs(v)>=1000?brlK(v):'R$ '+nf0.format(v)}};
-let PO={dia:'',sub:'res',vz:'com',lojaSel:null,loja:'rede',prLoja:null,vcPer:'mes',vcFonte:'todas',vcLoja:'',vcTema:'',vcNeg:true};
+let PO={dia:'',sub:'res',vz:'com',lojaSel:null,loja:'rede',prLoja:null,vcPer:'mes',vcFonte:'todas',vcLoja:'',vcTema:'',vcNeg:false};
 
 const poLojas=()=>OPER.filter(l=>P.veTudo||S.minhas.includes(l.id));
 const poFaixas=hs=>{const g=[];hs.forEach(h=>{const u=g.at(-1);if(u&&h===u[1]+1)u[1]=h;else g.push([h,h])});const f=h=>String(h%24).padStart(2,'0')+'h';return g.map(([a,b])=>a===b?f(a):f(a)+'–'+f(b)).join(', ')};
@@ -419,10 +419,30 @@ function poVozLista(base){
       <div class="po-cm-f">${x.temas.map(t=>`<span class="po-tm">${esc(t)}</span>`).join('')}${x.elogio?'<span class="po-tm ok">Elogio</span>':''}
         ${x.neg&&P.editar(x.loja)?(temPlano(x)?'<span class="small muted" style="margin-left:auto">plano de ação criado</span>':`<button class="btn sm" style="margin-left:auto" data-vcpa="${esc(x.id)}">Criar plano de ação</button>`):''}</div>
     </div>`).join('')+(rs.length>60?`<p class="small muted">Mostrando os 60 mais recentes.</p>`:'')
-    :`<div class="empty">${base.length?'Nenhum comentário com esses filtros.':'Nenhuma avaliação no período. Importe os comentários do iFood ou aguarde a atualização do Google.'}</div>`;
+    :`<div class="empty">${poVozVazio(base)}</div>`;
+  $$('#vcLista [data-vcx]').forEach(b=>b.onclick=()=>{const k=b.dataset.vcx;
+    if(k==='neg'){PO.vcNeg=false;$('#vcNeg').checked=false;poVozLista(base)}
+    else if(k==='tema'){PO.vcTema='';poVozLista(base)}
+    else if(k==='filtros'){PO.vcNeg=false;PO.vcTema='';PO.vcLoja='';PO.vcFonte='todas';poVoz()}
+    else if(k==='90'){PO.vcPer='90';PO.vcNeg=false;poVoz()}
+    else if(k==='dia'){PO.dia='';go('painel')}});
   $$('#vcLista [data-vcpa]').forEach(b=>b.onclick=async()=>{const x=rs.find(r=>r.id===b.dataset.vcpa);if(!x)return;
     const ok=await dbw(sb.from('planos_acao').insert({loja_id:x.loja,origem:x.fonte==='Google'?'google':'ifood',problema:`Avaliação de ${x.nota}★ no ${x.fonte}: "${x.texto.slice(0,220)}${x.texto.length>220?'…':''}"`,secao:x.temas[0]||'Avaliações de clientes',prioridade:x.nota<=2?'Alta':'Média',status:'Pendente',obs:`${x.autor||'Cliente'} · ${fmtD(x.data)} · ref ${x.ref}`}),'Plano de ação criado.');
     if(ok){await load(['planos_acao']);poVozLista(base)}});
+}
+function poVozVazio(base){
+  const bt=(k,t)=>`<button class="btn sm" data-vcx="${k}">${t}</button>`, b=[];
+  let msg;
+  if(base.length){
+    const comTxt=base.filter(x=>x.texto.trim()), neg=comTxt.filter(x=>x.neg).length;
+    msg=PO.vcNeg&&!neg&&comTxt.length?`Nenhuma avaliação negativa no período: os ${comTxt.length} comentários são de 4 ou 5 estrelas.`:'Nenhum comentário com esses filtros.';
+    if(PO.vcNeg) b.push(bt('neg','Mostrar também as positivas'));
+    if(PO.vcTema) b.push(bt('tema','Todos os temas'));
+    if(PO.vcLoja||PO.vcFonte!=='todas') b.push(bt('filtros','Limpar filtros'));
+  } else msg='Nenhuma avaliação no período.';
+  if(poDiaSel(S.mes)) b.push(bt('dia','Tirar o filtro de dia'));
+  else if(PO.vcPer==='mes') b.push(bt('90','Ver os últimos 90 dias'));
+  return `${msg}${b.length?`<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:10px">${b.join('')}</div>`:''}`;
 }
 function poImportarIfood(){
   const ls=lojasEditaveis(true);
