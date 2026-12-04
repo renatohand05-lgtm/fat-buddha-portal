@@ -1,0 +1,77 @@
+/* Vendas do dia da Butantã pelo Portal do Parceiro iFood → Portal Fat Buddha
+   A Butantã não passa pelo Colibri: a venda dela vem dos pedidos do iFood.
+   Roda na aba do iFood (portal.ifood.com.br), com a Butantã escolhida no seletor de loja.
+   Uso:  await FBIfood.hoje()            → lê a lista de pedidos (hoje e ontem), soma por hora e canal
+         await FBIfood.dias('2026-11-30','2026-12-03')  → dias fechados pelo resumo de vendas do iFood
+         FBIfood.botao()                 → botão "Enviar ao Portal Fat Buddha" (o envio precisa de um clique) */
+(function(){
+const PORTAL='https://portalfatbuddha.com.br', LOJA='butanta', UUID='cac4e7d6-5c2d-450b-bf32-a94e50290cfb';
+const sl=ms=>new Promise(r=>setTimeout(r,ms));
+const p2=x=>String(x).padStart(2,'0');
+const hojeSP=()=>new Date(Date.now()-3*3600e3).toISOString().slice(0,10);
+const addD=(d,n)=>{const x=new Date(d+'T12:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)};
+const num=s=>+String(s||'').replace(/[^\d,-]/g,'').replace(',','.')||0;
+const r2=v=>Math.round(v*100)/100;
+const FB=window.FBIfood={pacote:null,resultado:null,estado:'parado',log:[]};
+function lojaAtual(){return [...document.querySelectorAll('button')].map(b=>b.innerText.trim()).find(x=>/^Fat Buddha/.test(x))||''}
+function linhas(){
+  const L=document.body.innerText.split('\n').map(s=>s.trim()).filter(Boolean), out=[]; let dia=null;
+  for(let k=0;k<L.length;k++){
+    if(/pedidos •/.test(L[k+1]||'')) dia=L[k];
+    if(/^\d{2}:\d{2}$/.test(L[k])&&/^\d{3,5}$/.test(L[k+1]||'')) out.push({dia,h:+L[k].slice(0,2),n:L[k+1],canal:L[k+2],st:L[k+3],v:num(L[k+4])});
+  }
+  return out;
+}
+FB.hoje=async function(){
+  if(!/Butant/i.test(lojaAtual())) throw new Error('escolha a loja Fat Buddha - Butantã no seletor do iFood (loja atual: '+(lojaAtual()||'?')+')');
+  if(!/\/orders/.test(location.pathname)) throw new Error('abra a página Pedidos (portal.ifood.com.br/orders)');
+  FB.estado='lendo pedidos';
+  for(let i=0;i<20&&!/pedidos •/.test(document.body.innerText);i++) await sl(1000);
+  const vistos=new Map(); linhas().forEach(o=>vistos.set(o.n,o));
+  for(let pg=2;pg<=15;pg++){
+    const b=[...document.querySelectorAll('button,li,a,span')].filter(x=>x.children.length===0&&x.innerText&&x.innerText.trim()===String(pg)).pop();
+    if(!b) break; b.click(); await sl(2500);
+    const r=linhas(); r.forEach(o=>vistos.set(o.n,o));
+    if(!r.length||r.every(o=>o.dia!=='Hoje'&&o.dia!=='Ontem')) break;
+  }
+  const hoje=hojeSP(), D={Hoje:hoje,Ontem:addD(hoje,-1)}, itens=[];
+  Object.entries(D).forEach(([rot,d])=>{
+    const ps=[...vistos.values()].filter(o=>o.dia===rot&&!/cancel/i.test(o.st)); if(!ps.length) return;
+    const H={}; ps.forEach(o=>{const a=H[o.h]||(H[o.h]={ifd:0,prop:0,n:0}); if(/sob demanda|pr[oó]pri|site|card[aá]pio/i.test(o.canal)) a.prop+=o.v; else a.ifd+=o.v; a.n++});
+    const tot=r2(ps.reduce((s,o)=>s+o.v,0)), n=ps.length, prop=r2(ps.filter(o=>/sob demanda|pr[oó]pri|site|card[aá]pio/i.test(o.canal)).reduce((s,o)=>s+o.v,0));
+    itens.push({l:LOJA,d,r:'dia',x:[tot,0,tot,n]});
+    itens.push({l:LOJA,d,r:'modo',x:[['Entrega',tot,n,0,n]]});
+    itens.push({l:LOJA,d,r:'hora',x:Object.keys(H).map(Number).sort((a,b)=>a-b).map(h=>[h,r2(H[h].ifd+H[h].prop),0,r2(H[h].ifd+H[h].prop),H[h].n])});
+    itens.push({l:LOJA,d,r:'canal_hora',x:Object.keys(H).map(Number).sort((a,b)=>a-b).map(h=>[h,0,r2(H[h].ifd),0,r2(H[h].prop),0,H[h].n])});
+    FB.log.push(d+': '+n+' pedidos, R$ '+tot+(prop?' (próprio/sob demanda R$ '+prop+')':''));
+  });
+  FB.pacote={fonte:'colibri',de:D.Ontem,ate:D.Hoje,itens}; FB.estado='pronto: '+itens.length+' blocos';
+  return FB.log.slice(-2);
+};
+/* dias fechados (sem hora) pelo resumo de vendas do iFood, para completar a venda diária */
+FB.dias=async function(de,ate){
+  const itens=[];
+  for(let d=de;d<=ate;d=addD(d,1)){
+    const r=await (await fetch(`https://portal-api.ifood.com.br/next-web-bff/merchants/${UUID}/performance/sales?period=CUSTOM&startDay=${d}&finalDay=${d}&platform=IFOOD`,{credentials:'include'})).json();
+    await sl(500);
+    const n=r.totalSales&&r.totalSales.value, v=r.totalAmount&&r.totalAmount.value; if(n==null) continue;
+    itens.push({l:LOJA,d,r:'dia',x:[r2(v),0,r2(v),n]}, {l:LOJA,d,r:'modo',x:[['Entrega',r2(v),n,0,n]]});
+  }
+  FB.pacote={fonte:'colibri',de,ate,itens}; FB.estado='pronto: '+itens.length+' blocos'; return itens.length;
+};
+FB.botao=function(){
+  let b=document.getElementById('fbEnviarIf'); if(b) b.remove();
+  b=document.createElement('button'); b.id='fbEnviarIf'; b.textContent='Enviar ao Portal Fat Buddha';
+  b.style.cssText='position:fixed;top:90px;right:28px;z-index:2147483647;padding:16px 22px;background:#e5303f;color:#fff;font:600 16px system-ui;border:0;border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.35);cursor:pointer';
+  b.onclick=()=>{ if(!FB.pacote){b.textContent='Nada para enviar';return}
+    const w=window.open(PORTAL+'/#ponte'); if(!w){b.textContent='O navegador bloqueou a aba';return}
+    b.textContent='Aguardando o portal…'; FB.resultado=null; FB.estado='enviando'; const t0=Date.now();
+    const on=e=>{ if(e.origin!==PORTAL||!e.data||typeof e.data!=='object') return;
+      if(e.data.tipo==='fb-pronto'){ w.postMessage({tipo:'fb-importar',fonte:'colibri',p:FB.pacote},PORTAL); b.textContent='Gravando no portal…' }
+      if(e.data.tipo==='fb-resultado'){ FB.resultado=e.data; FB.estado=e.data.ok?'enviado':'erro no portal'; b.textContent=e.data.ok?'Enviado ✓':'Erro: '+e.data.erro; window.removeEventListener('message',on); if(e.data.ok) setTimeout(()=>b.remove(),4000) } };
+    window.addEventListener('message',on);
+    const tm=setInterval(()=>{ if(FB.resultado||Date.now()-t0>180000){clearInterval(tm); if(!FB.resultado){FB.estado='sem resposta do portal'; b.textContent='O portal não respondeu (está logado?)'}} },2000);
+  };
+  document.body.appendChild(b); return 'botão pronto';
+};
+})();
