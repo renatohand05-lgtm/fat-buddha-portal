@@ -68,7 +68,7 @@ FB.coletar=async function(de,ate,op){
         if(String(x.modoVenda)!=='2') o[1]+=v; else if(/ifood/i.test(x.meioPagamento)) o[2]+=v; else if(/99/.test(x.meioPagamento)) o[3]+=v; else o[4]+=v});
       (await consulta('FATURAMENTO_PIVOT_GRID','consultas.faturamento.faturamento-pivot-grid',d,d)).forEach(x=>{const l=loja(x.lojaNome); if(!l)return; const o=k(l,+x.hora), ent=String(x.modoVenda)==='2';
         if(ent){o[4]-=+x.valorServico||0; o[6]+=+x.numeroAtendimentos||0} else o[5]+=+x.numeroAtendimentos||0; o[7]+=+x.valorServico||0});
-      Object.entries(C).forEach(([l,hs])=>add(M,l,d,'canal_hora',Object.values(hs).sort((a,b)=>a[0]-b[0]).map(o=>[o[0],r2(o[1]),r2(o[2]),r2(o[3]),r2(Math.max(0,o[4])),o[5],o[6]])));
+      Object.entries(C).forEach(([l,hs])=>Object.values(hs).sort((a,b)=>a[0]-b[0]).forEach(o=>add(M,l,d,'canal_hora',[o[0],r2(o[1]),r2(o[2]),r2(o[3]),r2(Math.max(0,o[4])),o[5],o[6]])));
     }
   }
   const itens=Object.values(D).concat(Object.values(M));
