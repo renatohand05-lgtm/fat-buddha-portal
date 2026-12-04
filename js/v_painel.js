@@ -5,7 +5,7 @@
    ===================================================================== */
 FMTS.dec1=v=>nf1.format(v);
 const poYR={grid:{color:C.grid},border:{display:false},ticks:{callback:v=>Math.abs(v)>=1000?brlK(v):'R$ '+nf0.format(v)}};
-let PO={dia:'',sub:'res',vz:'com',lojaSel:null,loja:'rede',prLoja:null,vcPer:'mes',vcFonte:'todas',vcLoja:'',vcTema:'',vcNeg:false};
+let PO={dia:'',sub:'res',vz:'com',lojaSel:null,loja:'rede',prLoja:null,vcPer:'mes',vcFonte:'todas',vcLoja:'',vcTema:'',vcNeg:false,vcLim:60};
 
 const poLojas=()=>OPER.filter(l=>P.veTudo||S.minhas.includes(l.id));
 const poFaixas=hs=>{const g=[];hs.forEach(h=>{const u=g.at(-1);if(u&&h===u[1]+1)u[1]=h;else g.push([h,h])});const f=h=>String(h%24).padStart(2,'0')+'h';return g.map(([a,b])=>a===b?f(a):f(a)+'–'+f(b)).join(', ')};
@@ -372,9 +372,10 @@ function poVoz(){
   if(PO.vz==='gg'){renderGoogle();return}
   const mes=S.mes, ls=poLojas(), ids=ls.map(l=>l.id);
   const dSel=poDiaSel(mes);
-  const ini=dSel||(PO.vcPer==='mes'?iniMes(mes):addDia(isoHoje(),-90)), fim=dSel||(PO.vcPer==='mes'?fimMes(mes):isoHoje());
-  $('#vcPerTxt').textContent=dSel?`dia ${poDM(dSel)} (filtro de dia)`:PO.vcPer==='mes'?mesLongo(mes):'últimos 90 dias';
-  $$('#vcPer button').forEach(b=>{b.classList.toggle('on',b.dataset.p===PO.vcPer);b.onclick=()=>{PO.vcPer=b.dataset.p;poVoz()}});
+  const m4=iniMes(addMes(ymOf(isoHoje()),-4));
+  const ini=dSel||(PO.vcPer==='mes'?iniMes(mes):PO.vcPer==='4m'?m4:addDia(isoHoje(),-90)), fim=dSel||(PO.vcPer==='mes'?fimMes(mes):isoHoje());
+  $('#vcPerTxt').textContent=dSel?`dia ${poDM(dSel)} (filtro de dia)`:PO.vcPer==='mes'?mesLongo(mes):PO.vcPer==='4m'?`de ${fmtD(m4)} até hoje`:'últimos 90 dias';
+  $$('#vcPer button').forEach(b=>{b.classList.toggle('on',b.dataset.p===PO.vcPer);b.onclick=()=>{PO.vcPer=b.dataset.p;PO.vcLim=60;poVoz()}});
   const base=poComentarios().filter(x=>ids.includes(x.loja)&&x.data>=ini&&x.data<=fim);
   const comNota=base.filter(x=>x.nota!=null), neg=base.filter(x=>x.neg), comTxt=base.filter(x=>x.texto.trim());
   const cont={}; neg.forEach(x=>x.temas.forEach(t=>cont[t]=(cont[t]||0)+1));
@@ -397,10 +398,17 @@ function poVoz(){
     const b=base.filter(x=>x.loja===l.id), cn=b.filter(x=>x.nota!=null), ng=b.filter(x=>x.neg), c={};ng.forEach(x=>x.temas.forEach(t=>c[t]=(c[t]||0)+1));const tp=Object.entries(c).sort((a,b)=>b[1]-a[1])[0];
     const pn=cn.length?ng.length/cn.length*100:null, gg=poLinha(l.id,mes).google;
     return `<tr><td><b>${esc(l.nome)}</b></td><td class="num">${b.length||'—'}</td><td class="num">${cn.length?nf1.format(sum(cn,x=>x.nota)/cn.length):'—'}</td><td class="num">${pn!=null?poCel(poPct(pn),pn<=15?'ok':pn<=30?'warn':'bad'):'—'}</td><td class="po-wrap" style="min-width:130px">${tp?`${esc(tp[0])} <span class="muted small">(${tp[1]})</span>`:'<span class="muted">—</span>'}</td><td class="num">${gg.v!=null?poCel(nf1.format(gg.v)+'★',gg.st):'—'}</td></tr>`}).join('')}</tbody></table>`;
+  // evolução mês a mês (períodos maiores que um mês)
+  const evoOn=!dSel&&PO.vcPer!=='mes'; $('#vcEvoCard').classList.toggle('hidden',!evoOn);
+  if(evoOn){const ms=uniq(base.map(x=>x.data.slice(0,7))).sort();
+    $('#vcEvo').innerHTML=`<table><thead><tr><th>Mês</th><th class="num">Avaliações</th><th class="num">Nota</th><th class="num">Negativas</th><th>Temas que mais aparecem nas negativas</th></tr></thead><tbody>${ms.map(m=>{
+      const b=base.filter(x=>x.data.startsWith(m)), cn=b.filter(x=>x.nota!=null), ng=b.filter(x=>x.neg), c={}; ng.forEach(x=>x.temas.forEach(t=>c[t]=(c[t]||0)+1));
+      const tp=Object.entries(c).sort((a,b)=>b[1]-a[1]).slice(0,3), pn=cn.length?ng.length/cn.length*100:null;
+      return `<tr><td><b>${esc(mesLongo(m))}</b>${m===ymOf(isoHoje())?' <span class="muted small">(parcial)</span>':''}</td><td class="num">${b.length}</td><td class="num">${cn.length?nf1.format(sum(cn,x=>x.nota)/cn.length):'—'}</td><td class="num">${pn!=null?poCel(poPct(pn),pn<=15?'ok':pn<=30?'warn':'bad'):'—'}</td><td class="po-wrap small">${tp.length?tp.map(([t,n])=>`${esc(t)} <span class="muted">(${n})</span>`).join(' · '):'<span class="muted">—</span>'}</td></tr>`}).join('')}</tbody></table>`;}
   // filtros
-  $('#vcLoja').innerHTML=`<option value="">Todas as lojas</option>`+optLojas(ls,PO.vcLoja); $('#vcLoja').onchange=()=>{PO.vcLoja=$('#vcLoja').value;poVozLista(base)};
-  $('#vcFonte').value=PO.vcFonte; $('#vcFonte').onchange=()=>{PO.vcFonte=$('#vcFonte').value;poVozLista(base)};
-  $('#vcNeg').checked=PO.vcNeg; $('#vcNeg').onchange=()=>{PO.vcNeg=$('#vcNeg').checked;poVozLista(base)};
+  $('#vcLoja').innerHTML=`<option value="">Todas as lojas</option>`+optLojas(ls,PO.vcLoja); $('#vcLoja').onchange=()=>{PO.vcLoja=$('#vcLoja').value;PO.vcLim=60;poVozLista(base)};
+  $('#vcFonte').value=PO.vcFonte; $('#vcFonte').onchange=()=>{PO.vcFonte=$('#vcFonte').value;PO.vcLim=60;poVozLista(base)};
+  $('#vcNeg').checked=PO.vcNeg; $('#vcNeg').onchange=()=>{PO.vcNeg=$('#vcNeg').checked;PO.vcLim=60;poVozLista(base)};
   $('#vcImport').onclick=poImportarIfood; $('#vcModelo').onclick=()=>csv('modelo-comentarios-ifood.csv',[['Loja','ID Pedido','Data do Pedido','Data Avaliação','Avaliação','Comentários'],[ls[0]?ls[0].nome:'Perdizes','abc123','2026-11-20','2026-11-21','2','Veio frio e faltou o molho']]);
   poVozLista(base);
 }
@@ -412,20 +420,21 @@ function poVozLista(base){
   const rs=base.filter(x=>(!PO.vcLoja||x.loja===PO.vcLoja)&&(PO.vcFonte==='todas'||x.fonte===PO.vcFonte)&&(!PO.vcNeg||x.neg)&&(!PO.vcTema||x.temas.includes(PO.vcTema))&&x.texto.trim());
   const pa=S.db.planos_acao||[], temPlano=x=>pa.some(a=>a.loja_id===x.loja&&(a.obs||'').includes('ref '+x.ref));
   $('#vcN').textContent=`${rs.length} comentário${rs.length===1?'':'s'}`;
-  $('#vcLista').innerHTML=rs.length?rs.slice(0,60).map(x=>`<div class="po-cm ${x.neg?'neg':x.elogio?'pos':''}">
+  $('#vcLista').innerHTML=rs.length?rs.slice(0,PO.vcLim).map(x=>`<div class="po-cm ${x.neg?'neg':x.elogio?'pos':''}">
       <div class="po-cm-h"><span class="po-st" aria-label="${x.nota??'sem'} estrelas">${x.nota!=null?'★'.repeat(Math.round(x.nota))+'<i>'+'★'.repeat(5-Math.round(x.nota))+'</i>':'sem nota'}</span>
         <span class="tag po-f-${x.fonte==='Google'?'g':'i'}">${x.fonte}</span><b>${esc(lojaNome(x.loja))}</b><span class="muted small">${fmtD(x.data)}${x.autor?' · '+esc(x.autor):''}</span></div>
       <p>${esc(x.texto)}</p>
       <div class="po-cm-f">${x.temas.map(t=>`<span class="po-tm">${esc(t)}</span>`).join('')}${x.elogio?'<span class="po-tm ok">Elogio</span>':''}
         ${x.neg&&P.editar(x.loja)?(temPlano(x)?'<span class="small muted" style="margin-left:auto">plano de ação criado</span>':`<button class="btn sm" style="margin-left:auto" data-vcpa="${esc(x.id)}">Criar plano de ação</button>`):''}</div>
-    </div>`).join('')+(rs.length>60?`<p class="small muted">Mostrando os 60 mais recentes.</p>`:'')
+    </div>`).join('')+(rs.length>PO.vcLim?`<div style="text-align:center;margin-top:10px"><span class="small muted">Mostrando ${PO.vcLim} de ${rs.length}, os mais recentes.</span> <button class="btn sm" data-vcx="mais">Ver mais</button></div>`:'')
     :`<div class="empty">${poVozVazio(base)}</div>`;
   $$('#vcLista [data-vcx]').forEach(b=>b.onclick=()=>{const k=b.dataset.vcx;
     if(k==='neg'){PO.vcNeg=false;$('#vcNeg').checked=false;poVozLista(base)}
     else if(k==='tema'){PO.vcTema='';poVozLista(base)}
     else if(k==='filtros'){PO.vcNeg=false;PO.vcTema='';PO.vcLoja='';PO.vcFonte='todas';poVoz()}
     else if(k==='90'){PO.vcPer='90';PO.vcNeg=false;poVoz()}
-    else if(k==='dia'){PO.dia='';go('painel')}});
+    else if(k==='dia'){PO.dia='';go('painel')}
+    else if(k==='mais'){PO.vcLim+=60;poVozLista(base)}});
   $$('#vcLista [data-vcpa]').forEach(b=>b.onclick=async()=>{const x=rs.find(r=>r.id===b.dataset.vcpa);if(!x)return;
     const ok=await dbw(sb.from('planos_acao').insert({loja_id:x.loja,origem:x.fonte==='Google'?'google':'ifood',problema:`Avaliação de ${x.nota}★ no ${x.fonte}: "${x.texto.slice(0,220)}${x.texto.length>220?'…':''}"`,secao:x.temas[0]||'Avaliações de clientes',prioridade:x.nota<=2?'Alta':'Média',status:'Pendente',obs:`${x.autor||'Cliente'} · ${fmtD(x.data)} · ref ${x.ref}`}),'Plano de ação criado.');
     if(ok){await load(['planos_acao']);poVozLista(base)}});
