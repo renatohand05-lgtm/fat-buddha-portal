@@ -84,18 +84,29 @@ function poProd(id,mes=S.mes){
   const s=lojaStats(id,mes), esc_=poEscala(id,mes);
   if(!s.temVenda||!esc_) return CACHE[k]=null;
   const ds=s.nReg?diasDoMes(mes).filter(d=>IDX.vd.has(id+'|'+d)):diasDoMes(mes).filter(d=>d<=(s.acum.ate&&ymOf(s.acum.ate)===mes?s.acum.ate:fimMes(mes)));
-  const ls=esLinhas(esc_.e.id).filter(l=>!/Vaga|definir/i.test(l.vinculo||''));
+  const linhas=e=>esLinhas(e.id).filter(l=>!/Vaga|definir/i.test(l.vinculo||''));
+  const ls=linhas(esc_.e);
+  // escala nova (rodízio) que só começa no meio do mês: antes do início vale a escala semanal mais recente
+  const ant=(S.db.escalas||[]).filter(e=>e.unidade===id&&e.tipo==='vigente'&&!esC4(e)&&(!e.mes||e.mes<=mes)).sort((a,b)=>(b.mes||'').localeCompare(a.mes||''))[0];
+  const lsAnt=ant&&ant.id!==esc_.e.id?linhas(ant):null;
   const ph=Array(25).fill(0); let min=0, alm=0, jan=0;
-  ds.forEach(d=>{const key=poChave(esc_.e,d); if(!key) return; let a=0,j=0;
-    ls.forEach(l=>{const t=esTurno((l.dias||{})[key]); if(t.t!=='trab') return; min+=t.min; if(t.alm)a++; if(t.jan)j++;
+  let nAnt=0,nNova=0;
+  ds.forEach(d=>{let e=esc_.e,L=ls,key=poChave(e,d); if(!key&&lsAnt){e=ant;L=lsAnt;key=poChave(e,d)} if(!key) return; if(e===ant)nAnt++;else nNova++; let a=0,j=0;
+    L.forEach(l=>{const t=esTurno((l.dias||{})[key]); if(t.t!=='trab') return; min+=t.min; if(t.alm)a++; if(t.jan)j++;
       t.segs.forEach(([x,y])=>{for(let h=Math.floor(x/60);h*60<y&&h<25;h++){const ov=Math.min(y,(h+1)*60)-Math.max(x,h*60);if(ov>0)ph[h]+=ov/60}})});
     alm+=a; jan+=j});
   const horas=min/60;
   const venda=Array(25).fill(null);
-  const hsrc=s.acum||IDX.vhm.get(id+'|'+mes); if(hsrc) Object.entries(hsrc.horas).forEach(([h,v])=>venda[+h]=(venda[+h]||0)+v);
+  // venda por hora: primeiro a venda real de cada dia (MyDash/PDV, vendas_hora); sem ela, o acumulado do relatório do caixa
+  const dset=new Set(ds), hr=(S.db.vendas_hora||[]).filter(x=>x.loja_id===id&&!x.demo&&dset.has(x.data));
+  let diasH=ds.length, fonteH=null;
+  if(hr.length){hr.forEach(x=>venda[x.hora]=(venda[x.hora]||0)+(+x.salao||0)+(+x.delivery||0));diasH=new Set(hr.map(x=>x.data)).size;fonteH=`venda real por hora · ${diasH} dia${diasH>1?'s':''} (MyDash)`}
+  else{const hsrc=s.acum||IDX.vhm.get(id+'|'+mes); if(hsrc){Object.entries(hsrc.horas).forEach(([h,v])=>venda[+h]=(venda[+h]||0)+v);
+    if(hsrc.ate&&ymOf(hsrc.ate)===mes)diasH=diasDoMes(mes).filter(d=>d<=hsrc.ate).length;fonteH=`${hsrc.fonte||'caixa'} · acumulado${hsrc.ate?' até '+fmtD(hsrc.ate).slice(0,5):''}`}}
   const ped=s.ped;
-  return CACHE[k]={escala:esc_.e,aprox:esc_.aprox,dias:ds.length,pessoas:ls.length,horas,fat:s.fat,ped,rsH:horas?s.fat/horas:null,pedH:horas&&ped?ped/horas:null,
-    alm:ds.length?alm/ds.length:null,jan:ds.length?jan/ds.length:null,ph,venda,temHora:venda.some(v=>v)};
+  const escala=nAnt&&nNova?{nome:`${ant.nome} + ${esc_.e.nome} (desde ${fmtD(esc_.e.inicio).slice(0,5)})`}:nAnt?ant:esc_.e, aprox=nAnt&&!nNova?ant.mes!==mes:esc_.aprox;
+  return CACHE[k]={escala,aprox,dias:ds.length,pessoas:ls.length,horas,fat:s.fat,ped,rsH:horas?s.fat/horas:null,pedH:horas&&ped?ped/horas:null,
+    alm:ds.length?alm/ds.length:null,jan:ds.length?jan/ds.length:null,ph,venda,diasH,fonteH,temHora:venda.some(v=>v)};
 }
 
 /* ---------- situação das bases (a aba check_dados do painel do BK) ---------- */
@@ -147,6 +158,7 @@ function poFaixaHtml(){
 
 /* ================= render ================= */
 function renderPainel(){
+  garantirHora(iniMes(S.mes),fimMes(S.mes)).then(novo=>{if(novo&&S.tab==='painel'){Object.keys(CACHE).filter(k=>k.startsWith('pr|')).forEach(k=>delete CACHE[k]);renderPainel()}});
   try{renderClima()}catch(e){console.error(e)}
   $('#poFaixa').innerHTML=poFaixaHtml();
   $$('#poFaixa [data-pobase]').forEach(b=>b.onclick=()=>{PO.sub='bases';go('painel')});
@@ -288,9 +300,9 @@ function poProdutividade(){
   const p=PO.prLoja?poProd(PO.prLoja,mes):null;
   if(!p){noData('cPrVenda','Precisa da venda por hora do caixa e de uma escala da loja.');noData('cPrPessoa','Precisa da venda por hora do caixa e de uma escala da loja.');$('#prInsight').innerHTML='<div class="empty">Sem dados para a análise por hora.</div>';$('#prHoras').innerHTML='';return}
   const hs=[];for(let h=6;h<=24;h++) if((p.venda[h]||0)>0||p.ph[h]>0) hs.push(h);
-  const lab=hs.map(h=>String(h%24).padStart(2,'0')+'h'), vd=hs.map(h=>p.venda[h]?p.venda[h]/p.dias:0), pe=hs.map(h=>p.ph[h]/p.dias), rp=hs.map((h,i)=>pe[i]>0?vd[i]/pe[i]:null);
+  const lab=hs.map(h=>String(h%24).padStart(2,'0')+'h'), vd=hs.map(h=>p.venda[h]?p.venda[h]/(p.diasH||p.dias):0), pe=hs.map(h=>p.ph[h]/p.dias), rp=hs.map((h,i)=>pe[i]>0?vd[i]/pe[i]:null);
   const tv=sum(hs.filter(h=>p.ph[h]>0),h=>p.venda[h]||0), tp=sum(hs,h=>p.ph[h]), med=tp?tv/tp:null;
-  $('#prSub').textContent=`${p.dias} dias · ${p.escala.nome}${p.aprox?' (aproximada)':''}`;
+  $('#prSub').textContent=`${p.dias} dias · ${p.escala.nome}${p.aprox?' (aproximada)':''}${p.fonteH?' · '+p.fonteH:''}`;
   mk('cPrVenda',{type:'bar',data:{labels:lab,datasets:[{label:'Venda média',data:vd,backgroundColor:'#c98f2c',borderRadius:4,maxBarThickness:26}]},
     options:{plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>' Venda média: '+brl(c.parsed.y)+' por dia'}}},scales:{y:poYR,x:{...xG,ticks:{maxRotation:0,autoSkipPadding:6}}}}});
   mk('cPrPessoa',{type:'bar',data:{labels:lab,datasets:[

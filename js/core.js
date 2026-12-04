@@ -170,7 +170,7 @@ async function fetchAll(t){
 async function load(ts){
   busy(true);
   const list=ts?ts.filter(t=>!(TABLES[t]||{}).lazy):Object.keys(TABLES).filter(t=>!TABLES[t].lazy);
-  if(ts&&ts.includes('vendas_hora')){HORA_MESES.clear();S.db.vendas_hora=[]}
+  if(!ts||ts.includes('vendas_hora')){HORA_MESES.clear();S.db.vendas_hora=[]}
   const res=await Promise.all(list.map(fetchAll));
   list.forEach((t,i)=>S.db[t]=res[i]);
   indexar(); busy(false);
