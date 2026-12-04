@@ -1,7 +1,7 @@
 /* Vendas do dia da Butantã pelo Portal do Parceiro iFood → Portal Fat Buddha
    A Butantã não passa pelo Colibri: a venda dela vem dos pedidos do iFood.
    Roda na aba do iFood (portal.ifood.com.br), com a Butantã escolhida no seletor de loja.
-   Uso:  await FBIfood.hoje()            → lê a lista de pedidos (hoje e ontem), soma por hora e canal
+   Uso:  await FBIfood.hoje()            → lê a lista de pedidos de hoje (hora e canal) e o resumo de ontem e anteontem
          await FBIfood.dias('2026-11-30','2026-12-03')  → dias fechados pelo resumo de vendas do iFood
          FBIfood.botao()                 → botão "Enviar ao Portal Fat Buddha" (o envio precisa de um clique) */
 (function(){
@@ -14,8 +14,8 @@ const num=s=>+String(s||'').replace(/[^\d,-]/g,'').replace(',','.')||0;
 const r2=v=>Math.round(v*100)/100;
 const FB=window.FBIfood={pacote:null,resultado:null,estado:'parado',log:[]};
 function lojaAtual(){return [...document.querySelectorAll('button')].map(b=>b.innerText.trim()).find(x=>/^Fat Buddha/.test(x))||''}
-function linhas(){
-  const L=document.body.innerText.split('\n').map(s=>s.trim()).filter(Boolean), out=[]; let dia=null;
+function linhas(ini){
+  const L=document.body.innerText.split('\n').map(s=>s.trim()).filter(Boolean), out=[]; let dia=ini||null;
   for(let k=0;k<L.length;k++){
     if(/pedidos •/.test(L[k+1]||'')) dia=L[k];
     if(/^\d{2}:\d{2}$/.test(L[k])&&/^\d{3,5}$/.test(L[k+1]||'')) out.push({dia,h:+L[k].slice(0,2),n:L[k+1],canal:L[k+2],st:L[k+3],v:num(L[k+4])});
@@ -28,14 +28,14 @@ FB.hoje=async function(){
   if(!/\/orders/.test(location.pathname)) throw new Error('abra a página Pedidos (portal.ifood.com.br/orders)');
   FB.estado='lendo pedidos';
   for(let i=0;i<20&&!/pedidos •/.test(document.body.innerText);i++) await sl(1000);
-  const vistos=new Map(); linhas().forEach(o=>vistos.set(o.n,o));
+  const vistos=new Map(); let ult=null; linhas().forEach(o=>{vistos.set(o.n,o);ult=o.dia});
   for(let pg=2;pg<=15;pg++){
     const b=[...document.querySelectorAll('button,li,a,span')].filter(x=>x.children.length===0&&x.innerText&&x.innerText.trim()===String(pg)).pop();
     if(!b) break; b.click(); await sl(2500);
-    const r=linhas(); r.forEach(o=>vistos.set(o.n,o));
-    if(!r.length||r.every(o=>o.dia!=='Hoje'&&o.dia!=='Ontem')) break;
+    const r=linhas(ult); r.forEach(o=>{vistos.set(o.n,o);ult=o.dia});
+    if(!r.length||r.every(o=>o.dia!=='Hoje')) break;
   }
-  const hoje=hojeSP(), D={Hoje:hoje,Ontem:addD(hoje,-1)}, itens=[];
+  const hoje=hojeSP(), D={Hoje:hoje}, itens=[];
   Object.entries(D).forEach(([rot,d])=>{
     const ps=[...vistos.values()].filter(o=>o.dia===rot&&!/cancel/i.test(o.st)); if(!ps.length) return;
     const H={}; ps.forEach(o=>{const a=H[o.h]||(H[o.h]={ifd:0,prop:0,n:0}); if(/sob demanda|pr[oó]pri|site|card[aá]pio/i.test(o.canal)) a.prop+=o.v; else a.ifd+=o.v; a.n++});
@@ -46,18 +46,21 @@ FB.hoje=async function(){
     itens.push({l:LOJA,d,r:'canal_hora',x:Object.keys(H).map(Number).sort((a,b)=>a-b).map(h=>[h,0,r2(H[h].ifd),0,r2(H[h].prop),0,H[h].n])});
     FB.log.push(d+': '+n+' pedidos, R$ '+tot+(prop?' (próprio/sob demanda R$ '+prop+')':''));
   });
-  FB.pacote={fonte:'colibri',de:D.Ontem,ate:D.Hoje,itens}; FB.estado='pronto: '+itens.length+' blocos';
-  return FB.log.slice(-2);
+  // dias fechados (ontem e anteontem) pelo resumo de vendas do iFood
+  const fech=await FB.dias(addD(hoje,-2),addD(hoje,-1),true); itens.push(...fech);
+  FB.pacote={fonte:'colibri',de:addD(hoje,-2),ate:hoje,itens}; FB.estado='pronto: '+itens.length+' blocos';
+  return FB.log.slice(-3);
 };
 /* dias fechados (sem hora) pelo resumo de vendas do iFood, para completar a venda diária */
-FB.dias=async function(de,ate){
+FB.dias=async function(de,ate,soItens){
   const itens=[];
   for(let d=de;d<=ate;d=addD(d,1)){
     const r=await (await fetch(`https://portal-api.ifood.com.br/next-web-bff/merchants/${UUID}/performance/sales?period=CUSTOM&startDay=${d}&finalDay=${d}&platform=IFOOD`,{credentials:'include'})).json();
     await sl(500);
     const n=r.totalSales&&r.totalSales.value, v=r.totalAmount&&r.totalAmount.value; if(n==null) continue;
-    itens.push({l:LOJA,d,r:'dia',x:[r2(v),0,r2(v),n]}, {l:LOJA,d,r:'modo',x:[['Entrega',r2(v),n,0,n]]});
+    itens.push({l:LOJA,d,r:'dia',x:[r2(v),0,r2(v),n]}, {l:LOJA,d,r:'modo',x:[['Entrega',r2(v),n,0,n]]}); FB.log.push(d+': '+n+' pedidos, R$ '+r2(v)+' (resumo iFood)');
   }
+  if(soItens) return itens;
   FB.pacote={fonte:'colibri',de,ate,itens}; FB.estado='pronto: '+itens.length+' blocos'; return itens.length;
 };
 FB.botao=function(){
