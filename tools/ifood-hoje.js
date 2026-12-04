@@ -23,6 +23,7 @@ function linhas(){
   return out;
 }
 FB.hoje=async function(){
+  for(let i=0;i<25&&!lojaAtual();i++) await sl(1000);
   if(!/Butant/i.test(lojaAtual())) throw new Error('escolha a loja Fat Buddha - Butantã no seletor do iFood (loja atual: '+(lojaAtual()||'?')+')');
   if(!/\/orders/.test(location.pathname)) throw new Error('abra a página Pedidos (portal.ifood.com.br/orders)');
   FB.estado='lendo pedidos';
