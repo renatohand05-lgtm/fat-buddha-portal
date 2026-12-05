@@ -43,7 +43,10 @@ async function campanhas(){
   const tab=()=>[...document.querySelectorAll('table')].find(x=>/Promoções \(\d+\)/.test(x.innerText));
   // espera a tabela de promoções terminar de carregar (fica estável por 3 leituras)
   {let ant='',est=0;for(let i=0;i<30&&est<3;i++){await sl(700);const t=tab();const k=t?t.innerText:'';if(k&&k===ant)est++;else est=0;ant=k}}
-  for(let p=0;p<40;p++){
+  // volta para a página 1 da tabela (o iFood mantém a página ao trocar o filtro)
+  {const b1=[...document.querySelectorAll('button')].find(b=>(b.innerText||'').trim()==='1'&&b.closest('nav,ul,div')&&/Próximo|Anterior/.test(b.parentElement.parentElement.innerText+' '+[...b.parentElement.parentElement.querySelectorAll('button')].map(lab).join(' ')));
+   if(b1){const t0=tab(), a0=t0?t0.innerText:''; b1.click(); for(let i=0;i<15;i++){await sl(400); const t2=tab(); if(t2&&t2.innerText!==a0) break} await sl(800)}}
+  for(let p=0;p<60;p++){
     const tb=tab(); if(!tb) break;
     [...tb.rows].slice(1).forEach(r=>{const c=[...r.cells].map(x=>x.innerText.trim());if(c.length<4||!c[0])return;out.set(c[0]+'|'+c[1]+'|'+c[2],{name:c[0],orders:num(c[1]),gmv:num(c[2]),invest:num(c[3]),roi:num(c[4])})});
     const nx=[...document.querySelectorAll('button')].find(b=>lab(b)==='Próximo'); if(!nx||nx.disabled) break;
