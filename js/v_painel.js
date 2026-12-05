@@ -5,7 +5,7 @@
    ===================================================================== */
 FMTS.dec1=v=>nf1.format(v);
 const poYR={grid:{color:C.grid},border:{display:false},ticks:{callback:v=>Math.abs(v)>=1000?brlK(v):'R$ '+nf0.format(v)}};
-let PO={dia:'',sub:'res',vz:'com',lojaSel:null,loja:'rede',prLoja:null,vcPer:'mes',vcFonte:'todas',vcLoja:'',vcTema:'',vcNeg:false,vcLim:60};
+let PO={dia:'',per:'mes',sub:'res',vz:'com',lojaSel:null,loja:'rede',prLoja:null,vcPer:'mes',vcFonte:'todas',vcLoja:'',vcTema:'',vcNeg:false,vcLim:60};
 
 const poLojas=()=>OPER.filter(l=>P.veTudo||S.minhas.includes(l.id));
 const poFaixas=hs=>{const g=[];hs.forEach(h=>{const u=g.at(-1);if(u&&h===u[1]+1)u[1]=h;else g.push([h,h])});const f=h=>String(h%24).padStart(2,'0')+'h';return g.map(([a,b])=>a===b?f(a):f(a)+'–'+f(b)).join(', ')};
@@ -186,6 +186,8 @@ function renderPainel(){
 
 /* ---------- 1. resultado por loja ---------- */
 function poResultado(){
+  const box=$('#poAnoBox'), sec=$('#po-res');
+  if(box){sec.classList.toggle('po-ano',PO.per==='ano'); if(PO.per==='ano'){poAno();return} box.innerHTML=''}
   const mes=S.mes, ls=poLojas(), L=ls.map(l=>poLinha(l.id,mes)), com=L.filter(x=>x.real!=null);
   const tot=f=>com.length?sum(com,f):null;
   const real=tot(x=>x.real), metaAte=tot(x=>x.metaAte||0), meta=sum(L,x=>x.meta||0), proj=tot(x=>x.proj||0);
@@ -234,6 +236,47 @@ function poResultado(){
   poBases().filter(b=>b.st==='bad'||b.st==='warn').forEach(b=>at.push([b.st,`Base atrasada: ${b.n}`,`último dado ${fmtD(b.ult)} · ${b.txt}`,300]));
   at.sort((a,b)=>(a[0]==='bad'?0:1)-(b[0]==='bad'?0:1)||a[3]-b[3]);
   $('#poAtencao').innerHTML=at.length?at.map(([c,t,d])=>`<div class="alert"><span class="dot" style="background:var(--${c==='bad'?'bad':'amber'})"></span><div><b>${esc(t)}</b><div class="small muted">${esc(d)}</div></div></div>`).join(''):`<div class="empty">Nada fora do esperado ${poDiaSel(mes)?'até '+poDM(poDiaSel(mes)):'no mês'}.</div>`;
+}
+
+
+/* ---------- acumulado de janeiro até hoje ---------- */
+function poAno(){
+  const hoje=isoHoje(), m0=hoje.slice(0,4)+'-01', mA=ymOf(hoje), ls=poLojas(), meses=[];
+  for(let m=m0;m<=mA;m=addMes(m,1)) meses.push(m);
+  const salvoDia=PO.dia; PO.dia='';
+  const C={}; ls.forEach(l=>meses.forEach(m=>{const x=poLinha(l.id,m), fech=m<mA;
+    C[l.id+'|'+m]={real:x.real, meta:fech?x.meta:x.metaAte, metaMes:x.meta, ped:x.ped, ate:x.ate}}));
+  PO.dia=salvoDia;
+  const tot=(f,ids=ls.map(l=>l.id),ms=meses)=>{let v=0,t=false;ids.forEach(id=>ms.forEach(m=>{const c=C[id+'|'+m];const y=c&&f(c);if(y!=null){v+=y;t=true}}));return t?v:null};
+  const real=tot(c=>c.real), meta=tot(c=>c.real!=null||c.meta!=null?c.meta:null), ped=tot(c=>c.ped);
+  const fech=meses.filter(m=>m<mA), realF=tot(c=>c.real,undefined,fech), mesesCom=fech.filter(m=>tot(c=>c.real,undefined,[m])).length;
+  const porMes=meses.map(m=>({m,real:tot(c=>c.real,undefined,[m]),meta:tot(c=>c.meta,undefined,[m])}));
+  const melhor=porMes.filter(x=>x.real&&x.m<mA).sort((a,b)=>b.real-a.real)[0];
+  const ateA=uniq(ls.map(l=>(C[l.id+'|'+mA]||{}).ate).filter(Boolean)).sort().at(-1);
+  const box=$('#poAnoBox');
+  box.innerHTML=`<div class="grid g6" id="poAnoKpis"></div>
+    <div class="card mt"><h3>Mês a mês <small>realizado × meta · ${mesTxt(m0)} a ${mesTxt(mA)}${ateA?' (até '+poDM(ateA)+')':''}</small></h3><div class="chart lg"><canvas id="cPoAno"></canvas></div></div>
+    <div class="card mt"><h3>Por loja <small>realizado e % da meta de cada mês · o mês atual vai até o último dia fechado</small></h3><div class="tbl-wrap po-scroll" id="poAnoTab"></div></div>`;
+  const kp=(lbl,val,f,sub,st,bar)=>kpi(lbl,val,f,sub,bar).replace('class="card kpi"',`class="card kpi${st?' kpi-'+st:''}"`);
+  $('#poAnoKpis').innerHTML=
+    kp('Realizado no ano',real,'brlK',`janeiro até ${ateA?poDM(ateA):'hoje'} · ${ls.length} lojas`,null,meta&&real!=null?real/meta*100:null)+
+    kp('Versus meta até a data',meta&&real!=null?real/meta*100:null,'pct1',meta?`meta até a data: ${brlK(meta)}`:'metas não cadastradas',meta&&real!=null?poSt(real/meta*100):'')+
+    kp('Pedidos no ano',ped,'int',ped&&real?`ticket médio R$ ${nf2.format(real/ped)}`:'')+
+    kp('Média por mês fechado',mesesCom?realF/mesesCom:null,'brlK',mesesCom?`${mesesCom} mes${mesesCom>1?'es':''} fechado${mesesCom>1?'s':''} com venda`:'')+
+    kp('Melhor mês',melhor?melhor.real:null,'brlK',melhor?mesLongo(melhor.m):'')+
+    kp('Mês atual até agora',tot(c=>c.real,undefined,[mA]),'brlK',(()=>{const r=tot(c=>c.real,undefined,[mA]),mt=tot(c=>c.meta,undefined,[mA]);return mt&&r!=null?`${poPct(r/mt*100)} da meta até ${ateA?poDM(ateA):'a data'}`:''})(),(()=>{const r=tot(c=>c.real,undefined,[mA]),mt=tot(c=>c.meta,undefined,[mA]);return mt&&r!=null?poSt(r/mt*100):''})());
+  animateKpis($('#poAnoKpis'));
+  mk('cPoAno',{data:{labels:meses.map(m=>mesTxt(m)+(m===mA?'*':'')),datasets:[
+    {type:'bar',label:'Realizado',data:porMes.map(x=>x.real),backgroundColor:porMes.map(x=>x.meta&&x.real!=null?(x.real>=x.meta?'rgba(63,197,142,.8)':x.real>=x.meta*.9?'rgba(242,179,61,.85)':'rgba(229,48,63,.85)'):'rgba(229,48,63,.85)'),borderRadius:6},
+    {type:'line',label:'Meta',data:porMes.map(x=>x.meta),borderColor:'#d28e05',borderDash:[6,5],borderWidth:2,pointRadius:3,tension:.25}]},
+    options:{interaction:{mode:'index',intersect:false},plugins:{legend:{position:'bottom'},tooltip:{callbacks:{label:c=>c.parsed.y==null?null:' '+c.dataset.label+': '+brl(c.parsed.y)}}},scales:{y:yR,x:xG}}});
+  const cel=c=>!c||c.real==null?'<span class="muted">—</span>':`${brlK(c.real)}${c.meta?`<div>${poCel(poPct(c.real/c.meta*100),poSt(c.real/c.meta*100))}</div>`:''}`;
+  const linha=(nome,ids,rede)=>{const r=tot(c=>c.real,ids), mt=tot(c=>c.real!=null||c.meta!=null?c.meta:null,ids);
+    return `<tr class="${rede?'po-rede':''}"><td class="po-fix"><b>${esc(nome)}</b></td>${meses.map(m=>{const c={real:tot(x=>x.real,ids,[m]),meta:tot(x=>x.meta,ids,[m])};return `<td class="num">${cel(c)}</td>`}).join('')}
+      <td class="num po-gs"><b>${brlK(r)}</b></td><td class="num muted">${brlK(mt)}</td><td class="num">${mt&&r!=null?poCel(poPct(r/mt*100),poSt(r/mt*100)):'—'}</td></tr>`};
+  $('#poAnoTab').innerHTML=`<table class="po-tbl"><thead><tr><th class="po-fix">Loja</th>${meses.map(m=>`<th class="num">${mesTxt(m)}${m===mA?'*':''}</th>`).join('')}<th class="num po-gs">Total no ano</th><th class="num">Meta até a data</th><th class="num">% meta</th></tr></thead>
+    <tbody>${ls.map(l=>linha(l.nome,[l.id])).join('')}${ls.length>1?linha('Rede',ls.map(l=>l.id),true):''}</tbody></table>
+    <p class="small muted" style="margin-top:8px">* ${mesLongo(mA)} até ${ateA?poDM(ateA):'hoje'}, com a meta até a mesma data. Meses sem meta cadastrada aparecem só com o realizado.</p>`;
 }
 
 function poGraficoCurva(ids,mes){

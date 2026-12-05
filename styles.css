@@ -1413,3 +1413,5 @@ tr.ctg-atual td{background:rgba(242,179,61,.06)}
 
 .cb-bar{height:6px;border-radius:4px;background:rgba(255,236,220,.08);overflow:hidden}.cb-bar i{display:block;height:100%;background:#e5303f;border-radius:4px}
 .cb-dif{padding:2px 7px;border-radius:6px;font-weight:600}.cb-dif.ok{background:rgba(63,197,142,.15);color:#7ee0b4}.cb-dif.warn{background:rgba(242,179,61,.15);color:#f7cf7a}.cb-dif.bad{background:rgba(229,48,63,.18);color:#ff8a94}
+
+#po-res.po-ano > :not(#poAnoBox){display:none}
