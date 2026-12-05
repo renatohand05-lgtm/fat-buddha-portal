@@ -12,32 +12,39 @@ const lab=b=>(b.getAttribute('aria-label')||b.innerText||'').trim();
 const stBtns=()=>[...document.querySelectorAll('button')].filter(b=>/^(Pausar|Ativar)$/.test(lab(b)));
 const hojeSP=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'America/Sao_Paulo'});
 F.loja=()=>{const b=[...document.querySelectorAll('button')].find(x=>/^Fat Buddha/.test(x.innerText.trim()));return b?NOME[b.innerText.trim()]||null:null};
-async function carregaTudo(){
-  // cada categoria só carrega os itens quando o cabeçalho dela chega ao topo da tela
-  const cats=()=>[...document.querySelectorAll('button')].filter(b=>/^(Fechar|Abrir|Expandir) categoria$/.test(lab(b)));
-  for(let k=0;k<cats().length;k++){const b=cats()[k]; if(/^(Abrir|Expandir)/.test(lab(b))){b.click();await sl(800)}
-    b.scrollIntoView({block:'start'}); let ult=-1; for(let i=0;i<8;i++){await sl(600); const n=stBtns().length; if(n===ult)break; ult=n}}
-  let ult=-1, est=0;
-  for(let i=0;i<40&&est<3;i++){window.scrollBy(0,800); await sl(500); const n=stBtns().length; if(n===ult) est++; else {est=0; ult=n}}
-  window.scrollTo(0,0);
-}
 function linhaDe(b){const cnt=c=>[...c.querySelectorAll('button')].filter(x=>/^(Pausar|Ativar)$/.test(lab(x))).length;let c=b,ok=null;for(let i=0;i<16&&c.parentElement;i++){c=c.parentElement;if(cnt(c)>1)break;ok=c}return ok}
-async function lerAba(tipo){
-  await carregaTudo();
-  const out=[]; let cat=null;
+// a lista é virtual: só existe na tela o que está perto da área visível; por isso lê aos poucos e acumula
+function lerVisiveis(tipo,acc){
+  let cat=null;
   for(const b of stBtns()){
     const row=linhaDe(b); if(!row) continue;
     const txt=row.innerText.split('\n').map(s=>s.trim()).filter(Boolean);
     const hdr=row.innerText.match(/^([^\n]+)\n?\s*\((\d+) (itens?|opç(ões|ão)|complementos?)\)/);
-    if(hdr){cat={nome:hdr[1].trim(),n:+hdr[2],pausado:lab(b)==='Ativar'}; if(tipo==='grupos') out.push({name:cat.nome,items:cat.n,paused:cat.pausado}); continue}
+    if(hdr){cat={nome:hdr[1].trim(),n:+hdr[2],pausado:lab(b)==='Ativar'}; if(tipo==='grupos') acc.set('g|'+cat.nome,{name:cat.nome,items:cat.n,paused:cat.pausado}); continue}
     if(tipo==='grupos') continue;
+    // categoria: o cabeçalho mais próximo acima da linha (mesmo que o cabeçalho já tenha saído da tela)
+    let catNome=cat?cat.nome:null, catPaus=cat?cat.pausado:false;
+    if(!catNome){let c=row;for(let i=0;i<10&&c;i++){c=c.parentElement;const m=c&&c.innerText.match(/^([^\n]+)\n\s*\((\d+) itens?\)/);if(m){catNome=m[1].trim();break}}}
     const nome=(row.querySelector('button')&&lab(row.querySelector('button')))||txt[0];
     const img=[...row.querySelectorAll('img')].some(i=>/static-images|ifood/.test(i.src||'')&&!/placeholder|default|sem-foto|no-image/i.test(i.src||''));
     const desc=txt.filter(s=>s!==nome&&s.length>=15&&!/^(Oferta Simples|Complementos|Promoção|Pizza|Item)$/i.test(s)).length>0;
     const precos=[...row.querySelectorAll('input')].filter(i=>i.type==='text'&&/\d/.test(i.value)).map(i=>+i.value.replace(/[^\d,]/g,'').replace(',','.')).filter(v=>v>0);
-    out.push({name:nome,category:cat?cat.nome:null,price:precos.length?Math.min(...precos):null,paused:lab(b)==='Ativar'||(cat&&cat.pausado)||false,photo:img,desc});
+    acc.set((catNome||'')+'|'+nome,{name:nome,category:catNome,price:precos.length?Math.min(...precos):null,paused:lab(b)==='Ativar'||catPaus||false,photo:img,desc});
   }
-  const vis=new Set(); return out.filter(i=>{const k=(i.category||'')+'|'+(i.name||'')+'|'+(i.name===undefined?Math.random():'');if(vis.has(k))return false;vis.add(k);return true});
+}
+async function lerAba(tipo){
+  const acc=new Map(), cats=()=>[...document.querySelectorAll('button')].filter(b=>/^(Fechar|Abrir|Expandir) categoria$/.test(lab(b)));
+  window.scrollTo(0,0); await sl(800);
+  const n0=cats().length;
+  for(let k=0;k<Math.max(n0,1);k++){const b=cats()[k]; if(b){if(/^(Abrir|Expandir)/.test(lab(b))){b.click();await sl(800)} b.scrollIntoView({block:'start'})}
+    let ult=-1; for(let i=0;i<8;i++){await sl(600); const n=stBtns().length; if(n===ult)break; ult=n}
+    lerVisiveis(tipo,acc);
+    // percorre a categoria até o fim, lendo cada trecho
+    for(let i=0;i<12;i++){window.scrollBy(0,500); await sl(450); lerVisiveis(tipo,acc); const nb=cats()[k+1]; if(nb&&nb.getBoundingClientRect().top<window.innerHeight*0.6)break}
+  }
+  for(let i=0;i<20;i++){window.scrollBy(0,600); await sl(400); lerVisiveis(tipo,acc)}
+  window.scrollTo(0,0);
+  return [...acc.values()];
 }
 F.ler=async function(){
   const l=F.loja(); if(!l){F.estado='loja não reconhecida';return null}
