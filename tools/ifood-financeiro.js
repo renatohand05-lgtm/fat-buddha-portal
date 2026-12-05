@@ -1,0 +1,83 @@
+/* Campanhas (Desempenho › Marketing) e Financeiro do Portal do Parceiro iFood, lidos na tela (sessão do usuário).
+   Na aba portal.ifood.com.br/performance-v2/marketing, com a loja certa aberta:
+     await FBFin.marketing('30')            → últimos 30 dias (resumo + todas as campanhas)
+     await FBFin.marketing('Novembro 2026') → mês fechado (o iFood guarda os 3 últimos meses fechados)
+   Na tela Financeiro (portal.ifood.com.br/revenue/billaas/home):
+     FBFin.financeiro()                     → resumo do mês aberto na tela
+   Tudo fica em FBFin.lojas[<loja>] e também em localStorage 'fbfin' (sobrevive à troca de loja).
+   FBFin.botao() → "Enviar ao Portal Fat Buddha" (grava via financeiro_importar). Só leitura: não altera nada no iFood. */
+(function(){
+const NOME={'Fat Buddha - Brooklin':'brooklyn','Fat Buddha - Perdizes':'perdizes','Fat Buddha Vila Mariana':'vilamariana','Fat Buddha - Tatuapé':'tatuape','Fat Buddha - Butantã':'butanta'};
+const UUID={brooklyn:'ca88097f-2669-49c2-a416-98ac94bf0f10',perdizes:'04ccd87f-a3e4-4dc4-a966-22ab2f79fd8a',vilamariana:'5ca3b360-3e9b-47c7-859b-deda86db4673',tatuape:'5aa2afca-c645-42b2-8ae2-8044e8b40f16',butanta:'cac4e7d6-5c2d-450b-bf32-a94e50290cfb'};
+const MESES=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+const PORTAL='https://portalfatbuddha.com.br';
+const F=window.FBFin=window.FBFin||{lojas:{},resultado:null,estado:'parado'};
+try{F.lojas=Object.assign(JSON.parse(localStorage.getItem('fbfin')||'{}'),F.lojas)}catch(e){}
+const salva=()=>{try{localStorage.setItem('fbfin',JSON.stringify(F.lojas))}catch(e){}};
+const sl=ms=>new Promise(r=>setTimeout(r,ms));
+const lab=b=>(b.getAttribute('aria-label')||b.innerText||'').trim();
+const num=s=>{if(s==null)return null;const m=String(s).replace(/\s/g,'').match(/(-?)R?\$?(-?)([\d.]+,\d{2}|[\d.]+)/);if(!m)return null;const v=+m[3].replace(/\./g,'').replace(',','.');return (m[1]||m[2])?-v:v};
+const dmy=s=>{const m=s&&s.match(/(\d\d)\/(\d\d)\/(\d{4})/);return m?`${m[3]}-${m[2]}-${m[1]}`:null};
+F.loja=()=>{const b=[...document.querySelectorAll('button')].find(x=>/^Fat Buddha/.test(x.innerText.trim()));return b?NOME[b.innerText.trim()]||null:null};
+const clicaTexto=(txt,raiz=document)=>{const el=[...raiz.querySelectorAll('button,label,[role=radio],[role=button],span,div')].filter(e=>e.children.length<=2&&(e.innerText||'').trim()===txt).pop();if(el){(el.closest('button,label,[role=radio],[role=button]')||el).click();return true}return false};
+async function filtro(periodo){
+  const af=[...document.querySelectorAll('button')].find(b=>lab(b)==='Alterar filtros'); if(!af) throw new Error('botão Alterar filtros não encontrado');
+  af.click(); await sl(1500); const dlg=document.querySelector('[role=dialog]')||document;
+  if(periodo==='30'||periodo==='7'){clicaTexto('Período corrente',dlg); await sl(500); if(!clicaTexto(periodo==='30'?'Últ. 30 dias':'Últ. 7 dias',dlg)) throw new Error('opção de período não encontrada')}
+  else{clicaTexto('Mês fechado',dlg); await sl(800); if(!clicaTexto(periodo,dlg)) throw new Error('mês '+periodo+' não disponível')}
+  await sl(500); const ap=[...dlg.querySelectorAll('button')].find(b=>lab(b)==='Aplicar'); if(!ap) throw new Error('botão Aplicar não encontrado'); ap.click();
+  for(let i=0;i<20;i++){await sl(800); if(!document.querySelector('[role=dialog]')&&/Valor total das vendas/.test(document.body.innerText)) break}
+  await sl(2500);
+}
+function resumo(){
+  const t=document.body.innerText.replace(/\s+/g,' ');
+  const g=re=>{const m=t.match(re);return m?num(m[1]):null};
+  const per=t.match(/Dados do período: (\d\d\/\d\d\/\d{4}) - (\d\d\/\d\d\/\d{4})/);
+  return {inicio:per?dmy(per[1]):null,fim:per?dmy(per[2]):null,
+    ordersWithCampaign:g(/Resumo do investimento Pedidos com promoção ([\d.]+)/), gmvCampaign:g(/Valor total das vendas (R\$\s?[\d.,]+)/),
+    storeSubsidy:g(/Minha loja (R\$\s?[\d.,]+)/)??g(/Total investido pela loja (R\$\s?[\d.,]+)/), ifoodSubsidy:g(/iFood (R\$\s?[\d.,]+) \(/),
+    totalInvest:g(/Investimento Total investido (R\$\s?[\d.,]+)/), roi:g(/Retorno a cada real investido (R\$\s?[\d.,]+)/), avgTicket:g(/Ticket médio (R\$\s?[\d.,]+)/)};
+}
+async function campanhas(){
+  const out=new Map();
+  const tab=()=>[...document.querySelectorAll('table')].find(x=>/Promoções \(\d+\)/.test(x.innerText));
+  for(let p=0;p<40;p++){
+    const tb=tab(); if(!tb) break;
+    [...tb.rows].slice(1).forEach(r=>{const c=[...r.cells].map(x=>x.innerText.trim());if(c.length<4||!c[0])return;out.set(c[0]+'|'+c[1]+'|'+c[2],{name:c[0],orders:num(c[1]),gmv:num(c[2]),invest:num(c[3]),roi:num(c[4])})});
+    const nx=[...document.querySelectorAll('button')].find(b=>lab(b)==='Próximo'); if(!nx||nx.disabled) break;
+    const antes=tb.innerText; nx.click(); for(let i=0;i<15;i++){await sl(400); const t2=tab(); if(t2&&t2.innerText!==antes) break}
+  }
+  return [...out.values()];
+}
+F.marketing=async function(periodo){
+  const l=F.loja(); if(!l) throw new Error('loja não reconhecida'); if(!/marketing/.test(location.pathname)) throw new Error('abra Desempenho › Marketing');
+  F.estado='marketing '+periodo+' · '+l; await filtro(periodo);
+  const r=resumo(), cl=(await campanhas()).map(c=>Object.assign({storeId:UUID[l]},c));
+  const chave=periodo==='30'?'d30':periodo==='7'?'d7':(()=>{const [mn,a]=periodo.toLowerCase().split(' ');return a+'-'+String(MESES.indexOf(mn)+1).padStart(2,'0')})();
+  const L=F.lojas[l]=F.lojas[l]||{}; (L.campanhas=L.campanhas||{})[chave]=Object.assign({storeId:UUID[l]},r,{list:cl}); salva();
+  F.estado='pronto · '+l+' '+chave; return {chave,...r,campanhas:cl.length};
+};
+F.financeiro=function(){
+  const l=F.loja(); if(!l) throw new Error('loja não reconhecida');
+  const t=document.body.innerText.replace(/\s+/g,' ');
+  const g=re=>{const m=t.match(re);return m?num(m[1]):null};
+  const mm=t.match(/(Janeiro|Fevereiro|Março|Abril|Maio|Junho|Julho|Agosto|Setembro|Outubro|Novembro|Dezembro) (?:de )?(\d{4})/i);
+  const mes=mm?mm[2]+'-'+String(MESES.indexOf(mm[1].toLowerCase())+1).padStart(2,'0'):null;
+  const f={storeId:UUID[l],mes,sales:g(/Valor das vendas (-?R\$\s?-?[\d.,]+)/),fees:g(/Taxas e comissões (-?R\$\s?-?[\d.,]+)/),servicesPromos:g(/Serviços e promoções (-?R\$\s?-?[\d.,]+)/),adjustments:g(/Ajustes (-?R\$\s?-?[\d.,]+)/),net:g(/Total faturamento (-?R\$\s?-?[\d.,]+)/),pending:g(/Total em repasses (-?R\$\s?-?[\d.,]+)/),directToStore:g(/Valores recebidos direto pela loja (-?R\$\s?-?[\d.,]+)/)};
+  if(f.sales==null) throw new Error('resumo financeiro não encontrado na tela');
+  const L=F.lojas[l]=F.lojas[l]||{}; (L.financeiro=L.financeiro||{})[mes||'atual']=f; salva(); F.estado='financeiro '+mes+' · '+l; return f;
+};
+F.limpar=()=>{F.lojas={};salva();return 'ok'};
+F.botao=function(){
+  let b=document.getElementById('fbFinEnviar'); if(b) b.remove();
+  b=document.createElement('button'); b.id='fbFinEnviar'; b.textContent='Enviar ao Portal Fat Buddha';
+  b.style.cssText='position:fixed;right:20px;bottom:20px;z-index:2147483647;padding:14px 18px;background:#e5303f;color:#fff;border:0;border-radius:10px;font:600 15px sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.3);cursor:pointer';
+  b.onclick=()=>{ if(!Object.keys(F.lojas).length){b.textContent='Nada para enviar';return}
+    const w=window.open(PORTAL+'/#ponte','fbponte'); b.textContent='Abrindo o portal…';
+    const h=e=>{ if(e.origin!==PORTAL) return;
+      if(e.data&&e.data.tipo==='fb-pronto'){ w.postMessage({tipo:'fb-importar',fonte:'financeiro',p:{lojas:F.lojas}},PORTAL); b.textContent='Gravando no portal…' }
+      if(e.data&&e.data.tipo==='fb-resultado'){ F.resultado=e.data; F.estado=e.data.ok?'gravado':'erro: '+e.data.erro; b.textContent=e.data.ok?'Gravado ✓':'Erro: '+e.data.erro; window.removeEventListener('message',h) } };
+    window.addEventListener('message',h) };
+  document.body.appendChild(b); return 'botão pronto';
+};
+})();
