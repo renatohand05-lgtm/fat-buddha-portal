@@ -116,11 +116,31 @@ function renderGeral(){
 }
 
 /* ================= VENDAS ================= */
+/* hoje parcial: o Colibri (e o iFood da Butantã) chegam de hora em hora em colibri_dado; a venda diária só recebe dias fechados */
+const HOJE={dia:null,t:0,lojas:{},quando:null,hmax:null};
+async function hojeCarrega(){
+  const hoje=isoHoje(); HOJE.t=Date.now();
+  const {data,error}=await sb.from('colibri_dado').select('loja_id,rel,x,atualizado_em').eq('data',hoje).in('rel',['canal_hora','hora']);
+  if(error) return false;
+  const L={}; let q=0, hm=-1;
+  (data||[]).filter(r=>r.rel==='canal_hora').forEach(r=>{const o=L[r.loja_id]={sal:0,del:0,ps:0,pd:0,horas:{}};
+    r.x.forEach(e=>{const h=+e[0], s=+e[1]||0, d=(+e[2]||0)+(+e[3]||0)+(+e[4]||0); o.sal+=s; o.del+=d; o.ps+=+e[5]||0; o.pd+=+e[6]||0; o.horas[h]=[s,d]; if(s+d>0&&h>hm)hm=h});
+    q=Math.max(q,+new Date(r.atualizado_em))});
+  // loja sem canal por hora: usa o total por hora (tudo como delivery quando a loja é só delivery)
+  (data||[]).filter(r=>r.rel==='hora'&&!L[r.loja_id]).forEach(r=>{const dv=(LBYID[r.loja_id]||{}).canais==='delivery', o=L[r.loja_id]={sal:0,del:0,ps:0,pd:0,horas:{}};
+    r.x.forEach(e=>{const h=+e[0], v=+e[3]||0, n=+e[4]||0; if(dv){o.del+=v;o.pd+=n;o.horas[h]=[0,v]}else{o.sal+=v;o.ps+=n;o.horas[h]=[v,0]} if(v>0&&h>hm)hm=h});
+    q=Math.max(q,+new Date(r.atualizado_em))});
+  HOJE.dia=hoje; HOJE.lojas=L; HOJE.quando=q?new Date(q):null; HOJE.hmax=hm>=0?hm:null;
+  return true;
+}
+const hojeDe=(id,d)=>d===isoHoje()&&HOJE.dia===d&&!IDX.vd.has(id+'|'+d)?HOJE.lojas[id]:null;
 function vendasPeriodo(ids,ini,fim){
   const datas=[];for(let d=ini;d<=fim;d=addDia(d,1))datas.push(d);
-  const dias=datas.map(d=>[0,1,2,3].map(k=>sum(ids,id=>{const r=IDX.vd.get(id+'|'+d);return r?[+r.salao,+r.delivery,+r.pedidos_salao,+r.pedidos_delivery][k]:0})));
+  let hojeUsado=false;
+  const dias=datas.map(d=>[0,1,2,3].map(k=>sum(ids,id=>{const r=IDX.vd.get(id+'|'+d);if(r)return [+r.salao,+r.delivery,+r.pedidos_salao,+r.pedidos_delivery][k];const h=hojeDe(id,d);if(h){hojeUsado=true;return [h.sal,h.del,h.ps,h.pd][k]}return 0})));
   const metaDia=datas.map(d=>{const v=ids.map(id=>metaDiaLoja(id,d)).filter(x=>x!=null);return v.length?sum(v):null});
   const hr=(S.db.vendas_hora||[]).filter(r=>ids.includes(r.loja_id)&&r.data>=ini&&r.data<=fim);
+  const hj=isoHoje(); if(hj>=ini&&hj<=fim) ids.forEach(id=>{const h=hojeDe(id,hj); if(h&&!hr.some(r=>r.loja_id===id&&r.data===hj)) Object.entries(h.horas).forEach(([hh,v])=>hr.push({loja_id:id,data:hj,hora:+hh,salao:v[0],delivery:v[1]}))});
   const horas=uniq((cfg('horas')||[]).concat(hr.map(r=>r.hora))).sort((a,b)=>a-b);
   const diasH=uniq(hr.map(r=>r.data)).length;
   const hs=horas.map(h=>sum(hr.filter(r=>r.hora===h),r=>r.salao)), hd=horas.map(h=>sum(hr.filter(r=>r.hora===h),r=>r.delivery));
@@ -136,21 +156,24 @@ function vendasPeriodo(ids,ini,fim){
   let horaCaixa=false;
   if(!temHora&&ac.lojas.length){horas2=Object.keys(ac.horas).map(Number).sort((a,b)=>a-b);hs2=horas2.map(h=>ac.horas[h]-0);hd2=horas2.map(()=>0);
     const dv=ac.del>=ac.sal&&!ac.sm;if(dv){hd2=hs2;hs2=horas2.map(()=>0)}diasH2=1;temHora=true;horaCaixa=true}
-  return {datas,dias,metaDia,horas:horas2,hs:hs2,hd:hd2,diasH:diasH2,meta,temHora,horaCaixa,ac:ac.lojas.length?ac:null};
+  return {datas,dias,metaDia,horas:horas2,hs:hs2,hd:hd2,diasH:diasH2,meta,temHora,horaCaixa,ac:ac.lojas.length?ac:null,hoje:hojeUsado};
 }
 function renderVendas(){
   const sel=$('#vLoja').value||'rede', ids = sel==='rede'?OPER.map(l=>l.id):[sel];
   let ini=$('#vIni').value||iniMes(S.mes), fim=$('#vFim').value||fimMes(S.mes); if(fim<ini)[ini,fim]=[fim,ini];
   garantirHora(ini,fim).then(novo=>{if(novo&&S.tab==='vendas')renderVendas()});
+  if(fim>=isoHoje()&&ini<=isoHoje()&&(HOJE.dia!==isoHoje()||Date.now()-HOJE.t>110000)) hojeCarrega().then(ok=>{if(ok&&S.tab==='vendas')renderVendas()});
   const A=vendasPeriodo(ids,ini,fim), N=A.datas.length;
   const AC=A.ac||{sal:0,del:0,ps:0,pd:0};
   const sal=sum(A.dias,d=>d[0])+AC.sal, del=sum(A.dias,d=>d[1])+AC.del, ps=sum(A.dias,d=>d[2])+AC.ps, pd=sum(A.dias,d=>d[3])+AC.pd, fat=sal+del;
   const tot=A.dias.map(d=>d[0]+d[1]); const best=tot.indexOf(Math.max(...tot));
   const hTot=A.hs.map((v,i)=>v+A.hd[i]); const pico=hTot.indexOf(Math.max(...hTot));
   const nDias=A.datas.filter((d,i)=>tot[i]>0).length;
+  const iH=A.hoje?A.datas.indexOf(isoHoje()):-1, totH=iH>=0?tot[iH]:0, nDiasF=nDias-(iH>=0&&totH>0?1:0);
+  const notaHoje=A.hoje?` · hoje parcial${HOJE.hmax!=null?' até '+HOJE.hmax+'h':''}${HOJE.quando?' (atualizado às '+HOJE.quando.toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit'})+')':''}`:'';
   $('#vKpis').innerHTML =
-    kpi('Faturamento',fat||null,'brlK',A.meta?`${nf1.format(fat/A.meta*100)}% da meta de ${brlK(A.meta)}`:'sem meta cadastrada no período',A.meta?fat/A.meta*100:null)+
-    kpi('Média por dia',(nDias+(A.ac?A.ac.dias:0))?fat/Math.max(nDias,A.ac?A.ac.dias:0):null,'brl',A.ac?`acumulado do caixa${A.ac.ate?' até '+fmtD(A.ac.ate).slice(0,5):''} · ${A.ac.lojas.map(lojaNome).join(', ')}`:`${nDias} dia${nDias===1?'':'s'} com venda de ${N}`)+
+    kpi('Faturamento',fat||null,'brlK',(A.meta?`${nf1.format(fat/A.meta*100)}% da meta de ${brlK(A.meta)}`:'sem meta cadastrada no período')+notaHoje,A.meta?fat/A.meta*100:null)+
+    kpi('Média por dia',A.hoje?(nDiasF?(fat-totH)/nDiasF:null):(nDias+(A.ac?A.ac.dias:0))?fat/Math.max(nDias,A.ac?A.ac.dias:0):null,'brl',A.hoje?(nDiasF?`${nDiasF} dia${nDiasF===1?'':'s'} fechado${nDiasF===1?'':'s'} · sem contar hoje (parcial)`:'hoje ainda em andamento'):A.ac?`acumulado do caixa${A.ac.ate?' até '+fmtD(A.ac.ate).slice(0,5):''} · ${A.ac.lojas.map(lojaNome).join(', ')}`:`${nDias} dia${nDias===1?'':'s'} com venda de ${N}`)+
     kpi('Pedidos',(ps+pd)||null,'int',A.ac&&A.ac.lojas.some(id=>(LBYID[id]||{}).canais!=='delivery')?'caixa sem divisão salão/delivery':`${nf0.format(ps)} salão · ${nf0.format(pd)} delivery`)+
     kpi('Ticket médio',(ps+pd)?fat/(ps+pd):null,'ticket',A.ac&&A.ac.lojas.some(id=>(LBYID[id]||{}).canais!=='delivery')?'por pedido · caixa':ps?`salão R$ ${nf2.format(sal/ps)} · delivery ${pd?'R$ '+nf2.format(del/pd):'—'}`:(pd?'100% delivery':''))+
     kpi('Melhor dia',tot[best]>0?tot[best]:null,'brl',tot[best]>0?new Date(A.datas[best]+'T12:00').toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'2-digit'}):'')+
@@ -209,6 +232,7 @@ function renderVendas(){
 function initVendas(){
   $('#vLoja').innerHTML=`<option value="rede">Rede (todas as lojas)</option>`+optLojas(OPER);
   $('#vLoja').onchange=renderVendas; $('#vIni').onchange=renderVendas; $('#vFim').onchange=renderVendas;
+  setInterval(()=>{if(S.tab==='vendas'&&document.visibilityState==='visible'&&($('#vFim').value||fimMes(S.mes))>=isoHoje()){HOJE.t=0;renderVendas()}},120000);
   $('#vdLoja').innerHTML=optLojas(lojasEditaveis()); $('#vdData').value=isoHoje();
   $('#vdSave').onclick=async()=>{
     const r={loja_id:$('#vdLoja').value,data:$('#vdData').value,salao:+$('#vdSal').value||0,delivery:+$('#vdDel').value||0,pedidos_salao:+$('#vdPs').value||0,pedidos_delivery:+$('#vdPd').value||0};
