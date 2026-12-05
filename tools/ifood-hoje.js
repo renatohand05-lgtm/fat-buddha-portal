@@ -28,10 +28,15 @@ FB.hoje=async function(){
   if(!/\/orders/.test(location.pathname)) throw new Error('abra a página Pedidos (portal.ifood.com.br/orders)');
   FB.estado='lendo pedidos';
   for(let i=0;i<20&&!/pedidos •/.test(document.body.innerText);i++) await sl(1000);
+  const pagBtn=pg=>[...document.querySelectorAll('button,li,a,span')].filter(x=>x.children.length===0&&x.innerText&&x.innerText.trim()===String(pg)).pop();
+  const assinatura=()=>linhas().map(o=>o.n).join(',');
+  const muda=async antes=>{for(let i=0;i<20;i++){await sl(500); const a=assinatura(); if(a&&a!==antes) return true} return false};
+  // volta para a página 1 (a lista mantém a página entre leituras)
+  {const b1=pagBtn(1); if(b1){const a=assinatura(); b1.click(); await muda(a); await sl(800)}}
   const vistos=new Map(); let ult=null; linhas().forEach(o=>{vistos.set(o.n,o);ult=o.dia});
-  for(let pg=2;pg<=15;pg++){
-    const b=[...document.querySelectorAll('button,li,a,span')].filter(x=>x.children.length===0&&x.innerText&&x.innerText.trim()===String(pg)).pop();
-    if(!b) break; b.click(); await sl(2500);
+  for(let pg=2;pg<=20;pg++){
+    const b=pagBtn(pg); if(!b) break;
+    const a=assinatura(); b.click(); if(!await muda(a)) {await sl(1500)}
     const r=linhas(ult); r.forEach(o=>{vistos.set(o.n,o);ult=o.dia});
     if(!r.length||r.every(o=>o.dia!=='Hoje')) break;
   }
