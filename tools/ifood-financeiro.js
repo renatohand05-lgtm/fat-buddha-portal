@@ -67,6 +67,10 @@ F.financeiro=function(){
   const mes=mm?mm[2]+'-'+String(MESES.indexOf(mm[1].toLowerCase())+1).padStart(2,'0'):null;
   const f={storeId:UUID[l],mes,sales:g(/Valor das vendas (-?R\$\s?-?[\d.,]+)/),fees:g(/Taxas e comissões (-?R\$\s?-?[\d.,]+)/),servicesPromos:g(/Serviços e promoções (-?R\$\s?-?[\d.,]+)/),adjustments:g(/Ajustes (-?R\$\s?-?[\d.,]+)/),net:g(/Total faturamento (-?R\$\s?-?[\d.,]+)/),pending:g(/Total em repasses (-?R\$\s?-?[\d.,]+)/),directToStore:g(/Valores recebidos direto pela loja (-?R\$\s?-?[\d.,]+)/)};
   if(f.sales==null) throw new Error('resumo financeiro não encontrado na tela');
+  const ri=t.indexOf('Repasses do mês'), rf=t.indexOf('Total em repasses'); const seg=ri>=0&&rf>ri?t.slice(ri,rf):'';
+  const rep=[]; seg.split(/(?=\d\d\/\d\d\/\d{4} \d\d a \d\d\/\d\d\/\d{4})/).forEach(x=>{const m=x.match(/^(\d\d\/\d\d\/\d{4}) (\d\d a \d\d\/\d\d\/\d{4}) (.*?) -?R\$/);if(!m)return;const vs=(x.match(/-?R\$\s?-?[\d.,]+/g)||[]).map(num);if(!vs.length)return;rep.push({pagamento:dmy(m[1]),periodo:m[2],situacao:m[3].trim(),valor:vs[vs.length-1]})});
+  f.repasses=rep; if(rep.length){f.transferred=rep.filter(r=>/^pago/i.test(r.situacao)).reduce((a,r)=>a+r.valor,0); f.pending=rep.filter(r=>!/^pago/i.test(r.situacao)).reduce((a,r)=>a+r.valor,0); f.totalRepasses=g(/Total em repasses (-?R\$\s?-?[\d.,]+)/)}
+  const ro=t.match(/Pedidos cancelados com reembolso (\d+)/g); if(ro) f.refundOrders=+ro.pop().match(/(\d+)$/)[1]; f.refunds=g(/Valor total de reembolso (R\$\s?[\d.,]+)/);
   const L=F.lojas[l]=F.lojas[l]||{}; (L.financeiro=L.financeiro||{})[mes||'atual']=f; salva(); F.estado='financeiro '+mes+' · '+l; return f;
 };
 
