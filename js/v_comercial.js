@@ -275,14 +275,43 @@ const CAT_IC = {
  'Financeiro':'<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/><path d="M16 15h2"/>',
  'Delivery e qualidade':'<circle cx="6" cy="17" r="3"/><circle cx="18" cy="17" r="3"/><path d="M9 17h6l-3-8H8"/><path d="M14 6h3l3 6"/>',
  'Pessoas':'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18.5 14.8c1.7.8 2.7 2.5 3 5.2"/>'};
+/* indicadores da loja num período livre (De/até ou Janeiro até ontem), somando os dias e os meses que ele cobre */
+function lojaStatsPer(id,ini,fim){
+  const key='stp|'+id+'|'+ini+'|'+fim; if(CACHE[key]) return CACHE[key];
+  const dias=poDias(ini,fim), N=dias.length, vals={}, src={}, per=`${fmtD(ini).slice(0,5)} a ${fmtD(fim).slice(0,5)}`;
+  const vd={}; dias.forEach(d=>{const x=poVendaDia(id,d);if(x)vd[d]=x});
+  const dv=Object.keys(vd), fat=sum(dv,d=>vd[d].v);
+  if(dv.length){vals.fat=fat;src.fat=`${dv.length} dia${dv.length>1?'s':''} com venda · ${per}`}
+  const mt=sum(dv,d=>metaDiaLoja(id,d)||0);
+  if(dv.length&&mt>0){vals.pctMeta=fat/mt*100;src.pctMeta=`realizado ÷ meta dos dias com venda (${brlK(mt)}, peso do dia da semana)`}
+  // comp: mesmo dia da semana do ano anterior (364 dias), só dias com venda nos dois anos
+  let cy=0,py=0,nc=0,soIf=false; dv.forEach(d=>{const a=poVendaDia(id,addDia(d,-364));if(a&&a.v>0){cy+=vd[d].v;py+=a.v;nc++;if(a.f==='ifood')soIf=true}});
+  if(nc&&py>0){vals.comp=(cy/py-1)*100;src.comp=`${nc} dias comparáveis com o ano anterior${soIf?' (ano anterior só com iFood)':''}`}
+  // iFood: preparo, cancelamentos, nota e tempo online do período
+  const ifd=(S.db.ifood_diario||[]).filter(r=>r.loja_id===id&&!r.demo&&r.data>=ini&&r.data<=fim);
+  if(ifd.length){const R=ifResumo(ifd), t=`iFood · ${ifd.length} dia${ifd.length>1?'s':''} · ${per}`;
+    [['preparo',R.preparo],['cancel',R.cancel],['ifood',R.nota],['online',R.online]].forEach(([k,v])=>{if(v!=null){vals[k]=v;src[k]=t}})}
+  // CMV e pessoal: média dos meses do período, ponderada pela venda de cada mês dentro dele; RH: média dos meses
+  const meses=[]; for(let m=ymOf(ini);m<=ymOf(fim);m=addMes(m,1)) meses.push(m);
+  const pond=k=>{let a=0,w=0,n=0;meses.forEach(m=>{const s=lojaStats(id,m), v=s.ind[k];if(v==null)return;const ww=sum(dv.filter(d=>ymOf(d)===m),d=>vd[d].v)||1;a+=v*ww;w+=ww;n++});return n?{v:a/w,n}:null};
+  [['cmv','CMV'],['pessoal','custo de pessoal']].forEach(([k,t])=>{const r=pond(k);if(r){vals[k]=r.v;src[k]=`${t} de ${r.n} mês${r.n>1?'es':''}, ponderado pela venda`}});
+  ['absent','turnover'].forEach(k=>{const vs=meses.map(m=>lojaStats(id,m).ind[k]).filter(v=>v!=null);if(vs.length){vals[k]=sum(vs)/vs.length;src[k]=`média de ${vs.length} mês${vs.length>1?'es':''} de RH`}});
+  const hoje=isoHoje(), dec=dias.filter(d=>d<=hoje).length, rup=(S.db.rupturas||[]).filter(r=>r.loja_id===id&&r.data>=ini&&r.data<=fim);
+  if(dec){const sem=Math.max(1,dec/7);if(rup.length||(S.db.rupturas||[]).some(r=>r.data>=ini&&r.data<=fim)){vals.rupturas=rup.length/sem;src.rupturas=`${rup.length} rupturas ÷ ${nf1.format(sem)} semanas`}}
+  return CACHE[key]={vals,src,N,fat};
+}
 function renderMetas(){
   const gs=['Comercial','Financeiro','Delivery e qualidade','Pessoas'], MR=METAS(null);
   $('#metasCats').innerHTML = gs.map(g=>`<div class="card"><div class="cat-h"><span class="cat-ic"><svg viewBox="0 0 24 24">${CAT_IC[g]}</svg></span>${g}</div><div class="metas-list">${
     MR.filter(m=>m.g===g).map(m=>`<div><span>${m.n}</span><b>${m.txt}</b></div>`).join('')+
     (g==='Delivery e qualidade'?`<div><span>${META_EXTRA_DEF.n}</span><b>pelo menos ${nf0.format(metaQual(null))}%</b></div>`:'')+
     METAS_EXTRA[g].map(([n,t])=>`<div><span>${n}</span><b>${t}</b></div>`).join('')}</div></div>`).join('');
-  $('#tSem').innerHTML = `<tr><th>Loja</th>${MR.map(m=>`<th class="num" title="${m.txt}">${m.n}<br><span style="font-weight:500;color:var(--dim)">${m.meta==null?'acompanhar':(m.t==='min'?'≥ ':'≤ ')+(m.f==='brl'?brlK(m.meta):m.f==='pctS'?(m.meta>0?'+':'')+nf1.format(m.meta).replace(',0','')+'%':fmt(m.f==='pct0'?'pct0':m.f,m.meta).replace(',0',''))}</span></th>`).join('')}</tr>`+
-    OPER.map(l=>{const s=lojaStats(l.id), ML=METAS(l.id);return `<tr><td><b>${esc(l.nome)}</b></td>${ML.map(m=>{const v=s.vals[m.k];return `<td class="num" title="${esc(s.src[m.k]||'sem dado no mês')}"><span class="sem s-${status(m,v)}">${fmt(m.f,v)}</span></td>`}).join('')}</tr>`}).join('')+
+  // período livre (De/até ou Janeiro até ontem): o semáforo soma os dias escolhidos; faturamento compara com a meta mensal proporcional aos dias
+  const livre=typeof poPerDatas==='function'&&PO.per&&PO.per!=='mes', [pi,pf]=livre?poPerDatas():[null,null], NP=livre?poDias(pi,pf).length:0;
+  const prop=m=>livre&&m.k==='fat'&&m.meta!=null?Object.assign({},m,{meta:m.meta*NP/30.4}):m;
+  const semH=$('#semPer'); if(semH) semH.innerHTML=livre?`Período: <b>${fmtD(pi)} a ${fmtD(pf)}</b> · ${NP} dias · faturamento comparado com a meta mensal proporcional aos dias; comp contra os mesmos dias da semana do ano anterior`:`Mês: <b>${mesTxt(S.mes)}</b>`;
+  $('#tSem').innerHTML = `<tr><th>Loja</th>${MR.map(m0=>{const m=prop(m0);return `<th class="num" title="${m0.txt}">${m.n}<br><span style="font-weight:500;color:var(--dim)">${m.meta==null?'acompanhar':(m.t==='min'?'≥ ':'≤ ')+(m.f==='brl'?brlK(m.meta):m.f==='pctS'?(m.meta>0?'+':'')+nf1.format(m.meta).replace(',0','')+'%':fmt(m.f==='pct0'?'pct0':m.f,m.meta).replace(',0',''))}</span></th>`}).join('')}</tr>`+
+    OPER.map(l=>{const s=livre?lojaStatsPer(l.id,pi,pf):lojaStats(l.id), ML=METAS(l.id,livre?ymOf(pf):S.mes);return `<tr><td><b>${esc(l.nome)}</b></td>${ML.map(m0=>{const m=prop(m0), v=s.vals[m.k];return `<td class="num" title="${esc(s.src[m.k]||(livre?'sem dado no período':'sem dado no mês'))}"><span class="sem s-${status(m,v)}">${fmt(m.f,v)}</span></td>`}).join('')}</tr>`}).join('')+
     LOJAS.filter(l=>l.status==='inauguracao').map(l=>`<tr><td><b>${esc(l.nome)}</b></td><td colspan="${MR.length}" class="muted">Inauguração em ${esc(l.inauguracao||'data a definir')} — indicadores a partir do primeiro mês de operação</td></tr>`).join('');
   const rot=[['Diariamente','Vendas, pedidos, ticket, delivery e qualidade.'],['Semanalmente','Comp, Traffic, CMV, produtividade, absenteísmo e planos de ação.'],['Mensalmente','DRE, margem, turnover e desempenho dos gestores.']];
   $('#rotina').innerHTML = rot.map(r=>`<div class="card"><h3>${r[0]}</h3><p class="muted">${r[1]}</p></div>`).join('');
