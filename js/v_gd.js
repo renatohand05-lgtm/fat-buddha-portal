@@ -27,6 +27,8 @@ async function gdCarregar(force){
   const lojas={};(ls||[]).forEach(r=>lojas[r.loja_id]=r.dados);
   GD.snap={...s[0],lojas};
   try{const {data:ch}=await sb.from('ifood_cardapio').select('loja_id,data,resumo,atualizado_em').order('data',{ascending:false}).limit(400); GD.cardHist=ch||[]}catch(e){GD.cardHist=[]}
+  try{const {data:cp}=await sb.from('ifood_campanhas').select('loja_id,periodo,fim,inicio,resumo,atualizado_em').order('fim',{ascending:false}).limit(600); GD.campHist=cp||[]}catch(e){GD.campHist=[]}
+  try{const {data:fm}=await sb.from('ifood_financeiro_mes').select('loja_id,mes,dados,atualizado_em').order('mes',{ascending:false}).limit(600); GD.finHist=fm||[]}catch(e){GD.finHist=[]}
   GD.carregado=true;
 }
 const gdL=id=>(GD.snap&&GD.snap.lojas[id])||{};
@@ -158,6 +160,7 @@ function renderGD(){
   (GD_AFTER[GD.sub]||(()=>{}))(ids,w);
 }
 const GD_AFTER={};
+GD_AFTER.fin=()=>{const s=$('#gdFinMes'); if(s) s.onchange=()=>{GD.finMes=s.value;renderGD()}};
 
 /* ---------- comparativo com o ano anterior (mesmo dia da semana, 364 dias) · iFood dia a dia ---------- */
 function gdAnual(ids,w){
@@ -351,20 +354,39 @@ function gdCamp(ids){
   const cl=gdAll(ids,'campaignsList').sort((a,b)=>(b.gmv||0)-(a.gmv||0));
   const si=gdSum(bs,x=>x.b.ifoodSubsidy), sl=gdSum(bs,x=>x.b.storeSubsidy), oc=gdSum(bs,x=>x.b.ordersWithCampaign), ot=gdSum(bs,x=>x.g.orders);
   return `<div class="grid g4">${kpi('Subsídio do iFood',si,'brl','30 dias · pago pelo iFood')}${kpi('Subsídio da loja',sl,'brl','30 dias · sai da margem da loja')}${kpi('Pedidos com campanha',oc,'int',ot?gdPct(oc/ot)+' dos pedidos':'')}${kpi('Campanhas com venda',cl.filter(c=>c.orders).length||null,'int','no período')}</div>
-  <div class="card mt"><h3>Subsídios por loja <small>30 dias</small></h3>${gdTab([['Loja'],['Pedidos com campanha','num'],['% dos pedidos','num'],['Subsídio iFood','num'],['Subsídio loja','num'],['Loja ÷ faturamento','num']],
-    bs.map(({id,b,g})=>`<tr><td><b>${esc(lojaNome(id))}</b></td><td class="num">${gdInt(b.ordersWithCampaign)}</td><td class="num">${gdPct(gdDiv(b.ordersWithCampaign,g.orders))}</td><td class="num">${gdBRL(b.ifoodSubsidy)}</td><td class="num">${gdBRL(b.storeSubsidy)}</td><td class="num">${gdPct(gdDiv(b.storeSubsidy,g.gmv))}</td></tr>`))}</div>
-  <div class="card mt"><h3>Campanhas <small>${cl.length} · 30 dias · ordenadas por faturamento</small></h3><div class="tbl-wrap" style="max-height:520px;overflow:auto">${gdTab([['Campanha'],ids.length>1?['Loja']:null,['Pedidos','num'],['Faturamento','num'],['Subsídio iFood','num'],['Subsídio loja','num']].filter(Boolean),
-    cl.slice(0,120).map(c=>`<tr><td>${esc(c.name)}</td>${ids.length>1?`<td class="small">${esc(lojaNome(c.loja))}</td>`:''}<td class="num">${gdInt(c.orders)}</td><td class="num">${brl(c.gmv)}</td><td class="num">${gdBRL(c.ifoodSubsidy)}</td><td class="num">${gdBRL(c.storeSubsidy)}</td></tr>`))}</div></div>`;
+  <div class="card mt"><h3>Subsídios por loja <small>30 dias</small></h3>${gdTab([['Loja'],['Pedidos com campanha','num'],['% dos pedidos','num'],['Subsídio iFood','num'],['Subsídio loja','num'],['Loja ÷ faturamento','num'],['Vendas com promoção','num'],['Total investido','num'],['Retorno por R$ 1','num'],['Ticket médio','num']],
+    bs.map(({id,b,g})=>`<tr><td><b>${esc(lojaNome(id))}</b></td><td class="num">${gdInt(b.ordersWithCampaign)}</td><td class="num">${gdPct(gdDiv(b.ordersWithCampaign,g.orders))}</td><td class="num">${gdBRL(b.ifoodSubsidy)}</td><td class="num">${gdBRL(b.storeSubsidy)}</td><td class="num">${gdPct(gdDiv(b.storeSubsidy,g.gmv))}</td><td class="num">${gdBRL(b.gmvCampaign)}</td><td class="num">${gdBRL(b.totalInvest)}</td><td class="num">${gdN(b.roi)?brl(b.roi):'—'}</td><td class="num">${gdBRL(b.avgTicket)}</td></tr>`))}${(()=>{const d=bs.map(x=>x.b).find(b=>b.inicio);return d?`<p class="small muted" style="margin-top:8px">Período do iFood: ${fmtD(d.inicio)} a ${fmtD(d.fim)}. "Retorno por R$ 1" = vendas com promoção ÷ total investido (loja + iFood).</p>`:''})()}</div>
+  <div class="card mt"><h3>Campanhas <small>${cl.length} · 30 dias · ordenadas por faturamento</small></h3><div class="tbl-wrap" style="max-height:520px;overflow:auto">${(()=>{const sub=cl.some(c=>gdN(c.ifoodSubsidy)||gdN(c.storeSubsidy)), inv=cl.some(c=>gdN(c.invest));return gdTab([['Campanha'],ids.length>1?['Loja']:null,['Pedidos','num'],['Faturamento','num'],sub?['Subsídio iFood','num']:null,sub?['Subsídio loja','num']:null,inv?['Investimento','num']:null,inv?['Retorno por R$ 1','num']:null].filter(Boolean),
+    cl.slice(0,120).map(c=>`<tr><td>${esc(c.name)}</td>${ids.length>1?`<td class="small">${esc(lojaNome(c.loja))}</td>`:''}<td class="num">${gdInt(c.orders)}</td><td class="num">${brl(c.gmv)}</td>${sub?`<td class="num">${gdBRL(c.ifoodSubsidy)}</td><td class="num">${gdBRL(c.storeSubsidy)}</td>`:''}${inv?`<td class="num">${gdBRL(c.invest)}</td><td class="num">${gdN(c.roi)?brl(c.roi):'—'}</td>`:''}</tr>`))})()}</div></div>
+  ${gdCampHist(ids)}`;
+}
+
+function gdCampHist(ids){
+  const hs=(GD.campHist||[]).filter(r=>ids.includes(r.loja_id)&&/^\d{4}-\d{2}$/.test(r.periodo)); if(!hs.length) return '';
+  const ms=[...new Set(hs.map(r=>r.periodo))].sort().reverse(), S=(rs,k)=>gdSum(rs,r=>(r.resumo||{})[k]);
+  const lin=(nome,rs)=>{const g=S(rs,'gmvCampaign'),t=S(rs,'totalInvest');return `<td class="num">${gdInt(S(rs,'ordersWithCampaign'))}</td><td class="num">${gdBRL(g)}</td><td class="num">${gdBRL(S(rs,'storeSubsidy'))}</td><td class="num">${gdBRL(S(rs,'ifoodSubsidy'))}</td><td class="num">${gdBRL(t)}</td><td class="num">${gdN(g)&&t?brl(g/t):'—'}</td>`};
+  const rows=[]; ms.forEach(m=>{const rm=hs.filter(r=>r.periodo===m); if(ids.length>1) rows.push(`<tr><td><b>${mesLongo(m)}</b></td><td><b>Rede</b></td>${lin('Rede',rm)}</tr>`); ids.forEach(id=>{const r=rm.filter(x=>x.loja_id===id); if(r.length) rows.push(`<tr><td${ids.length>1?' class="small muted"':''}>${ids.length>1?'':`<b>${mesLongo(m)}</b>`}</td><td>${esc(lojaNome(id))}</td>${lin(id,r)}</tr>`)})});
+  return `<div class="card mt"><h3>Histórico mês a mês <small>meses fechados · Desempenho › Marketing do iFood · o iFood mostra os 3 últimos meses fechados; daqui para frente cada mês fica gravado</small></h3><div class="tbl-wrap">${gdTab([['Mês'],['Loja'],['Pedidos com promoção','num'],['Vendas com promoção','num'],['Investido pela loja','num'],['Investido pelo iFood','num'],['Total investido','num'],['Retorno por R$ 1','num']],rows)}</div></div>`;
 }
 
 /* ---------- 9. Financeiro ---------- */
 function gdFin(ids){
-  const m=gdMeta().financeMonth, fs=ids.map(id=>({id,f:gdL(id).finance||{}}));
+  const FH=(GD.finHist||[]), mesesF=[...new Set(FH.map(r=>r.mes))].sort().reverse(), mAt=isoHoje().slice(0,7);
+  const m=(GD.finMes&&mesesF.includes(GD.finMes))?GD.finMes:gdMeta().financeMonth;
+  const fs=ids.map(id=>{const h=FH.find(r=>r.loja_id===id&&r.mes===m);return {id,f:h?h.dados:(gdL(id).finance||{})}});
   const T=k=>gdSum(fs,x=>x.f[k]);
   return `<div class="grid g4">${kpi('Vendas no iFood',T('sales'),'brl',m?mesLongo(m):'')}${kpi('Taxas e comissões',T('fees')!=null?-T('fees'):null,'brl',T('sales')?gdPct(-T('fees')/T('sales'))+' das vendas':'')}${kpi('Serviços e promoções',T('servicesPromos')!=null?-T('servicesPromos'):null,'brl','incentivos e serviços contratados')}${kpi('Líquido',T('net'),'brl','depois de taxas, serviços e ajustes')}</div>
-  <div class="card mt"><h3>Financeiro do iFood por loja <small>${m?mesLongo(m):''} · fonte: consulta financeira do iFood</small></h3>${gdTab([['Loja'],['Vendas','num'],['Taxas e comissões','num'],['% vendas','num'],['Serviços e promoções','num'],['Ajustes','num'],['Líquido','num'],['Repassado','num'],['A receber','num']],
+  <div class="card mt"><h3>Financeiro do iFood por loja <small>${m?mesLongo(m):''}${m===mAt?' (parcial)':''} · fonte: consulta financeira do iFood</small>${mesesF.length?` <select id="gdFinMes" style="float:right">${mesesF.map(x=>`<option value="${x}"${x===m?' selected':''}>${mesLongo(x)}${x===mAt?' (parcial)':''}</option>`).join('')}</select>`:''}</h3>${gdTab([['Loja'],['Vendas','num'],['Taxas e comissões','num'],['% vendas','num'],['Serviços e promoções','num'],['Ajustes','num'],['Líquido','num'],['Repassado','num'],['A receber','num']],
     fs.map(({id,f})=>gdN(f.sales)?`<tr><td><b>${esc(lojaNome(id))}</b></td><td class="num">${brl(f.sales)}</td><td class="num">${brl(f.fees)}</td><td class="num">${gdPct(gdDiv(-f.fees,f.sales))}</td><td class="num">${brl(f.servicesPromos)}</td><td class="num">${brl(f.adjustments)}</td><td class="num"><b>${brl(f.net)}</b></td><td class="num">${brl(f.transferred)}</td><td class="num">${brl(f.pending)}</td></tr>`:`<tr><td><b>${esc(lojaNome(id))}</b></td><td colspan="8" class="muted small">a consulta financeira do iFood não retornou dados desta loja</td></tr>`))}
-    ${(()=>{const LGf=gdLog(ids,30);return LGf.por.total?`<p style="margin-top:10px"><b>Custo logístico (Entrega Parceira), ${fmtD(LGf.ini)} a ${fmtD(LGf.fim)}:</b> ${brl(LGf.por.total.custo)} em ${gdInt(LGf.por.total.n)} entregas · ${gdBRL(LGf.por.total.custoMed)} por entrega (Portal do Parceiro iFood).</p>`:''})()}<p class="small muted" style="margin-top:8px">No full service (Entrega Parceira) o custo logístico vem dentro de "Taxas e comissões". O frete separado só existe nas entregas Sob demanda. Ajustes podem incluir antecipações (ex.: "Upfront via Crédito") que inflam o líquido.</p></div>`;
+    ${(()=>{const LGf=gdLog(ids,30);return LGf.por.total?`<p style="margin-top:10px"><b>Custo logístico (Entrega Parceira), ${fmtD(LGf.ini)} a ${fmtD(LGf.fim)}:</b> ${brl(LGf.por.total.custo)} em ${gdInt(LGf.por.total.n)} entregas · ${gdBRL(LGf.por.total.custoMed)} por entrega (Portal do Parceiro iFood).</p>`:''})()}<p class="small muted" style="margin-top:8px">No full service (Entrega Parceira) o custo logístico vem dentro de "Taxas e comissões". O frete separado só existe nas entregas Sob demanda. Ajustes podem incluir antecipações (ex.: "Upfront via Crédito") que inflam o líquido.</p></div>
+  ${gdFinHist(ids,mesesF,mAt)}`;
+}
+function gdFinHist(ids,ms,mAt){
+  const FH=(GD.finHist||[]).filter(r=>ids.includes(r.loja_id)); if(!FH.length) return '';
+  const T=(m,k)=>gdSum(FH.filter(r=>r.mes===m),r=>(r.dados||{})[k]);
+  const rows=ms.filter(m=>FH.some(r=>r.mes===m)).map(m=>{const v=T(m,'sales'),f=T(m,'fees');return `<tr><td><b>${mesLongo(m)}</b>${m===mAt?' <span class="small muted">parcial</span>':''}</td><td class="num">${brl(v)}</td><td class="num">${brl(f)}</td><td class="num">${gdPct(gdDiv(-f,v))}</td><td class="num">${brl(T(m,'servicesPromos'))}</td><td class="num">${brl(T(m,'adjustments'))}</td><td class="num"><b>${brl(T(m,'net'))}</b></td><td class="num">${gdBRL(T(m,'transferred'))}</td><td class="num">${gdBRL(T(m,'pending'))}</td><td class="num">${gdBRL(T(m,'directToStore'))}</td></tr>`});
+  const ult=FH.reduce((a,r)=>r.atualizado_em>a?r.atualizado_em:a,'');
+  return `<div class="card mt"><h3>Financeiro mês a mês <small>${ids.length>1?'soma das lojas selecionadas':esc(lojaNome(ids[0]))} · Financeiro do Portal do Parceiro iFood · última leitura ${ult?new Date(ult).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'—'}</small></h3><div class="tbl-wrap">${gdTab([['Mês'],['Vendas','num'],['Taxas e comissões','num'],['% vendas','num'],['Serviços e promoções','num'],['Ajustes','num'],['Líquido','num'],['Repassado','num'],['A receber','num'],['Recebido direto na loja','num']],rows)}</div></div>`;
 }
 
 /* ---------- 10. Clientes e mercado ---------- */
