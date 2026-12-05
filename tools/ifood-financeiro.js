@@ -21,7 +21,7 @@ const dmy=s=>{const m=s&&s.match(/(\d\d)\/(\d\d)\/(\d{4})/);return m?`${m[3]}-${
 F.loja=()=>{const b=[...document.querySelectorAll('button')].find(x=>/^Fat Buddha/.test(x.innerText.trim()));return b?NOME[b.innerText.trim()]||null:null};
 const clicaTexto=(txt,raiz=document)=>{const el=[...raiz.querySelectorAll('button,label,[role=radio],[role=button],span,div')].filter(e=>e.children.length<=2&&(e.innerText||'').trim()===txt).pop();if(el){(el.closest('button,label,[role=radio],[role=button]')||el).click();return true}return false};
 async function filtro(periodo){
-  const af=[...document.querySelectorAll('button')].find(b=>lab(b)==='Alterar filtros'); if(!af) throw new Error('botão Alterar filtros não encontrado');
+  let af=null; for(let i=0;i<25&&!af;i++){af=[...document.querySelectorAll('button')].find(b=>lab(b)==='Alterar filtros'); if(!af) await sl(800)} if(!af) throw new Error('botão Alterar filtros não encontrado');
   af.click(); await sl(1500); const dlg=document;
   if(periodo==='30'||periodo==='7'){clicaTexto('Período corrente',dlg); await sl(500); if(!clicaTexto(periodo==='30'?'Últ. 30 dias':'Últ. 7 dias',dlg)) throw new Error('opção de período não encontrada')}
   else{clicaTexto('Mês fechado',dlg); await sl(800); if(!clicaTexto(periodo,dlg)) throw new Error('mês '+periodo+' não disponível')}
