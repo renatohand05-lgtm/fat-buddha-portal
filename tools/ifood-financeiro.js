@@ -77,7 +77,7 @@ F.financeiroMes=async function(ano,mes){ // mes 1..12
   const antes=document.body.innerText.match(/Valor das vendas[^R]*R\$\s?[\d.,]+/)?.[0];
   const ano$=()=>document.querySelector('[class*=year-display]');
   if(!ano$()){(bt.closest('button')||bt).click(); await sl(900)}
-  for(let i=0;i<6;i++){ const lb=[...document.querySelectorAll('span,div,p')].find(e=>e.children.length===0&&/^20\d\d$/.test(e.innerText.trim())); if(!lb) throw new Error('ano não encontrado'); const a=+lb.innerText.trim(); if(a===ano) break;
+  for(let i=0;i<6;i++){ const lb=ano$(); if(!lb) throw new Error('ano não encontrado'); const a=+lb.innerText.trim(); if(a===ano) break;
     const bs=[...(lb.closest('[class*=picker-header]')||lb.parentElement.parentElement).querySelectorAll('button')]; (a>ano?bs[0]:bs[bs.length-1]).click(); await sl(500) }
   const mb=[...document.querySelectorAll('label,button')].find(b=>b.innerText.trim()===ABR[mes-1]); if(!mb) throw new Error('mês não encontrado');
   const inp=mb.querySelector('input'); if(mb.disabled||(inp&&inp.disabled)||mb.getAttribute('aria-disabled')==='true'||/disabled/i.test(mb.className)) { document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); return null }
