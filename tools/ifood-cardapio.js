@@ -21,7 +21,7 @@ async function carregaTudo(){
   }
   window.scrollTo(0,0);
 }
-function linhaDe(b){let c=b;for(let i=0;i<14&&c;i++){c=c.parentElement;if(!c)break;const n=[...c.querySelectorAll('button')].filter(x=>/^(Pausar|Ativar)$/.test(lab(x))).length;if(n>1)return null;if(/\(\d+ (itens?|opç(ões|ão)|complementos?)\)/.test(c.innerText)||c.querySelector('img')||c.querySelectorAll('input').length)return c}return null}
+function linhaDe(b){const cnt=c=>[...c.querySelectorAll('button')].filter(x=>/^(Pausar|Ativar)$/.test(lab(x))).length;let c=b,ok=null;for(let i=0;i<16&&c.parentElement;i++){c=c.parentElement;if(cnt(c)>1)break;ok=c}return ok}
 async function lerAba(tipo){
   await carregaTudo();
   const out=[]; let cat=null;
