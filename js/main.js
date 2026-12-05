@@ -49,12 +49,15 @@ function grupoBarra(t){
   if(G.loja){const ls=poLojas();if(!PO.lojaSel)PO.lojaSel=ls.length===1?ls[0].id:'rede';if(t==='loja')PO.lojaSel=mlSel;
     sel=`<label class="grp-loja"><span>Visão</span><select class="inp" id="grpLoja">${ls.length>1?`<option value="rede">Rede · todas as lojas</option>`:''}${optLojas(ls,PO.lojaSel)}</select></label>`
     if(t==='painel'||t==='loja'){if(PO.dia&&ymOf(PO.dia)!==S.mes)PO.dia='';
-      if(t==='painel') sel+=`<label class="grp-loja" title="Mês escolhido ou o acumulado de janeiro até hoje"><span>Período</span><select class="inp" id="grpPer"><option value="mes" ${PO.per!=='ano'?'selected':''}>Mês</option><option value="ano" ${PO.per==='ano'?'selected':''}>Janeiro até hoje</option></select></label>`;
-      if(t!=='painel'||PO.per!=='ano') sel+=`<label class="grp-loja grp-dia" title="Escolha qualquer dia desde janeiro para ver a venda desse dia, o acumulado e a projeção até ele. Vazio = ontem (D-1)."><span>Dia</span><input type="date" class="inp" id="grpDia" min="${isoHoje().slice(0,4)}-01-01" max="${isoHoje()}" value="${PO.dia||''}">${PO.dia?'<button class="btn sm" id="grpDiaX" title="Voltar para ontem (D-1)">D-1</button>':''}</label>`}}
+      if(t==='painel'){const [pa,pb]=typeof poPerDatas==='function'?poPerDatas():['',''];
+        sel+=`<label class="grp-loja" title="Mês escolhido, janeiro até hoje ou um período livre (data inicial e final), com o comp do ano anterior"><span>Período</span><select class="inp" id="grpPer"><option value="mes" ${!PO.per||PO.per==='mes'?'selected':''}>Mês</option><option value="ano" ${PO.per==='ano'?'selected':''}>Janeiro até ontem</option><option value="per" ${PO.per==='per'?'selected':''}>De / até (livre)</option></select></label>`;
+        if(PO.per==='per') sel+=`<label class="grp-loja grp-dia"><span>De</span><input type="date" class="inp" id="grpDe" min="2025-01-01" max="${isoHoje()}" value="${pa}"></label><label class="grp-loja grp-dia"><span>Até</span><input type="date" class="inp" id="grpAte" min="2025-01-01" max="${isoHoje()}" value="${pb}"></label>`}
+      if(t!=='painel'||!PO.per||PO.per==='mes') sel+=`<label class="grp-loja grp-dia" title="Escolha qualquer dia desde janeiro para ver a venda desse dia, o acumulado e a projeção até ele. Vazio = ontem (D-1)."><span>Dia</span><input type="date" class="inp" id="grpDia" min="${isoHoje().slice(0,4)}-01-01" max="${isoHoje()}" value="${PO.dia||''}">${PO.dia?'<button class="btn sm" id="grpDiaX" title="Voltar para ontem (D-1)">D-1</button>':''}</label>`}}
   el.innerHTML=sel+(reais.length<2?'':`<div class="subnav grp-nav">${its.map((i,k)=>i.h?`<span class="grp-h">${esc(i.h)}</span>`:`<button data-k="${k}" class="${ativo(i)?'on':''}">${esc(i.l)}</button>`).join('')}</div>`);
   el.classList.remove('hidden');
   el.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>irItem(its[+b.dataset.k]));
-  const gp=$('#grpPer'); if(gp) gp.onchange=()=>{PO.per=gp.value;if(PO.per==='ano')PO.dia='';go(t)};
+  const gp=$('#grpPer'); if(gp) gp.onchange=()=>{PO.per=gp.value;if(PO.per!=='mes')PO.dia='';go(t)};
+  const gde=$('#grpDe'), gat=$('#grpAte'); if(gde&&gat){gde.onchange=()=>{PO.de=gde.value;go(t)};gat.onchange=()=>{PO.ate=gat.value;go(t)}}
   const gd=$('#grpDia'); if(gd){const set=v=>{if(v&&ymOf(v)!==S.mes){S.mes=ymOf(v);S.mesEscolhido=true;CACHE={};const pm=$('#pMonth');if(pm)pm.value=S.mes}PO.dia=v&&ymOf(v)===S.mes?v:'';if(t==='loja'){const md=$('#mlDia');if(md)md.value=PO.dia}go(t)};
     gd.onchange=()=>set(gd.value); const gx=$('#grpDiaX'); if(gx)gx.onclick=()=>set('')}
   const gl=$('#grpLoja'); if(gl){gl.value=PO.lojaSel;gl.onchange=()=>{PO.lojaSel=gl.value;const v=gl.value;

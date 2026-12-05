@@ -4,6 +4,7 @@
    produtividade (venda por hora trabalhada), voz do cliente e situação das bases
    ===================================================================== */
 FMTS.dec1=v=>nf1.format(v);
+FMTS.var=v=>(v>0?'+':v<0?'−':'')+nf1.format(Math.abs(v))+'%';
 const poYR={grid:{color:C.grid},border:{display:false},ticks:{callback:v=>Math.abs(v)>=1000?brlK(v):'R$ '+nf0.format(v)}};
 let PO={dia:'',per:'mes',sub:'res',vz:'com',lojaSel:null,loja:'rede',prLoja:null,vcPer:'mes',vcFonte:'todas',vcLoja:'',vcTema:'',vcNeg:false,vcLim:60};
 
@@ -187,7 +188,7 @@ function renderPainel(){
 /* ---------- 1. resultado por loja ---------- */
 function poResultado(){
   const box=$('#poAnoBox'), sec=$('#po-res');
-  if(box){sec.classList.toggle('po-ano',PO.per==='ano'); if(PO.per==='ano'){poAno();return} box.innerHTML=''}
+  if(box){sec.classList.toggle('po-ano',PO.per==='ano'||PO.per==='per'); if(PO.per==='ano'||PO.per==='per'){poAno();return} box.innerHTML=''}
   const mes=S.mes, ls=poLojas(), L=ls.map(l=>poLinha(l.id,mes)), com=L.filter(x=>x.real!=null);
   const tot=f=>com.length?sum(com,f):null;
   const real=tot(x=>x.real), metaAte=tot(x=>x.metaAte||0), meta=sum(L,x=>x.meta||0), proj=tot(x=>x.proj||0);
@@ -239,44 +240,82 @@ function poResultado(){
 }
 
 
-/* ---------- acumulado de janeiro até hoje ---------- */
+/* ---------- período livre (de/até), janeiro até hoje e comp com o ano anterior ---------- */
+/* venda do dia: caixa (venda diária) quando houver; senão o resumo de vendas do iFood (lojas antes do Colibri) */
+let IFD_IDX=null, IFD_N=-1;
+function ifdIdx(){const a=S.db.ifood_diario||[]; if(IFD_IDX&&IFD_N===a.length) return IFD_IDX; IFD_N=a.length; IFD_IDX=new Map(a.filter(r=>!r.demo).map(r=>[r.loja_id+'|'+r.data,r])); return IFD_IDX}
+function poVendaDia(id,d){
+  const r=IDX.vd.get(id+'|'+d); if(r) return {v:(+r.salao)+(+r.delivery),n:(+r.pedidos_salao)+(+r.pedidos_delivery),f:'caixa'};
+  const h=typeof hojeDe==='function'?hojeDe(id,d):null; if(h) return {v:h.sal+h.del,n:h.ps+h.pd,f:'hoje'};
+  const i=ifdIdx().get(id+'|'+d); if(i&&i.faturamento!=null) return {v:+i.faturamento,n:+i.pedidos||0,f:'ifood'};
+  return null;
+}
+const poIfoodDia=(id,d)=>{const i=ifdIdx().get(id+'|'+d);return i&&i.faturamento!=null?{v:+i.faturamento,n:+i.pedidos||0}:null};
+const poDias=(a,b)=>{const o=[];for(let d=a;d<=b;d=addDia(d,1))o.push(d);return o};
+function poSoma(ids,dias,fn){let v=0,n=0,t=false,f=new Set();ids.forEach(id=>dias.forEach(d=>{const x=fn(id,d);if(x){v+=x.v;n+=x.n||0;t=true;if(x.f)f.add(x.f)}}));return t?{v,n,f}:null}
+function poPerDatas(){
+  const hoje=isoHoje(), ontem=addDia(hoje,-1);
+  if(PO.per==='ano') return [hoje.slice(0,4)+'-01-01',ontem];
+  let a=PO.de||iniMes(ymOf(ontem)), b=PO.ate||ontem; if(b<a)[a,b]=[b,a]; return [a,b];
+}
 function poAno(){
-  const hoje=isoHoje(), m0=hoje.slice(0,4)+'-01', mA=ymOf(hoje), ls=poLojas(), meses=[];
-  for(let m=m0;m<=mA;m=addMes(m,1)) meses.push(m);
-  const salvoDia=PO.dia; PO.dia='';
-  const C={}; ls.forEach(l=>meses.forEach(m=>{const x=poLinha(l.id,m), fech=m<mA;
-    C[l.id+'|'+m]={real:x.real, meta:fech?x.meta:x.metaAte, metaMes:x.meta, ped:x.ped, ate:x.ate}}));
-  PO.dia=salvoDia;
-  const tot=(f,ids=ls.map(l=>l.id),ms=meses)=>{let v=0,t=false;ids.forEach(id=>ms.forEach(m=>{const c=C[id+'|'+m];const y=c&&f(c);if(y!=null){v+=y;t=true}}));return t?v:null};
-  const real=tot(c=>c.real), meta=tot(c=>c.real!=null||c.meta!=null?c.meta:null), ped=tot(c=>c.ped);
-  const fech=meses.filter(m=>m<mA), realF=tot(c=>c.real,undefined,fech), mesesCom=fech.filter(m=>tot(c=>c.real,undefined,[m])).length;
-  const porMes=meses.map(m=>({m,real:tot(c=>c.real,undefined,[m]),meta:tot(c=>c.meta,undefined,[m])}));
-  const melhor=porMes.filter(x=>x.real&&x.m<mA).sort((a,b)=>b.real-a.real)[0];
-  const ateA=uniq(ls.map(l=>(C[l.id+'|'+mA]||{}).ate).filter(Boolean)).sort().at(-1);
-  const box=$('#poAnoBox');
-  box.innerHTML=`<div class="grid g6" id="poAnoKpis"></div>
-    <div class="card mt"><h3>Mês a mês <small>realizado × meta · ${mesTxt(m0)} a ${mesTxt(mA)}${ateA?' (até '+poDM(ateA)+')':''}</small></h3><div class="chart lg"><canvas id="cPoAno"></canvas></div></div>
-    <div class="card mt"><h3>Por loja <small>realizado e % da meta de cada mês · o mês atual vai até o último dia fechado</small></h3><div class="tbl-wrap po-scroll" id="poAnoTab"></div></div>`;
+  const [ini,fim]=poPerDatas(), ls=poLojas(), ids=ls.map(l=>l.id), dias=poDias(ini,fim), N=dias.length;
+  // comp: mesmo dia da semana do ano anterior (364 dias antes) e período anterior do mesmo tamanho
+  const aa=d=>addDia(d,-364), diasAA=dias.map(aa), diasPA=poDias(addDia(ini,-N),addDia(ini,-1));
+  const linha=id=>{const R=poSoma([id],dias,poVendaDia), A=poSoma([id],diasAA,poVendaDia), I=poSoma([id],dias,poIfoodDia), IA=poSoma([id],diasAA,poIfoodDia), P=poSoma([id],diasPA,poVendaDia);
+    const meta=sum(dias,d=>metaDiaLoja(id,d)||0)||null;
+    return {id,nome:(ls.find(l=>l.id===id)||{}).nome,R,A,I,IA,P,meta}};
+  const L=ids.map(linha);
+  const somaL=(k,flt=()=>true)=>{const xs=L.filter(flt).map(x=>x[k]).filter(Boolean);return xs.length?{v:sum(xs,x=>x.v),n:sum(xs,x=>x.n)}:null};
+  const R=somaL('R'), meta=sum(L,x=>x.R||x.meta?x.meta||0:0)||null;
+  // comp da rede só com lojas que venderam nos dois períodos (mesmas lojas)
+  const cmp=L.filter(x=>x.R&&x.A&&x.A.v>0), compR=cmp.length?sum(cmp,x=>x.R.v)/sum(cmp,x=>x.A.v)*100-100:null;
+  const cmpI=L.filter(x=>x.I&&x.IA&&x.IA.v>0), compI=cmpI.length?sum(cmpI,x=>x.I.v)/sum(cmpI,x=>x.IA.v)*100-100:null;
+  const cmpP=L.filter(x=>x.R&&x.P&&x.P.v>0), compP=cmpP.length?sum(cmpP,x=>x.R.v)/sum(cmpP,x=>x.P.v)*100-100:null;
+  const soIfood=L.filter(x=>x.R&&x.R.f.has('ifood')).map(x=>x.nome);
+  const vst=v=>v==null?'':v>=0?'ok':v>=-5?'warn':'bad';
+  const box=$('#poAnoBox'), titulo=PO.per==='ano'?'Janeiro até ontem':'Período escolhido';
+  box.innerHTML=`<div class="card" style="margin-bottom:14px"><div class="small"><b>${titulo}:</b> ${fmtD(ini)} a ${fmtD(fim)} · ${N} dia${N>1?'s':''} · comparado com ${fmtD(aa(ini))} a ${fmtD(aa(fim))} (mesmos dias da semana do ano anterior) e com ${fmtD(diasPA[0])} a ${fmtD(diasPA.at(-1))} (período anterior)</div>${soIfood.length?`<div class="small muted" style="margin-top:4px">Dias sem venda do caixa usam o resumo de vendas do iFood (só o canal iFood): ${esc(soIfood.join(', '))}.</div>`:''}</div>
+    <div class="grid g6" id="poAnoKpis"></div>
+    <div class="card mt"><h3>${N>62?'Mês a mês':'Dia a dia'} <small>realizado × ano anterior × meta</small></h3><div class="chart lg"><canvas id="cPoAno"></canvas></div></div>
+    <div class="card mt"><h3>Comp por loja <small>mesmas datas do ano anterior (mesmo dia da semana) · iFood × iFood compara só o canal iFood</small></h3><div class="tbl-wrap po-scroll" id="poAnoTab"></div></div>
+    ${N>31?'<div class="card mt"><h3>Por loja, mês a mês <small>realizado e % da meta</small></h3><div class="tbl-wrap po-scroll" id="poAnoMes"></div></div>':''}`;
   const kp=(lbl,val,f,sub,st,bar)=>kpi(lbl,val,f,sub,bar).replace('class="card kpi"',`class="card kpi${st?' kpi-'+st:''}"`);
+  const A=somaL('A',x=>x.R&&x.A&&x.A.v>0), Rc=somaL('R',x=>x.R&&x.A&&x.A.v>0);
   $('#poAnoKpis').innerHTML=
-    kp('Realizado no ano',real,'brlK',`janeiro até ${ateA?poDM(ateA):'hoje'} · ${ls.length} lojas`,null,meta&&real!=null?real/meta*100:null)+
-    kp('Versus meta até a data',meta&&real!=null?real/meta*100:null,'pct1',meta?`meta até a data: ${brlK(meta)}`:'metas não cadastradas',meta&&real!=null?poSt(real/meta*100):'')+
-    kp('Pedidos no ano',ped,'int',ped&&real?`ticket médio R$ ${nf2.format(real/ped)}`:'')+
-    kp('Média por mês fechado',mesesCom?realF/mesesCom:null,'brlK',mesesCom?`${mesesCom} mes${mesesCom>1?'es':''} fechado${mesesCom>1?'s':''} com venda`:'')+
-    kp('Melhor mês',melhor?melhor.real:null,'brlK',melhor?mesLongo(melhor.m):'')+
-    kp('Mês atual até agora',tot(c=>c.real,undefined,[mA]),'brlK',(()=>{const r=tot(c=>c.real,undefined,[mA]),mt=tot(c=>c.meta,undefined,[mA]);return mt&&r!=null?`${poPct(r/mt*100)} da meta até ${ateA?poDM(ateA):'a data'}`:''})(),(()=>{const r=tot(c=>c.real,undefined,[mA]),mt=tot(c=>c.meta,undefined,[mA]);return mt&&r!=null?poSt(r/mt*100):''})());
+    kp('Realizado',R?R.v:null,'brlK',`${fmtD(ini).slice(0,5)} a ${fmtD(fim).slice(0,5)} · ${L.filter(x=>x.R).length} lojas`,null,meta&&R?R.v/meta*100:null)+
+    kp('Versus meta',meta&&R?R.v/meta*100:null,'pct1',meta?`meta do período: ${brlK(meta)}`:'meta não cadastrada no período',meta&&R?poSt(R.v/meta*100):'')+
+    kp('Comp · ano anterior',compR,'var',compR!=null?`${brlK(Rc.v)} × ${brlK(A.v)} · ${cmp.length} loja${cmp.length>1?'s':''} com venda nos dois anos`:'sem venda no mesmo período do ano anterior',vst(compR))+
+    kp('Comp iFood × iFood',compI,'var',compI!=null?`${cmpI.length} loja${cmpI.length>1?'s':''} · só o canal iFood`:'sem iFood no ano anterior',vst(compI))+
+    kp('Versus período anterior',compP,'var',compP!=null?`${fmtD(diasPA[0]).slice(0,5)} a ${fmtD(diasPA.at(-1)).slice(0,5)}`:'sem venda no período anterior',vst(compP))+
+    kp('Pedidos',R?R.n:null,'int',R&&R.n?`ticket médio R$ ${nf2.format(R.v/R.n)}`:'');
   animateKpis($('#poAnoKpis'));
-  mk('cPoAno',{data:{labels:meses.map(m=>mesTxt(m)+(m===mA?'*':'')),datasets:[
-    {type:'bar',label:'Realizado',data:porMes.map(x=>x.real),backgroundColor:porMes.map(x=>x.meta&&x.real!=null?(x.real>=x.meta?'rgba(63,197,142,.8)':x.real>=x.meta*.9?'rgba(242,179,61,.85)':'rgba(229,48,63,.85)'):'rgba(229,48,63,.85)'),borderRadius:6},
-    {type:'line',label:'Meta',data:porMes.map(x=>x.meta),borderColor:'#d28e05',borderDash:[6,5],borderWidth:2,pointRadius:3,tension:.25}]},
-    options:{interaction:{mode:'index',intersect:false},plugins:{legend:{position:'bottom'},tooltip:{callbacks:{label:c=>c.parsed.y==null?null:' '+c.dataset.label+': '+brl(c.parsed.y)}}},scales:{y:yR,x:xG}}});
-  const cel=c=>!c||c.real==null?'<span class="muted">—</span>':`${brlK(c.real)}${c.meta?`<div>${poCel(poPct(c.real/c.meta*100),poSt(c.real/c.meta*100))}</div>`:''}`;
-  const linha=(nome,ids,rede)=>{const r=tot(c=>c.real,ids), mt=tot(c=>c.real!=null||c.meta!=null?c.meta:null,ids);
-    return `<tr class="${rede?'po-rede':''}"><td class="po-fix"><b>${esc(nome)}</b></td>${meses.map(m=>{const c={real:tot(x=>x.real,ids,[m]),meta:tot(x=>x.meta,ids,[m])};return `<td class="num">${cel(c)}</td>`}).join('')}
-      <td class="num po-gs"><b>${brlK(r)}</b></td><td class="num muted">${brlK(mt)}</td><td class="num">${mt&&r!=null?poCel(poPct(r/mt*100),poSt(r/mt*100)):'—'}</td></tr>`};
-  $('#poAnoTab').innerHTML=`<table class="po-tbl"><thead><tr><th class="po-fix">Loja</th>${meses.map(m=>`<th class="num">${mesTxt(m)}${m===mA?'*':''}</th>`).join('')}<th class="num po-gs">Total no ano</th><th class="num">Meta até a data</th><th class="num">% meta</th></tr></thead>
-    <tbody>${ls.map(l=>linha(l.nome,[l.id])).join('')}${ls.length>1?linha('Rede',ls.map(l=>l.id),true):''}</tbody></table>
-    <p class="small muted" style="margin-top:8px">* ${mesLongo(mA)} até ${ateA?poDM(ateA):'hoje'}, com a meta até a mesma data. Meses sem meta cadastrada aparecem só com o realizado.</p>`;
+  // gráfico
+  const grupos=N>62?uniq(dias.map(ymOf)).map(m=>({lab:mesTxt(m),ds:dias.filter(d=>ymOf(d)===m)})):dias.map(d=>({lab:d.slice(8,10)+'/'+d.slice(5,7),ds:[d]}));
+  const ser=fn=>grupos.map(g=>{const x=poSoma(ids,g.ds,fn);return x?Math.round(x.v):null});
+  const realS=ser(poVendaDia), aaS=grupos.map(g=>{const x=poSoma(ids,g.ds.map(aa),poVendaDia);return x?Math.round(x.v):null}), metaS=grupos.map(g=>{const v=sum(ids,id=>sum(g.ds,d=>metaDiaLoja(id,d)||0));return v||null});
+  mk('cPoAno',{data:{labels:grupos.map(g=>g.lab),datasets:[
+    {type:'bar',label:'Realizado',data:realS,backgroundColor:'rgba(229,48,63,.85)',borderRadius:5,order:2},
+    {type:'bar',label:'Ano anterior',data:aaS,backgroundColor:'rgba(238,219,202,.45)',borderRadius:5,order:3},
+    {type:'line',label:'Meta',data:metaS,borderColor:'#d28e05',borderDash:[6,5],borderWidth:2,pointRadius:N>62?3:0,tension:.25,order:1}]},
+    options:{interaction:{mode:'index',intersect:false},plugins:{legend:{position:'bottom'},tooltip:{callbacks:{label:c=>c.parsed.y==null?null:' '+c.dataset.label+': '+brl(c.parsed.y)}}},scales:{y:yR,x:{...xG,ticks:{maxRotation:0,autoSkip:true,maxTicksLimit:16}}}}});
+  // comp por loja
+  const pc=(a,b)=>a&&b&&b.v>0?a.v/b.v*100-100:null, cc=v=>v==null?'<span class="muted">—</span>':poCel((v>0?'+':v<0?'−':'')+nf1.format(Math.abs(v))+'%',vst(v));
+  const lin=(x,rede)=>`<tr class="${rede?'po-rede':''}"><td class="po-fix"><b>${esc(x.nome)}</b>${x.R&&x.R.f&&x.R.f.has&&x.R.f.has('ifood')?' <span class="tag" title="dias sem caixa: resumo do iFood">iFood</span>':''}</td>
+    <td class="num po-gs"><b>${x.R?brlK(x.R.v):'—'}</b></td><td class="num muted">${brlK(x.meta)}</td><td class="num">${x.meta&&x.R?poCel(poPct(x.R.v/x.meta*100),poSt(x.R.v/x.meta*100)):'—'}</td>
+    <td class="num po-gs">${x.A?brlK(x.A.v):'—'}</td><td class="num">${cc(x.cR!==undefined?x.cR:pc(x.R,x.A))}</td>
+    <td class="num po-gs">${x.I?brlK(x.I.v):'—'}</td><td class="num">${x.IA?brlK(x.IA.v):'—'}</td><td class="num">${cc(x.cI!==undefined?x.cI:pc(x.I,x.IA))}</td>
+    <td class="num po-gs">${x.P?brlK(x.P.v):'—'}</td><td class="num">${cc(x.cP!==undefined?x.cP:pc(x.R,x.P))}</td>
+    <td class="num po-gs">${x.R&&x.R.n?nf0.format(x.R.n):'—'}</td><td class="num">${x.R&&x.R.n?'R$ '+nf2.format(x.R.v/x.R.n):'—'}</td><td class="num">${x.A&&x.A.n&&x.R&&x.R.n?'R$ '+nf2.format(x.A.v/x.A.n):'—'}</td></tr>`;
+  const rede={nome:'Rede',R,meta,A:somaL('A'),I:somaL('I'),IA:somaL('IA'),P:somaL('P'),cR:compR,cI:compI,cP:compP};
+  $('#poAnoTab').innerHTML=`<table class="po-tbl"><thead><tr><th class="po-fix"></th><th colspan="3" class="po-g c2">Período</th><th colspan="2" class="po-g c3">Ano anterior</th><th colspan="3" class="po-g c5">iFood × iFood</th><th colspan="2" class="po-g c4">Período anterior</th><th colspan="3" class="po-g c1">Pedidos</th></tr>
+    <tr><th class="po-fix">Loja</th><th class="num po-gs">Real</th><th class="num">Meta</th><th class="num">% meta</th><th class="num po-gs">Real</th><th class="num">Comp</th><th class="num po-gs">Atual</th><th class="num">Ano ant.</th><th class="num">Comp</th><th class="num po-gs">Real</th><th class="num">Var.</th><th class="num po-gs">Pedidos</th><th class="num">Ticket</th><th class="num">Ticket ano ant.</th></tr></thead>
+    <tbody>${L.map(x=>lin(x)).join('')}${L.length>1?lin(rede,true):''}</tbody></table>
+    <p class="small muted" style="margin-top:8px">Comp = realizado ÷ mesmo período do ano anterior (364 dias antes, mesmo dia da semana). Na linha da rede o comp considera só as lojas que venderam nos dois períodos.</p>`;
+  // mês a mês
+  if(N>31){const meses=uniq(dias.map(ymOf));
+    const cel=(id,m)=>{const ds=dias.filter(d=>ymOf(d)===m), x=poSoma(id?[id]:ids,ds,poVendaDia), mt=sum(id?[id]:ids,i=>sum(ds,d=>metaDiaLoja(i,d)||0));return !x?'<span class="muted">—</span>':`${brlK(x.v)}${mt?`<div>${poCel(poPct(x.v/mt*100),poSt(x.v/mt*100))}</div>`:''}`};
+    $('#poAnoMes').innerHTML=`<table class="po-tbl"><thead><tr><th class="po-fix">Loja</th>${meses.map(m=>`<th class="num">${mesTxt(m)}</th>`).join('')}</tr></thead><tbody>${ls.map(l=>`<tr><td class="po-fix"><b>${esc(l.nome)}</b></td>${meses.map(m=>`<td class="num">${cel(l.id,m)}</td>`).join('')}</tr>`).join('')}${ls.length>1?`<tr class="po-rede"><td class="po-fix"><b>Rede</b></td>${meses.map(m=>`<td class="num">${cel(null,m)}</td>`).join('')}</tr>`:''}</tbody></table>`}
 }
 
 function poGraficoCurva(ids,mes){
