@@ -4,7 +4,7 @@
    o banco guarda o snapshot dividido por loja (delivery_snap / delivery_snap_loja).
    Desconhecido = null, nunca zero.
    ===================================================================== */
-let GD={sub:'ini',jan:(()=>{try{return localStorage.getItem('fb_gd_jan')||'d7'}catch(e){return 'd7'}})(),de:(()=>{try{return localStorage.getItem('fb_gd_de')||''}catch(e){return ''}})(),ate:(()=>{try{return localStorage.getItem('fb_gd_ate')||''}catch(e){return ''}})(),snap:null,carregado:false,itLoja:'',itOrd:'gmv',revLoja:''};
+let GD={sub:'ini',jan:'d7',de:'',ate:'',snap:null,carregado:false,itLoja:'',itOrd:'gmv',revLoja:''};
 const GD_SUBS=[['ini','Início'],['comp','Comparar lojas'],['vendas','Vendas e pedidos'],['funil','Funil e conversão'],['oper','Operação e entrega'],['aval','Avaliações'],
   ['card','Cardápio'],['camp','Campanhas'],['fin','Financeiro'],['cli','Clientes e mercado'],['opp','Oportunidades'],['fontes','Fontes e importação']];
 const gdN=v=>typeof v==='number'&&isFinite(v);
@@ -152,7 +152,6 @@ function renderGD(){
   root.innerHTML=topo+corpo; animateKpis(root);
   $$('#gdNav [data-s]').forEach(b=>b.onclick=()=>{GD.sub=b.dataset.s;renderGD()});
   $$('#gdJan [data-j]').forEach(b=>b.onclick=()=>{GD.jan=b.dataset.j;if(GD.jan==='per')gdPerJan();renderGD()});
-  try{localStorage.setItem('fb_gd_jan',GD.jan);localStorage.setItem('fb_gd_de',GD.de||'');localStorage.setItem('fb_gd_ate',GD.ate||'')}catch(e){}
   const gde=$('#gdDe'), gda=$('#gdAte'); if(gde&&gda){gde.onchange=()=>{GD.de=gde.value;renderGD()};gda.onchange=()=>{GD.ate=gda.value;renderGD()}}
   (GD_AFTER[GD.sub]||(()=>{}))(ids,w);
 }

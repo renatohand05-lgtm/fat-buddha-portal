@@ -56,8 +56,8 @@ function grupoBarra(t){
   el.innerHTML=sel+(reais.length<2?'':`<div class="subnav grp-nav">${its.map((i,k)=>i.h?`<span class="grp-h">${esc(i.h)}</span>`:`<button data-k="${k}" class="${ativo(i)?'on':''}">${esc(i.l)}</button>`).join('')}</div>`);
   el.classList.remove('hidden');
   el.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>irItem(its[+b.dataset.k]));
-  const gp=$('#grpPer'); if(gp) gp.onchange=()=>{PO.per=gp.value;if(PO.per!=='mes')PO.dia='';try{localStorage.setItem('fb_po_per',PO.per)}catch(e){}go(t)};
-  const gde=$('#grpDe'), gat=$('#grpAte'); const svP=()=>{try{localStorage.setItem('fb_po_per',PO.per||'mes');localStorage.setItem('fb_po_de',PO.de||'');localStorage.setItem('fb_po_ate',PO.ate||'')}catch(e){}}; if(gde&&gat){gde.onchange=()=>{PO.de=gde.value;PO.per='per';PO.dia='';svP();go(t)};gat.onchange=()=>{PO.ate=gat.value;PO.per='per';PO.dia='';svP();go(t)}}
+  const gp=$('#grpPer'); if(gp) gp.onchange=()=>{PO.per=gp.value;if(PO.per!=='mes')PO.dia='';go(t)};
+  const gde=$('#grpDe'), gat=$('#grpAte'); const svP=()=>{}; if(gde&&gat){gde.onchange=()=>{PO.de=gde.value;PO.per='per';PO.dia='';svP();go(t)};gat.onchange=()=>{PO.ate=gat.value;PO.per='per';PO.dia='';svP();go(t)}}
   const gd=$('#grpDia'); if(gd){const set=v=>{if(v&&ymOf(v)!==S.mes){S.mes=ymOf(v);S.mesEscolhido=true;CACHE={};const pm=$('#pMonth');if(pm)pm.value=S.mes}PO.dia=v&&ymOf(v)===S.mes?v:'';if(t==='loja'){const md=$('#mlDia');if(md)md.value=PO.dia}go(t)};
     gd.onchange=()=>set(gd.value); const gx=$('#grpDiaX'); if(gx)gx.onclick=()=>set('')}
   const gl=$('#grpLoja'); if(gl){gl.value=PO.lojaSel;gl.onchange=()=>{PO.lojaSel=gl.value;const v=gl.value;

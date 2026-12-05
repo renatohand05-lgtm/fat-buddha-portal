@@ -6,7 +6,9 @@
 FMTS.dec1=v=>nf1.format(v);
 FMTS.var=v=>(v>0?'+':v<0?'−':'')+nf1.format(Math.abs(v))+'%';
 const poYR={grid:{color:C.grid},border:{display:false},ticks:{callback:v=>Math.abs(v)>=1000?brlK(v):'R$ '+nf0.format(v)}};
-let PO={dia:'',per:(()=>{try{return localStorage.getItem('fb_po_per')||'mes'}catch(e){return 'mes'}})(),de:(()=>{try{return localStorage.getItem('fb_po_de')||''}catch(e){return ''}})(),ate:(()=>{try{return localStorage.getItem('fb_po_ate')||''}catch(e){return ''}})(),sub:'res',vz:'com',lojaSel:null,loja:'rede',prLoja:null,vcPer:'mes',vcFonte:'todas',vcLoja:'',vcTema:'',vcNeg:false,vcLim:60};
+// todos veem a mesma tela ao abrir: Período = Mês (nada fica salvo por computador)
+try{['fb_po_per','fb_po_de','fb_po_ate','fb_gd_jan','fb_gd_de','fb_gd_ate'].forEach(k=>localStorage.removeItem(k))}catch(e){}
+let PO={dia:'',per:'mes',de:'',ate:'',sub:'res',vz:'com',lojaSel:null,loja:'rede',prLoja:null,vcPer:'mes',vcFonte:'todas',vcLoja:'',vcTema:'',vcNeg:false,vcLim:60};
 
 const poLojas=()=>OPER.filter(l=>P.veTudo||S.minhas.includes(l.id));
 const poFaixas=hs=>{const g=[];hs.forEach(h=>{const u=g.at(-1);if(u&&h===u[1]+1)u[1]=h;else g.push([h,h])});const f=h=>String(h%24).padStart(2,'0')+'h';return g.map(([a,b])=>a===b?f(a):f(a)+'–'+f(b)).join(', ')};
@@ -204,7 +206,6 @@ function poResultado(){
     kp('Ticket médio',ped?real/ped:null,'ticket',ped?`${nf0.format(ped)} pedidos ${dSel?'até '+poDM(dSel):'no mês'}`:'sem pedidos no período')+
     kp(ehAtual?`Meta de hoje · ${poDiaSem(hoje)}`:'Meta média por dia',ehAtual?metaHoje:meta?meta/diasNoMes(mes):null,'brlK',ehAtual?'peso do dia da semana aplicado':'meta do mês ÷ dias');
   animateKpis($('#poKpis'));
-  try{localStorage.setItem('fb_po_per',PO.per||'mes');localStorage.setItem('fb_po_de',PO.de||'');localStorage.setItem('fb_po_ate',PO.ate||'')}catch(e){}
   poCompMes(ls,mes,dSel);
 
   // curva acumulada: rede ou loja
