@@ -264,28 +264,31 @@ function poAno(){
   const aa=d=>addDia(d,-364), diasAA=dias.map(aa), diasPA=poDias(addDia(ini,-N),addDia(ini,-1));
   const linha=id=>{const R=poSoma([id],dias,poVendaDia), A=poSoma([id],diasAA,poVendaDia), I=poSoma([id],dias,poIfoodDia), IA=poSoma([id],diasAA,poIfoodDia), P=poSoma([id],diasPA,poVendaDia);
     const meta=sum(dias,d=>metaDiaLoja(id,d)||0)||null;
-    return {id,nome:(ls.find(l=>l.id===id)||{}).nome,R,A,I,IA,P,meta}};
+    // comp justo: só os dias que têm venda nos dois anos (o histórico do iFood começa em nov/2025)
+    const RC=A?poSoma([id],dias.filter(d=>poVendaDia(id,aa(d))),poVendaDia):null, IC=IA?poSoma([id],dias.filter(d=>poIfoodDia(id,aa(d))),poIfoodDia):null;
+    const pcv=(a,b)=>a&&b&&b.v>0?a.v/b.v*100-100:null;
+    return {id,nome:(ls.find(l=>l.id===id)||{}).nome,R,A,I,IA,P,meta,RC,IC,cR:pcv(RC,A),cI:pcv(IC,IA),parc:A&&RC&&R&&RC.v<R.v-0.5}};
   const L=ids.map(linha);
   const somaL=(k,flt=()=>true)=>{const xs=L.filter(flt).map(x=>x[k]).filter(Boolean);return xs.length?{v:sum(xs,x=>x.v),n:sum(xs,x=>x.n)}:null};
   const R=somaL('R'), meta=sum(L,x=>x.R||x.meta?x.meta||0:0)||null;
   // comp da rede só com lojas que venderam nos dois períodos (mesmas lojas)
-  const cmp=L.filter(x=>x.R&&x.A&&x.A.v>0), compR=cmp.length?sum(cmp,x=>x.R.v)/sum(cmp,x=>x.A.v)*100-100:null;
-  const cmpI=L.filter(x=>x.I&&x.IA&&x.IA.v>0), compI=cmpI.length?sum(cmpI,x=>x.I.v)/sum(cmpI,x=>x.IA.v)*100-100:null;
+  const cmp=L.filter(x=>x.RC&&x.A&&x.A.v>0), compR=cmp.length?sum(cmp,x=>x.RC.v)/sum(cmp,x=>x.A.v)*100-100:null;
+  const cmpI=L.filter(x=>x.IC&&x.IA&&x.IA.v>0), compI=cmpI.length?sum(cmpI,x=>x.IC.v)/sum(cmpI,x=>x.IA.v)*100-100:null, parc=L.some(x=>x.parc);
   const cmpP=L.filter(x=>x.R&&x.P&&x.P.v>0), compP=cmpP.length?sum(cmpP,x=>x.R.v)/sum(cmpP,x=>x.P.v)*100-100:null;
   const soIfood=L.filter(x=>x.R&&x.R.f.has('ifood')).map(x=>x.nome), aaIfood=L.some(x=>x.R&&x.A&&x.A.v>0&&x.A.f.has('ifood'));
   const vst=v=>v==null?'':v>=0?'ok':v>=-5?'warn':'bad';
   const box=$('#poAnoBox'), titulo=PO.per==='ano'?'Janeiro até ontem':'Período escolhido';
-  box.innerHTML=`<div class="card" style="margin-bottom:14px"><div class="small"><b>${titulo}:</b> ${fmtD(ini)} a ${fmtD(fim)} · ${N} dia${N>1?'s':''} · comparado com ${fmtD(aa(ini))} a ${fmtD(aa(fim))} (mesmos dias da semana do ano anterior) e com ${fmtD(diasPA[0])} a ${fmtD(diasPA.at(-1))} (período anterior)</div>${soIfood.length?`<div class="small muted" style="margin-top:4px">Dias sem venda do caixa usam o resumo de vendas do iFood (só o canal iFood): ${esc(soIfood.join(', '))}.</div>`:''}</div>
+  box.innerHTML=`<div class="card" style="margin-bottom:14px"><div class="small"><b>${titulo}:</b> ${fmtD(ini)} a ${fmtD(fim)} · ${N} dia${N>1?'s':''} · comparado com ${fmtD(aa(ini))} a ${fmtD(aa(fim))} (mesmos dias da semana do ano anterior) e com ${fmtD(diasPA[0])} a ${fmtD(diasPA.at(-1))} (período anterior)</div>${soIfood.length?`<div class="small muted" style="margin-top:4px">Dias sem venda do caixa usam o resumo de vendas do iFood (só o canal iFood): ${esc(soIfood.join(', '))}.</div>`:''}${parc?'<div class="small muted" style="margin-top:4px">O histórico do iFood começa em 11/11/2025. Quando o ano anterior não tem todos os dias, o comp usa só os dias com venda nos dois anos.</div>':''}</div>
     <div class="grid g6" id="poAnoKpis"></div>
     <div class="card mt"><h3>${N>62?'Mês a mês':'Dia a dia'} <small>realizado × ano anterior × meta</small></h3><div class="chart lg"><canvas id="cPoAno"></canvas></div></div>
     <div class="card mt"><h3>Comp por loja <small>mesmas datas do ano anterior (mesmo dia da semana) · iFood × iFood compara só o canal iFood</small></h3><div class="tbl-wrap po-scroll" id="poAnoTab"></div></div>
     ${N>31?'<div class="card mt"><h3>Por loja, mês a mês <small>realizado e % da meta</small></h3><div class="tbl-wrap po-scroll" id="poAnoMes"></div></div>':''}`;
   const kp=(lbl,val,f,sub,st,bar)=>kpi(lbl,val,f,sub,bar).replace('class="card kpi"',`class="card kpi${st?' kpi-'+st:''}"`);
-  const A=somaL('A',x=>x.R&&x.A&&x.A.v>0), Rc=somaL('R',x=>x.R&&x.A&&x.A.v>0);
+  const A=somaL('A',x=>x.R&&x.A&&x.A.v>0), Rc=somaL('RC',x=>x.RC&&x.A&&x.A.v>0);
   $('#poAnoKpis').innerHTML=
     kp('Realizado',R?R.v:null,'brlK',`${fmtD(ini).slice(0,5)} a ${fmtD(fim).slice(0,5)} · ${L.filter(x=>x.R).length} lojas`,null,meta&&R?R.v/meta*100:null)+
     kp('Versus meta',meta&&R?R.v/meta*100:null,'pct1',meta?`meta do período: ${brlK(meta)}`:'meta não cadastrada no período',meta&&R?poSt(R.v/meta*100):'')+
-    kp('Comp · ano anterior',compR,'var',compR!=null?`${brlK(Rc.v)} × ${brlK(A.v)} · ${cmp.length} loja${cmp.length>1?'s':''} com venda nos dois anos${aaIfood?' · ano anterior só com iFood (o caixa começa em 2026)':''}`:'sem venda no mesmo período do ano anterior',vst(compR))+
+    kp('Comp · ano anterior',compR,'var',compR!=null?`${brlK(Rc.v)} × ${brlK(A.v)} · ${cmp.length} loja${cmp.length>1?'s':''} com venda nos dois anos${aaIfood?' · ano anterior só com iFood (o caixa começa em 2026)':''}${parc?' · só os dias com venda nos dois anos':''}`:'sem venda no mesmo período do ano anterior',vst(compR))+
     kp('Comp iFood × iFood',compI,'var',compI!=null?`${cmpI.length} loja${cmpI.length>1?'s':''} · só o canal iFood`:'sem iFood no ano anterior',vst(compI))+
     kp('Versus período anterior',compP,'var',compP!=null?`${fmtD(diasPA[0]).slice(0,5)} a ${fmtD(diasPA.at(-1)).slice(0,5)}`:'sem venda no período anterior',vst(compP))+
     kp('Pedidos',R?R.n:null,'int',R&&R.n?`ticket médio R$ ${nf2.format(R.v/R.n)}`:'');
