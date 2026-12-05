@@ -4,7 +4,7 @@
    o banco guarda o snapshot dividido por loja (delivery_snap / delivery_snap_loja).
    Desconhecido = null, nunca zero.
    ===================================================================== */
-let GD={sub:'ini',jan:'d7',snap:null,carregado:false,itLoja:'',itOrd:'gmv',revLoja:''};
+let GD={sub:'ini',jan:'d7',de:'',ate:'',snap:null,carregado:false,itLoja:'',itOrd:'gmv',revLoja:''};
 const GD_SUBS=[['ini','Início'],['comp','Comparar lojas'],['vendas','Vendas e pedidos'],['funil','Funil e conversão'],['oper','Operação e entrega'],['aval','Avaliações'],
   ['card','Cardápio'],['camp','Campanhas'],['fin','Financeiro'],['cli','Clientes e mercado'],['opp','Oportunidades'],['fontes','Fontes e importação']];
 const gdN=v=>typeof v==='number'&&isFinite(v);
@@ -37,9 +37,23 @@ function gdIds(){
 }
 const gdAll=(ids,k)=>ids.flatMap(id=>(gdL(id)[k]||[]).map(x=>({...x,loja:id})));
 
+/* período livre (De/até): janelas e KPIs calculados do ifood_diario (dia a dia, desde nov/2025) */
+const gdPerJan=()=>{if(!GD.ate)GD.ate=addDia(isoHoje(),-1);if(!GD.de)GD.de=addDia(GD.ate,-29);if(GD.de>GD.ate)[GD.de,GD.ate]=[GD.ate,GD.de];
+  const n=poDias(GD.de,GD.ate).length;return {per:{start:GD.de,end:GD.ate},perprev:{start:addDia(GD.de,-n),end:addDia(GD.de,-1)}}};
+const gdWins=()=>Object.assign({},(GD.snap?gdMeta().windows:null)||{},GD.jan==='per'?gdPerJan():{});
+const gdJt=w=>w==='d7'?'últimos 7 dias':w==='d30'?'últimos 30 dias':(()=>{const j=gdPerJan().per;return `${fmtD(j.start)} a ${fmtD(j.end)}`})();
+const gdJn=w=>w==='d7'?'7 dias':w==='d30'?'30 dias':gdJt(w);
+function gdKDiario(ids,w){
+  const j=gdPerJan()[w]; const rows=(S.db.ifood_diario||[]).filter(r=>ids.includes(r.loja_id)&&!r.demo&&r.data>=j.start&&r.data<=j.end);
+  if(!rows.length) return {gmv:null,orders:null,cancelled:null,rating:null,ratingCount:null,ticket:null,cancelRate:null};
+  const nb=v=>v==null?null:+v, gmv=gdSum(rows,r=>nb(r.faturamento)), orders=gdSum(rows,r=>nb(r.pedidos)), cancelled=gdSum(rows,r=>nb(r.cancelados));
+  const rr=rows.filter(r=>r.nota!=null), rc=gdSum(rr,r=>+r.avaliacoes||1), rw=gdSum(rr,r=>(+r.nota)*(+r.avaliacoes||1));
+  return {gmv,orders,cancelled,ratingCount:rr.some(r=>r.avaliacoes!=null)?gdSum(rr,r=>nb(r.avaliacoes)):null,rating:gdDiv(rw,rc),ticket:gdDiv(gmv,gdN(orders)&&gdN(cancelled)?orders-cancelled:orders),cancelRate:gdN(cancelled)?gdDiv(cancelled,orders):null};
+}
 const gdDireto=()=>((gdMeta().sources)||[]).some(s=>s.id==='portal');
 /* ---------- cálculos (mesma regra do app do Toqan) ---------- */
 function gdK(ids,w){
+  if(w==='per'||w==='perprev') return gdKDiario(ids,w);
   const rows=ids.map(id=>gdL(id).kpis&&gdL(id).kpis[w]).filter(Boolean);
   if(!rows.length) return {gmv:null,orders:null,cancelled:null,rating:null,ratingCount:null,ticket:null,cancelRate:null};
   const gmv=gdSum(rows,r=>r.gmv), orders=gdSum(rows,r=>r.orders), cancelled=gdSum(rows,r=>r.cancelled), rc=gdSum(rows,r=>r.ratingCount);
@@ -92,23 +106,27 @@ function gdSemaforo(id,w,als){
   return {lv,score:h.score,motivos:own.map(a=>a.t)};
 }
 function gdSerie(ids){
-  const m=new Map(); gdAll(ids,'daily').forEach(r=>{const o=m.get(r.date)||{date:r.date,gmv:0,orders:0,cancelled:0};o.gmv+=r.gmv||0;o.orders+=r.orders||0;o.cancelled+=r.cancelled||0;m.set(r.date,o)});
+  const m=new Map();
+  (S.db.ifood_diario||[]).filter(r=>ids.includes(r.loja_id)&&!r.demo&&r.faturamento!=null).forEach(r=>{const o=m.get(r.data)||{date:r.data,gmv:0,orders:0,cancelled:0};o.gmv+=+r.faturamento||0;o.orders+=+r.pedidos||0;o.cancelled+=+r.cancelados||0;m.set(r.data,o)});
+  const snap=new Map(); gdAll(ids,'daily').forEach(r=>{const o=snap.get(r.date)||{date:r.date,gmv:0,orders:0,cancelled:0};o.gmv+=r.gmv||0;o.orders+=r.orders||0;o.cancelled+=r.cancelled||0;snap.set(r.date,o)});
+  snap.forEach((o,d)=>m.set(d,o));
   return [...m.values()].sort((a,b)=>a.date.localeCompare(b.date));
 }
 
 /* logística diária lida direto do Portal do Parceiro (ifood_diario, Entrega Parceira) */
-function gdLog(ids,dias){
+function gdLog(ids,dias,iniP,fimP){
   const rs=(S.db.ifood_diario||[]).filter(r=>ids.includes(r.loja_id)&&!r.demo&&+r.pedidos_entrega>0&&r.entrega_min!=null);
   if(!rs.length) return {fim:null,ini:null,por:{},serie:[]};
-  const fim=rs.reduce((a,r)=>r.data>a?r.data:a,''), ini=addDia(fim,-(dias-1)), dentro=rs.filter(r=>r.data>=ini&&r.data<=fim);
+  const fim=fimP||rs.reduce((a,r)=>r.data>a?r.data:a,''), ini=iniP||addDia(fim,-(dias-1)), dentro=rs.filter(r=>r.data>=ini&&r.data<=fim);
   const ag=g=>{const n=gdSum(g,r=>+r.pedidos_entrega);if(!n)return null;const w=f=>{const v=g.filter(r=>r[f]!=null);const nn=gdSum(v,r=>+r.pedidos_entrega);return nn?gdSum(v,r=>r[f]*r.pedidos_entrega)/nn:null};
     const custo=gdSum(g.filter(r=>r.custo_entrega_medio!=null),r=>r.custo_entrega_medio*r.pedidos_entrega);
     return {n,ent:w('entrega_min'),prom:w('prometido_min'),prep:w('preparo_min'),cfg:w('preparo_config_min'),esp:w('espera_loja_min'),aloc:w('alocacao_min'),cli:w('ate_cliente_min'),custoMed:w('custo_entrega_medio'),custo,cancAtr:gdSum(g,r=>r.canc_atraso),atr:g.some(r=>r.atrasados!=null)?gdSum(g,r=>r.atrasados):null,dias:new Set(g.map(r=>r.data)).size}};
   const por={}; ids.forEach(id=>{por[id]=ag(dentro.filter(r=>r.loja_id===id))}); por.total=ag(dentro);
   const m=new Map(); rs.forEach(r=>{const a=m.get(r.data)||[];a.push(r);m.set(r.data,a)});
   const serie=[...m.entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(([d,g])=>({d,...ag(g)}));
-  return {fim,ini,por,serie};
+  return {fim,ini,por,serie:iniP?serie.filter(r=>r.d>=ini&&r.d<=fim):serie};
 }
+const gdLogW=(ids,w)=>w==='per'?(()=>{const j=gdPerJan().per;return gdLog(ids,null,j.start,j.end)})():gdLog(ids,(w==='d7'?7:30));
 
 /* ---------- pedaços de interface ---------- */
 const gdDelta=(v,inv,pp)=>{if(!gdN(v))return '<span class="muted small">sem comparação</span>';const bom=inv?v<0:v>0, z=Math.abs(v)<1e-9;
@@ -121,18 +139,20 @@ const gdVazio=msg=>`<div class="card"><div class="empty">${msg}</div></div>`;
 function renderGD(){
   const root=$('#gdRoot');
   if(!GD.carregado){root.innerHTML=`<div class="card"><div class="empty">Carregando os dados de delivery…</div></div>`;gdCarregar().then(()=>{if(S.tab==='gd')renderGD()});return}
-  const meta=GD.snap?gdMeta():{}, w=GD.jan, win=(meta.windows||{})[w], winP=(meta.windows||{})[w+'prev'];
+  const w=GD.jan, WS=gdWins(), win=WS[w], winP=WS[w+'prev'];
   const ids=gdIds();
   const topo=`<div class="card gd-top"><div class="subnav" id="gdNav">${GD_SUBS.map(([k,l])=>`<button data-s="${k}" class="${GD.sub===k?'on':''}">${l}</button>`).join('')}</div>
-    <div class="gd-top-r"><div class="subnav" id="gdJan"><button data-j="d7" class="${w==='d7'?'on':''}">7 dias</button><button data-j="d30" class="${w==='d30'?'on':''}">30 dias</button></div>
-    <span class="small muted">${GD.snap?`Fonte: ${gdDireto()?'Portal do Parceiro iFood (leitura direta)':'iFood via Toqan'} · ${win?`${fmtD(win.start)} a ${fmtD(win.end)}`:''}${winP?` vs ${fmtD(winP.start)} a ${fmtD(winP.end)}`:''} · dados até ${fmtD(GD.snap.data_ate)}`:''}</span></div></div>`;
+    <div class="gd-top-r"><div class="subnav" id="gdJan"><button data-j="d7" class="${w==='d7'?'on':''}">7 dias</button><button data-j="d30" class="${w==='d30'?'on':''}">30 dias</button><button data-j="per" class="${w==='per'?'on':''}" title="Escolha a data inicial e final (vendas, pedidos, cancelamentos, nota e logística do iFood dia a dia, desde nov/2025)">Período</button></div>
+    ${w==='per'?`<label class="grp-loja grp-dia"><span>De</span><input type="date" class="inp" id="gdDe" min="2025-11-01" max="${isoHoje()}" value="${GD.de}"></label><label class="grp-loja grp-dia"><span>Até</span><input type="date" class="inp" id="gdAte" min="2025-11-01" max="${isoHoje()}" value="${GD.ate}"></label>`:''}
+    <span class="small muted">${GD.snap?`Fonte: ${w==='per'?'iFood dia a dia (Portal do Parceiro)':gdDireto()?'Portal do Parceiro iFood (leitura direta)':'iFood via Toqan'} · ${win?`${fmtD(win.start)} a ${fmtD(win.end)}`:''}${winP?` vs ${fmtD(winP.start)} a ${fmtD(winP.end)}`:''} · dados até ${fmtD(GD.snap.data_ate)}`:''}</span></div></div>`;
   let corpo='';
   if(!GD.snap) corpo=gdVazio(`Nenhum arquivo do Toqan importado ainda. ${P.gestor?'Vá em <b>Fontes e importação</b> e envie o index.html do app Gestão de Delivery.':'Peça para um gestor importar o arquivo do Toqan.'}`);
   else if(!ids.length&&GD.sub!=='fontes') corpo=gdVazio('As lojas que você acompanha não estão no arquivo importado.');
   if(GD.sub==='fontes'||(!corpo)) corpo=({ini:gdIni,comp:gdComp,vendas:gdVendas,funil:gdFunil,oper:gdOper,aval:gdAval,card:gdCard_,camp:gdCamp,fin:gdFin,cli:gdCli,opp:gdOpp,fontes:gdFontes})[GD.sub](ids,w);
   root.innerHTML=topo+corpo; animateKpis(root);
   $$('#gdNav [data-s]').forEach(b=>b.onclick=()=>{GD.sub=b.dataset.s;renderGD()});
-  $$('#gdJan [data-j]').forEach(b=>b.onclick=()=>{GD.jan=b.dataset.j;renderGD()});
+  $$('#gdJan [data-j]').forEach(b=>b.onclick=()=>{GD.jan=b.dataset.j;if(GD.jan==='per')gdPerJan();renderGD()});
+  const gde=$('#gdDe'), gda=$('#gdAte'); if(gde&&gda){gde.onchange=()=>{GD.de=gde.value;renderGD()};gda.onchange=()=>{GD.ate=gda.value;renderGD()}}
   (GD_AFTER[GD.sub]||(()=>{}))(ids,w);
 }
 const GD_AFTER={};
@@ -141,10 +161,10 @@ const GD_AFTER={};
 function gdIni(ids,w){
   const h=gdHealth(ids,w), c=h, als=gdAlertas(ids,w), sem=ids.map(id=>({id,...gdSemaforo(id,w,als)})).sort((a,b)=>(a.score??999)-(b.score??999));
   const n={ok:sem.filter(s=>s.lv==='ok').length,warn:sem.filter(s=>s.lv==='warn').length,bad:sem.filter(s=>s.lv==='bad').length};
-  const acao=n.bad+n.warn, escopo=ids.length>1?'Rede':lojaNome(ids[0]), jt=w==='d7'?'últimos 7 dias':'últimos 30 dias';
+  const acao=n.bad+n.warn, escopo=ids.length>1?'Rede':lojaNome(ids[0]), jt=gdJt(w);
   const tit=ids.length>1?(acao?`${acao} loja${acao>1?'s':''} pede${acao>1?'m':''} ação agora`:'Todas as lojas saudáveis'):(sem[0]&&sem[0].lv!=='ok'?`${escopo} pede ação agora`:`${escopo} está saudável`);
   const ang=gdN(h.score)?h.score/100*180:0;
-  GD_AFTER.ini=()=>{const s=gdSerie(ids), win=gdMeta().windows||{}, cur=win[w], prv=win[w+'prev']; if(!cur){noData('cGdDia','Sem série diária.');return}
+  GD_AFTER.ini=()=>{const s=gdSerie(ids), win=gdWins(), cur=win[w], prv=win[w+'prev']; if(!cur){noData('cGdDia','Sem série diária.');return}
     const a=s.filter(r=>r.date>=cur.start&&r.date<=cur.end), b=s.filter(r=>prv&&r.date>=prv.start&&r.date<=prv.end);
     mk('cGdDia',{type:'line',data:{labels:a.map(r=>gdDM(r.date)),datasets:[{label:'Período atual',data:a.map(r=>r.gmv),borderColor:C.red,backgroundColor:'rgba(229,48,63,.15)',fill:true,tension:.3,pointRadius:2},{label:'Período anterior',data:b.slice(-a.length).map(r=>r.gmv),borderColor:C.tick,borderDash:[5,4],tension:.3,pointRadius:0}]},
       options:{plugins:{tooltip:{callbacks:{label:x=>` ${x.dataset.label}: ${brl(x.parsed.y)}`}}},scales:{x:{grid:{display:false}},y:{grid:{color:C.grid},ticks:{callback:v=>brlK(v)}}}}})};
@@ -163,12 +183,12 @@ function gdIni(ids,w){
 /* ---------- 2. Comparar lojas ---------- */
 function gdComp(ids,w){
   const als=gdAlertas(ids,w);
-  const LGc=gdLog(ids,w==='d7'?7:30);
+  const LGc=gdLogW(ids,w);
   const rows=ids.map(id=>{const c=gdCmp([id],w), L=gdL(id), f=(L.funnel||[])[0], av=(L.availability||[])[0], lg=L.logistics||[], ped=gdSum(lg,x=>x.orders);
     const late=ped?gdSum(lg,x=>gdN(x.lateRate)?x.lateRate*x.orders:null)/ped:null, prep=ped?gdSum(lg,x=>gdN(x.prepMin)?x.prepMin*x.orders:null)/ped:null, ent=ped?gdSum(lg,x=>gdN(x.deliveryMin)?x.deliveryMin*x.orders:null)/ped:null;
     const lgr=LGc.por[id]; return {id,c,s:gdSemaforo(id,w,als),conv:f?gdDiv(f.orders,f.visits):null,av:av?av.pct:null,late,prep:lgr?lgr.prep:prep,ent:lgr?lgr.ent:ent,custo:lgr?lgr.custoMed:null,paus:((L.catalog||[])[0]||{}).paused}});
   const cel=(v,ok,warn,inv,txt)=>!gdN(v)?'—':poCel(txt,inv?(v<=ok?'ok':v<=warn?'warn':'bad'):(v>=ok?'ok':v>=warn?'warn':'bad'));
-  return `<div class="card"><h3>Comparar lojas <small>${w==='d7'?'7':'30'} dias · conversão, disponibilidade e logística em 30 dias</small></h3>${gdTab(
+  return `<div class="card"><h3>Comparar lojas <small>${gdJn(w)} · conversão, disponibilidade e logística em 30 dias</small></h3>${gdTab(
     [['Loja'],['Score','num'],['Faturamento','num'],['Δ','num'],['Pedidos','num'],['Ticket','num'],['Cancelamento','num'],['Nota','num'],['Conversão','num'],['Aberta','num'],['Preparo','num'],['Entrega','num'],['Atraso','num'],['Custo/entrega','num'],['Itens pausados','num']],
     rows.map(r=>`<tr><td><i class="gd-dot ${r.s.lv}"></i> <b>${esc(lojaNome(r.id))}</b></td><td class="num">${r.s.score??'—'}</td><td class="num">${brl(r.c.cur.gmv)}</td><td class="num">${gdDelta(r.c.delta.gmv)}</td><td class="num">${gdInt(r.c.cur.orders)}</td><td class="num">${gdBRL(r.c.cur.ticket)}</td>
       <td class="num">${cel(r.c.cur.cancelRate,0.02,0.04,true,gdPct(r.c.cur.cancelRate))}</td><td class="num">${cel(r.c.cur.rating,4.75,4.6,false,gdN(r.c.cur.rating)?nf2.format(r.c.cur.rating):'')}</td><td class="num">${gdPct(r.conv)}</td>
@@ -219,7 +239,7 @@ function gdOper(ids,w){
   const turnos=new Map(); gdAll(ids,'logistics').forEach(r=>{const o=turnos.get(r.shift)||{shift:r.shift,orders:0,p:0,e:0,pr:0,l:0,nre:0,temT:false};if(r.prepMin!=null||r.deliveryMin!=null)o.temT=true;o.nre+=(r.nreMin||0)*(r.orders||0);const n=r.orders||0;o.orders+=n;o.p+=(r.prepMin||0)*n;o.e+=(r.deliveryMin||0)*n;o.pr+=(r.promisedMin||0)*n;o.l+=(r.lateRate||0)*n;turnos.set(r.shift,o)});
   const turnoSoEspera=[...turnos.values()].length&&![...turnos.values()].some(t=>t.temT);
   const ts=[...turnos.values()].sort((a,b)=>b.orders-a.orders);
-  const LG=gdLog(ids,w==='d7'?7:30), real=id=>LG.por[id];
+  const LG=gdLogW(ids,w), real=id=>LG.por[id];
   const cr=ids.map(id=>({id,c:gdCmp([id],w).cur})).sort((a,b)=>(b.c.cancelRate||0)-(a.c.cancelRate||0)), mx=Math.max(0.02,...cr.map(x=>x.c.cancelRate||0));
   const avs=ids.map(id=>({id,a:(gdL(id).availability||[])[0]})).filter(x=>x.a).sort((a,b)=>a.a.pct-b.a.pct);
   const CORM=[C.red,'#5a8fd8',C.gold,'#2c9f73','#9b6bd6','#c2410c','#8b8b8b'];
@@ -229,7 +249,7 @@ function gdOper(ids,w){
       options:{interaction:{mode:'index',intersect:false},scales:{x:{grid:{display:false},ticks:{maxTicksLimit:15}},y:{grid:{color:C.grid},title:{display:true,text:'minutos'}},y1:{position:'right',grid:{display:false},ticks:{callback:v=>'R$ '+v}}}}}); else noData('cGdLogDia','Sem leitura diária da logística do iFood.');
     const s=gdSerie(ids).slice(-30); mk('cGdCancDia',{type:'line',data:{labels:s.map(r=>gdDM(r.date)),datasets:[{label:'Cancelados',data:s.map(r=>r.cancelled),borderColor:C.red,backgroundColor:'rgba(229,48,63,.12)',fill:true,tension:.3,pointRadius:2}]},options:{plugins:{legend:{display:false}},scales:{x:{grid:{display:false}},y:{grid:{color:C.grid},ticks:{precision:0}}}}});
   };
-  return `<div class="grid g2"><div class="card"><h3>Taxa de cancelamento por loja <small>${w==='d7'?'7':'30'} dias · referência saudável abaixo de 2%</small></h3>${cr.map(x=>gdBarra(esc(lojaNome(x.id)),x.c.cancelRate,mx,`${gdPct(x.c.cancelRate)} (${gdInt(x.c.cancelled)})`,x.c.cancelRate>=0.04?'bad':x.c.cancelRate>=0.02?'warn':'ok')).join('')}</div>
+  return `<div class="grid g2"><div class="card"><h3>Taxa de cancelamento por loja <small>${gdJn(w)} · referência saudável abaixo de 2%</small></h3>${cr.map(x=>gdBarra(esc(lojaNome(x.id)),x.c.cancelRate,mx,`${gdPct(x.c.cancelRate)} (${gdInt(x.c.cancelled)})`,x.c.cancelRate>=0.04?'bad':x.c.cancelRate>=0.02?'warn':'ok')).join('')}</div>
     <div class="card"><h3>Motivos de cancelamento <small>30 dias · ${gdInt(mt)} cancelamentos</small></h3><div class="gd-don"><div class="chart" style="height:200px;width:200px"><canvas id="cGdMot"></canvas></div><div class="gd-leg">${mv.slice(0,7).map((m,i)=>`<div><i style="background:${CORM[Math.min(i,6)]}"></i><span>${esc(m[0])}</span><b>${gdPct(gdDiv(m[1],mt))} · ${m[1]}</b></div>`).join('')}</div></div></div></div>
   <div class="card mt"><h3>Cancelamentos por dia <small>últimos 30 dias</small></h3><div class="chart" style="height:220px"><canvas id="cGdCancDia"></canvas></div></div>
   <div class="grid g2 mt"><div class="card"><h3>${turnoSoEspera?'Espera do entregador por turno <small>30 dias · iFood direto · minutos que o entregador espera na loja</small>':'Entrega e preparo por turno <small>30 dias · média ponderada por pedidos (entregas iFood)</small>'}</h3>${turnoSoEspera?gdTab([['Turno'],['Pedidos','num'],['Espera do entregador','num']],ts.map(t=>`<tr><td><b>${esc(t.shift)}</b></td><td class="num">${gdInt(t.orders)}</td><td class="num">${poCel(gdMin(t.nre/t.orders),t.nre/t.orders<=5?'ok':t.nre/t.orders<=8?'warn':'bad')}</td></tr>`)):gdTab([['Turno'],['Pedidos','num'],['Preparo','num'],['Entrega','num'],['Prometido','num'],['Atrasos','num']],
