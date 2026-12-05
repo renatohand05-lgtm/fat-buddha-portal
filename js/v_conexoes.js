@@ -105,8 +105,8 @@ function initIfood(){
 
 /* ---------------- vendas em tempo real ---------------- */
 /* vendas de hoje pelo Colibri (copiado de hora em hora) quando não há pedidos reais em tempo real */
-async function liveColibri(el, ids, canvasId){
-  const hoje=isoHoje();
+async function liveColibri(el, ids, canvasId, diaRef){
+  const hoje=diaRef||isoHoje(), ehHoje=hoje===isoHoje();
   const {data,error}=await sb.from('colibri_dado').select('loja_id,rel,x,atualizado_em').in('loja_id',ids).eq('data',hoje).in('rel',['dia','hora','canal_hora']);
   if(error||!data||!data.length) return false;
   const R=r=>data.filter(x=>x.rel===r), quando=new Date(Math.max(...data.map(r=>+new Date(r.atualizado_em)))).toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit'});
@@ -125,7 +125,7 @@ async function liveColibri(el, ids, canvasId){
   const pc=v=>nf0.format(v/cT*100)+'%';
   const vis=CN.filter(c=>can[c[1]-1]>0);
   el.innerHTML=`<div class="card live" style="margin-bottom:16px">
-    <div class="live-h"><span class="live-dot"></span><b>Vendas de hoje</b><span class="small muted">${fmtD(hoje)} · ${ids.length===1?esc(lojaNome(ids[0])):ids.length+' lojas'} · Colibri${ids.includes("butanta")?" e iFood (Butantã)":""}, atualizado às ${quando}${hmax!=null?` · vendas até a faixa das ${hmax}h`:''} · atualiza de hora em hora</span></div>
+    <div class="live-h"><span class="live-dot ${ehHoje?'':'off'}"></span><b>${ehHoje?'Vendas de hoje':hoje===addDia(isoHoje(),-1)?'Vendas de ontem':'Último dia com venda'}</b><span class="small muted">${ehHoje?'':'hoje ainda sem venda registrada · '}${fmtD(hoje)} · ${ids.length===1?esc(lojaNome(ids[0])):ids.length+' lojas'} · Colibri${ids.includes("butanta")?" e iFood (Butantã)":""}, atualizado às ${quando}${hmax!=null?` · vendas até a faixa das ${hmax}h`:''} · atualiza de hora em hora</span></div>
     <div class="live-g">
       <div class="live-k"><div><span>Vendido</span><b>${brl(tot)}</b>${metaD?`<em>${nf0.format(tot/metaD*100)}% da meta do dia (${brl(metaD)})</em>`:''}</div>
         <div><span>Pedidos</span><b>${nf0.format(ped)}</b><em>ticket ${ped?'R$ '+nf2.format(tot/ped):'—'}</em></div>
@@ -148,6 +148,9 @@ async function liveRender(el, ids, canvasId){
   let {data:ps,error}=await sb.from('pedidos_tempo_real').select('id,loja_id,data_hora,data,hora,canal,plataforma,valor,status,demo').in('loja_id',ids).eq('data',hoje).order('data_hora',{ascending:false}).limit(5000);
   if(error){el.innerHTML='';return}
   if(!ps.some(p=>!p.demo)&&await liveColibri(el,ids,canvasId)) return;
+  // antes de abrir (ou sem venda hoje): mostra o último dia do Colibri/iFood, nunca os dados de demonstração
+  if(!ps.some(p=>!p.demo)){const {data:uc}=await sb.from('colibri_dado').select('data').in('loja_id',ids).in('rel',['canal_hora','hora']).gte('data',addDia(hoje,-10)).lt('data',hoje).order('data',{ascending:false}).limit(1);
+    if(uc&&uc.length&&await liveColibri(el,ids,canvasId,uc[0].data)) return}
   let dia=hoje;
   if(!ps.length){
     const {data:ult}=await sb.from('pedidos_tempo_real').select('data').in('loja_id',ids).order('data',{ascending:false}).limit(1);
