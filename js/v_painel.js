@@ -6,7 +6,7 @@
 FMTS.dec1=v=>nf1.format(v);
 FMTS.var=v=>(v>0?'+':v<0?'−':'')+nf1.format(Math.abs(v))+'%';
 const poYR={grid:{color:C.grid},border:{display:false},ticks:{callback:v=>Math.abs(v)>=1000?brlK(v):'R$ '+nf0.format(v)}};
-let PO={dia:'',per:'mes',sub:'res',vz:'com',lojaSel:null,loja:'rede',prLoja:null,vcPer:'mes',vcFonte:'todas',vcLoja:'',vcTema:'',vcNeg:false,vcLim:60};
+let PO={dia:'',per:(()=>{try{return localStorage.getItem('fb_po_per')||'mes'}catch(e){return 'mes'}})(),de:(()=>{try{return localStorage.getItem('fb_po_de')||''}catch(e){return ''}})(),ate:(()=>{try{return localStorage.getItem('fb_po_ate')||''}catch(e){return ''}})(),sub:'res',vz:'com',lojaSel:null,loja:'rede',prLoja:null,vcPer:'mes',vcFonte:'todas',vcLoja:'',vcTema:'',vcNeg:false,vcLim:60};
 
 const poLojas=()=>OPER.filter(l=>P.veTudo||S.minhas.includes(l.id));
 const poFaixas=hs=>{const g=[];hs.forEach(h=>{const u=g.at(-1);if(u&&h===u[1]+1)u[1]=h;else g.push([h,h])});const f=h=>String(h%24).padStart(2,'0')+'h';return g.map(([a,b])=>a===b?f(a):f(a)+'–'+f(b)).join(', ')};
@@ -204,6 +204,8 @@ function poResultado(){
     kp('Ticket médio',ped?real/ped:null,'ticket',ped?`${nf0.format(ped)} pedidos ${dSel?'até '+poDM(dSel):'no mês'}`:'sem pedidos no período')+
     kp(ehAtual?`Meta de hoje · ${poDiaSem(hoje)}`:'Meta média por dia',ehAtual?metaHoje:meta?meta/diasNoMes(mes):null,'brlK',ehAtual?'peso do dia da semana aplicado':'meta do mês ÷ dias');
   animateKpis($('#poKpis'));
+  try{localStorage.setItem('fb_po_per',PO.per||'mes');localStorage.setItem('fb_po_de',PO.de||'');localStorage.setItem('fb_po_ate',PO.ate||'')}catch(e){}
+  poCompMes(ls,mes,dSel);
 
   // curva acumulada: rede ou loja
   $('#poLoja').innerHTML=`<option value="rede">Rede</option>`+optLojas(ls,PO.loja);
@@ -239,6 +241,33 @@ function poResultado(){
   $('#poAtencao').innerHTML=at.length?at.map(([c,t,d])=>`<div class="alert"><span class="dot" style="background:var(--${c==='bad'?'bad':'amber'})"></span><div><b>${esc(t)}</b><div class="small muted">${esc(d)}</div></div></div>`).join(''):`<div class="empty">Nada fora do esperado ${poDiaSel(mes)?'até '+poDM(poDiaSel(mes)):'no mês'}.</div>`;
 }
 
+
+/* ---------- comp anual no mês: mesmo período do ano anterior (mesmo dia da semana, 364 dias) ---------- */
+function poCompMes(ls,mes,dSel){
+  const box=$('#poCompBox'); if(!box) return;
+  const ontem=addDia(isoHoje(),-1), ini=iniMes(mes), fim=dSel||(fimMes(mes)<ontem?fimMes(mes):ontem);
+  if(fim<ini){box.innerHTML='';return}
+  const dias=poDias(ini,fim), aa=d=>addDia(d,-364);
+  const L=ls.map(l=>{let R=0,A=0,I=0,IA=0,nR=0,nA=0,n=0,ni=0,soIf=false;
+    dias.forEach(d=>{const r=poVendaDia(l.id,d),a=poVendaDia(l.id,aa(d));if(r&&a&&a.v>0){R+=r.v;A+=a.v;nR+=r.n||0;nA+=a.n||0;n++;if(a.f==='ifood')soIf=true}
+      const i=poIfoodDia(l.id,d),ia=poIfoodDia(l.id,aa(d));if(i&&ia&&ia.v>0){I+=i.v;IA+=ia.v;ni++}});
+    const tot=poSoma([l.id],dias,poVendaDia);
+    return {id:l.id,nome:l.nome,tot:tot?tot.v:null,R,A,I,IA,n,ni,nR,nA,soIf,c:n&&A>0?(R/A-1)*100:null,ci:ni&&IA>0?(I/IA-1)*100:null}});
+  const cm=L.filter(x=>x.c!=null), ci=L.filter(x=>x.ci!=null);
+  const R=sum(cm,x=>x.R), A=sum(cm,x=>x.A), I=sum(ci,x=>x.I), IA=sum(ci,x=>x.IA);
+  const cR=cm.length&&A>0?(R/A-1)*100:null, cI=ci.length&&IA>0?(I/IA-1)*100:null;
+  const vst=v=>v==null?'':v>=0?'ok':v>=-5?'warn':'bad', pv=v=>v==null?'—':(v>0?'+':'')+nf1.format(v)+'%';
+  const cel=v=>v==null?'<span class="muted">—</span>':poCel(pv(v),vst(v));
+  const per=`${fmtD(ini).slice(0,5)} a ${fmtD(fim).slice(0,5)}`, perA=`${fmtD(aa(ini)).slice(0,5)}/${aa(ini).slice(2,4)} a ${fmtD(aa(fim)).slice(0,5)}/${aa(fim).slice(2,4)}`;
+  const kp=(lbl,val,sub,st)=>kpi(lbl,val,'var',sub).replace('class="card kpi"',`class="card kpi${st?' kpi-'+st:''}"`);
+  box.innerHTML=`<div class="card mt po-comp"><h3>Comp anual · crescimento das lojas <small>${per} contra ${perA} (mesmos dias da semana do ano anterior) · só lojas e dias com venda nos dois anos</small></h3>
+    <div class="grid g3" style="margin-bottom:12px">${kp('Comp da rede',cR,cm.length?`${brlK(R)} × ${brlK(A)} · ${cm.length} loja${cm.length>1?'s':''}${cm.some(x=>x.soIf)?' · ano anterior só com iFood':''}`:'sem venda no mesmo período do ano anterior',vst(cR))}${kp('Comp iFood × iFood',cI,ci.length?`${brlK(I)} × ${brlK(IA)} · só o canal iFood`:'sem iFood no ano anterior',vst(cI))}${kpi('Crescimento em reais',cm.length?R-A:null,'brlK',cm.length?'a mais que no mesmo período do ano anterior':'—')}</div>
+    <div class="tbl-wrap"><table><thead><tr><th>Loja</th><th class="num">Este ano</th><th class="num">Ano anterior</th><th class="num">Comp</th><th class="num">iFood este ano</th><th class="num">iFood ano anterior</th><th class="num">Comp iFood</th><th class="num">Ticket este ano</th><th class="num">Ticket ano anterior</th></tr></thead><tbody>
+    ${L.map(x=>`<tr><td><b>${esc(x.nome)}</b>${x.c==null&&x.tot?'<div class="small muted">sem venda no ano anterior</div>':''}</td><td class="num">${x.c!=null?brlK(x.R):x.tot!=null?brlK(x.tot):'—'}</td><td class="num">${x.c!=null?brlK(x.A):'—'}</td><td class="num">${cel(x.c)}</td><td class="num">${x.ci!=null?brlK(x.I):'—'}</td><td class="num">${x.ci!=null?brlK(x.IA):'—'}</td><td class="num">${cel(x.ci)}</td><td class="num">${x.nR?'R$ '+nf2.format(x.R/x.nR):'—'}</td><td class="num">${x.nA?'R$ '+nf2.format(x.A/x.nA):'—'}</td></tr>`).join('')}
+    <tr class="tot"><td><b>Rede</b></td><td class="num"><b>${cm.length?brlK(R):'—'}</b></td><td class="num"><b>${cm.length?brlK(A):'—'}</b></td><td class="num">${cel(cR)}</td><td class="num"><b>${ci.length?brlK(I):'—'}</b></td><td class="num"><b>${ci.length?brlK(IA):'—'}</b></td><td class="num">${cel(cI)}</td><td></td><td></td></tr></tbody></table></div>
+    <p class="small muted" style="margin-top:8px">Antes de 2026 só existe o canal iFood (o caixa do Colibri começa em 2026), por isso o comp iFood × iFood é o mais justo contra 2025. Para períodos maiores use Período: Janeiro até ontem ou De / até.</p></div>`;
+  animateKpis(box);
+}
 
 /* ---------- período livre (de/até), janeiro até hoje e comp com o ano anterior ---------- */
 /* venda do dia: caixa (venda diária) quando houver; senão o resumo de vendas do iFood (lojas antes do Colibri) */
