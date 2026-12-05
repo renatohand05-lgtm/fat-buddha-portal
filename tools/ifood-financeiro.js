@@ -69,6 +69,28 @@ F.financeiro=function(){
   if(f.sales==null) throw new Error('resumo financeiro não encontrado na tela');
   const L=F.lojas[l]=F.lojas[l]||{}; (L.financeiro=L.financeiro||{})[mes||'atual']=f; salva(); F.estado='financeiro '+mes+' · '+l; return f;
 };
+
+const ABR=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+F.financeiroMes=async function(ano,mes){ // mes 1..12
+  const bt=[...document.querySelectorAll('button,div,span')].filter(e=>/^(Janeiro|Fevereiro|Março|Abril|Maio|Junho|Julho|Agosto|Setembro|Outubro|Novembro|Dezembro) de \d{4}$/.test((e.innerText||'').trim())).pop();
+  if(!bt) throw new Error('seletor de mês não encontrado');
+  const antes=document.body.innerText.match(/Valor das vendas[^R]*R\$\s?[\d.,]+/)?.[0];
+  (bt.closest('button')||bt).click(); await sl(800);
+  for(let i=0;i<6;i++){ const lb=[...document.querySelectorAll('span,div,p')].find(e=>e.children.length===0&&/^20\d\d$/.test(e.innerText.trim())); if(!lb) throw new Error('ano não encontrado'); const a=+lb.innerText.trim(); if(a===ano) break;
+    const bs=[...lb.parentElement.querySelectorAll('button')]; (a>ano?bs[0]:bs[bs.length-1]).click(); await sl(500) }
+  const mb=[...document.querySelectorAll('button')].find(b=>b.innerText.trim()===ABR[mes-1]); if(!mb) throw new Error('mês não encontrado');
+  if(mb.disabled) { document.body.click(); return null }
+  mb.click();
+  for(let i=0;i<20;i++){ await sl(600); const t=document.body.innerText; const tit=new RegExp(MESES[mes-1]+' de '+ano,'i').test(t); const v=t.match(/Valor das vendas[^R]*R\$\s?[\d.,]+/)?.[0]; if(tit&&(v!==antes||i>8)&&/Total faturamento/.test(t)) break }
+  await sl(1200); try{return F.financeiro()}catch(e){return null}
+};
+F.financeiroHist=async function(meses=14){
+  const d=new Date(); let a=d.getFullYear(), m=d.getMonth()+1, vazio=0; const out=[];
+  for(let k=0;k<meses;k++){ let r=null; try{r=await F.financeiroMes(a,m)}catch(e){out.push(a+'-'+m+' erro '+e.message)}
+    if(r&&r.sales) {out.push(r.mes+' '+r.sales); vazio=0} else {vazio++; if(vazio>=2) break}
+    m--; if(!m){m=12;a--} }
+  return out;
+};
 F.limpar=()=>{F.lojas={};salva();return 'ok'};
 F.botao=function(){
   let b=document.getElementById('fbFinEnviar'); if(b) b.remove();
