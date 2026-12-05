@@ -27,7 +27,7 @@ function lerVisiveis(tipo,acc){
     if(!catNome){let c=row;for(let i=0;i<10&&c;i++){c=c.parentElement;const m=c&&c.innerText.match(/^([^\n]+)\n\s*\((\d+) itens?\)/);if(m){catNome=m[1].trim();break}}}
     const nome=(row.querySelector('button')&&lab(row.querySelector('button')))||txt[0];
     const img=[...row.querySelectorAll('img')].some(i=>/static-images|ifood/.test(i.src||'')&&!/placeholder|default|sem-foto|no-image/i.test(i.src||''));
-    const desc=txt.filter(s=>s!==nome&&s.length>=15&&!/^(Oferta Simples|Complementos|Promoção|Pizza|Item)$/i.test(s)).length>0;
+    const desc=txt.filter(s=>s!==nome&&s.length>=15&&!/^(Oferta Simples|Complementos|Promoção|Pizza|Item)$/i.test(s)&&!/^Conferir \d+ promo/i.test(s)).length>0;
     const precos=[...row.querySelectorAll('input')].filter(i=>i.type==='text'&&/\d/.test(i.value)).map(i=>+i.value.replace(/[^\d,]/g,'').replace(',','.')).filter(v=>v>0);
     acc.set((catNome||'')+'|'+nome,{name:nome,category:catNome,price:precos.length?Math.min(...precos):null,paused:lab(b)==='Ativar'||catPaus||false,photo:img,desc});
   }
@@ -35,6 +35,7 @@ function lerVisiveis(tipo,acc){
 async function lerAba(tipo){
   const acc=new Map(), cats=()=>[...document.querySelectorAll('button')].filter(b=>/^(Fechar|Abrir|Expandir) categoria$/.test(lab(b)));
   window.scrollTo(0,0); await sl(800);
+  for(let i=0;i<20&&!cats().length;i++) await sl(1000); // espera a lista carregar
   const n0=cats().length;
   for(let k=0;k<Math.max(n0,1);k++){const b=cats()[k]; if(b){if(/^(Abrir|Expandir)/.test(lab(b))){b.click();await sl(800)} b.scrollIntoView({block:'start'})}
     let ult=-1; for(let i=0;i<8;i++){await sl(600); const n=stBtns().length; if(n===ult)break; ult=n}
