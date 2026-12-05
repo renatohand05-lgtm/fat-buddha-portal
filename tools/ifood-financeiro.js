@@ -106,6 +106,27 @@ F.financeiroHist=async function(meses=14){
     m--; if(!m){m=12;a--} }
   return out;
 };
+
+F.trocar=async function(nome){
+  if(F.loja()===NOME[nome]) return true;
+  [...document.querySelectorAll('button')].find(b=>/^Fat Buddha/.test(b.innerText.trim())).click(); await sl(1500);
+  const tl=[...document.querySelectorAll('button,a,li,div,span')].filter(e=>e.innerText&&e.innerText.trim()==='Trocar loja').pop(); if(tl) tl.click(); await sl(3000);
+  const el=[...document.querySelectorAll('*')].filter(e=>e.children.length===0&&e.innerText&&e.innerText.trim()===nome).pop(); if(!el) throw new Error('loja '+nome+' não encontrada na lista'); el.click();
+  for(let i=0;i<20;i++){await sl(700); if(F.loja()===NOME[nome]) break} await sl(6000);
+  if(F.loja()!==NOME[nome]) throw new Error('não trocou para '+nome); return true;
+};
+F.todasMarketing=async function(nomes,periodos=['30','Novembro 2026','Outubro 2026','Setembro 2026']){
+  F.log=F.log||[];
+  for(const n of nomes){ try{await F.trocar(n)}catch(e){F.log.push('erro '+e.message);continue}
+    for(const p of periodos){ try{const r=await F.marketing(p); F.log.push(`${NOME[n]} ${r.chave} ${r.ordersWithCampaign} ped · inv ${r.totalInvest} · ${r.campanhas}/${F.ultimoTotal}`)}catch(e){F.log.push(`${NOME[n]} ${p} erro ${e.message}`)} } }
+  F.log.push('fim marketing'); return F.log;
+};
+F.todasFinanceiro=async function(nomes,meses=16){
+  F.log=F.log||[];
+  for(const n of nomes){ try{await F.trocar(n)}catch(e){F.log.push('erro '+e.message);continue}
+    try{const r=await F.financeiroHist(meses); F.log.push(NOME[n]+' fin '+r.length+' meses: '+r[0]+' … '+r[r.length-1])}catch(e){F.log.push(NOME[n]+' fin erro '+e.message)} }
+  F.log.push('fim financeiro'); return F.log;
+};
 F.limpar=()=>{F.lojas={};salva();return 'ok'};
 F.botao=function(){
   let b=document.getElementById('fbFinEnviar'); if(b) b.remove();
