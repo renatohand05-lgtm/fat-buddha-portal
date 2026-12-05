@@ -22,11 +22,11 @@ F.loja=()=>{const b=[...document.querySelectorAll('button')].find(x=>/^Fat Buddh
 const clicaTexto=(txt,raiz=document)=>{const el=[...raiz.querySelectorAll('button,label,[role=radio],[role=button],span,div')].filter(e=>e.children.length<=2&&(e.innerText||'').trim()===txt).pop();if(el){(el.closest('button,label,[role=radio],[role=button]')||el).click();return true}return false};
 async function filtro(periodo){
   const af=[...document.querySelectorAll('button')].find(b=>lab(b)==='Alterar filtros'); if(!af) throw new Error('botão Alterar filtros não encontrado');
-  af.click(); await sl(1500); const dlg=document.querySelector('[role=dialog]')||document;
+  af.click(); await sl(1500); const dlg=document;
   if(periodo==='30'||periodo==='7'){clicaTexto('Período corrente',dlg); await sl(500); if(!clicaTexto(periodo==='30'?'Últ. 30 dias':'Últ. 7 dias',dlg)) throw new Error('opção de período não encontrada')}
   else{clicaTexto('Mês fechado',dlg); await sl(800); if(!clicaTexto(periodo,dlg)) throw new Error('mês '+periodo+' não disponível')}
   await sl(500); const ap=[...dlg.querySelectorAll('button')].find(b=>lab(b)==='Aplicar'); if(!ap) throw new Error('botão Aplicar não encontrado'); ap.click();
-  for(let i=0;i<20;i++){await sl(800); if(!document.querySelector('[role=dialog]')&&/Valor total das vendas/.test(document.body.innerText)) break}
+  for(let i=0;i<20;i++){await sl(800); if(!/Todos os filtros/.test(document.body.innerText)&&/Valor total das vendas/.test(document.body.innerText)) break}
   await sl(2500);
 }
 function resumo(){
