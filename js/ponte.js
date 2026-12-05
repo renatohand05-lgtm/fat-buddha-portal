@@ -26,6 +26,7 @@
       return {dias:n,de:p.de,ate:p.ate};
     }
     if(fonte==='ifood'){const {data,error}=await sb.rpc('delivery_importar',{p}); if(error) throw new Error(error.message); return data}
+    if(fonte==='delivery_upd'){const {data,error}=await sb.rpc('delivery_atualizar',{p}); if(error) throw new Error(error.message); return data}
     throw new Error('fonte desconhecida');
   }
   window.addEventListener('message',async e=>{
@@ -35,7 +36,7 @@
       if(g!==true) throw new Error('seu usuário não pode importar dados (só administração e diretoria)');
       const r=await grava(e.data.fonte,e.data.p);
       avisa({tipo:'fb-resultado',ok:true,r},e.origin);
-      if(typeof toast==='function') toast(e.data.fonte==='colibri'?`Colibri atualizado até ${r.ate}`:e.data.fonte==='ifood_vendas'?`Histórico do iFood: ${r.dias} dias gravados`:'iFood atualizado');
+      if(typeof toast==='function') toast(e.data.fonte==='colibri'?`Colibri atualizado até ${r.ate}`:e.data.fonte==='ifood_vendas'?`Histórico do iFood: ${r.dias} dias gravados`:e.data.fonte==='delivery_upd'?`Gestão de Delivery atualizada até ${r.data_ate}`:'iFood atualizado');
     }catch(err){ avisa({tipo:'fb-resultado',ok:false,erro:String(err.message||err)},e.origin); if(typeof toast==='function') toast('Falha ao importar: '+(err.message||err)) }
   });
   logado().then(ok=>avisa(ok?{tipo:'fb-pronto'}:{tipo:'fb-resultado',ok:false,erro:'faça login no portal nesta aba'}));

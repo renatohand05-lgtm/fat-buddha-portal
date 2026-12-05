@@ -1,0 +1,58 @@
+/* Gestão de Delivery: leitura do dia no Portal do Parceiro iFood (sessão do usuário, aba portal.ifood.com.br)
+   FBDel.coletar()  → KPIs de 7 e 30 dias (e períodos anteriores), série diária, motivos de cancelamento,
+                      disponibilidade e nota das avaliações, das 5 lojas. Resultado em FBDel.pacote.
+   FBDel.botao()    → botão "Enviar ao Portal Fat Buddha" (o envio precisa de um clique; grava via delivery_atualizar). */
+(function(){
+const LOJAS={brooklyn:'ca88097f-2669-49c2-a416-98ac94bf0f10',perdizes:'04ccd87f-a3e4-4dc4-a966-22ab2f79fd8a',vilamariana:'5ca3b360-3e9b-47c7-859b-deda86db4673',tatuape:'5aa2afca-c645-42b2-8ae2-8044e8b40f16',butanta:'cac4e7d6-5c2d-450b-bf32-a94e50290cfb'};
+const PORTAL='https://portalfatbuddha.com.br';
+const F=window.FBDel={pacote:null,resultado:null,estado:'parado'};
+const sl=ms=>new Promise(r=>setTimeout(r,ms));
+const G=async u=>{for(let i=0;i<4;i++){const r=await fetch(u,{credentials:'include'});if(r.status===429){await sl(8000);continue}return r.ok?r.json():{}}return {}};
+F.coletar=async function(){
+  F.estado='lendo'; const lojas={}; let W=null, ate=null;
+  for(const [l,id] of Object.entries(LOJAS)){
+    const B='https://portal-api.ifood.com.br/next-web-bff/merchants/'+id+'/performance/', k={}, o=lojas[l]={};
+    let p7=null,p30=null;
+    for(const [w,per] of [['d7','LAST_7_DAYS'],['d30','LAST_30_DAYS']]){
+      const q='?period='+per+'&platform=IFOOD';
+      const [s,c,a]=await Promise.all([G(B+'sales'+q),G(B+'operation/cancellation'+q+'&includePartial=true'),G(B+'operation/availability'+q)]);
+      if(!s.totalAmount){F.estado='erro: '+l+' sem vendas (sessão do iFood?)';continue}
+      const v=s.totalAmount.value, vc=s.totalAmount.comparativePercentage, n=s.totalSales.value, nc=s.totalSales.comparativePercentage, rep=c.report||[];
+      const novaLoja=vc!=null&&vc>=0.99; // loja nova: o iFood compara com período sem venda
+      k[w]={gmv:v,orders:n,cancelled:rep.reduce((t,x)=>t+(x.currentValue||0),0)};
+      k[w+'prev']=novaLoja?{gmv:null,orders:null,cancelled:null}:{gmv:vc>-1?Math.round(v/(1+vc)*100)/100:null,orders:nc>-1?Math.round(n/(1+nc)):null,cancelled:rep.reduce((t,x)=>t+(x.previousValue||0),0)};
+      if(w==='d7'){p7=s.periods; const g=async t=>(await G(B+'sales/report'+q+'&type='+t)).report||[]; const [rn,rv]=await Promise.all([g('TOTAL_SALES'),g('TOTAL_AMOUNT')]);
+        const cd=Object.fromEntries(rep.map(x=>[x.currentStartAtDate,x.currentValue]));
+        o.daily=rn.filter(x=>x.currentValue>0).map((x,i)=>({storeId:id,date:x.currentStartAtDate,orders:x.currentValue,gmv:(rv.find(y=>y.currentStartAtDate===x.currentStartAtDate)||{}).currentValue??null,cancelled:cd[x.currentStartAtDate]??0}))}
+      else{p30=s.periods; o.cancelReasons=(c.byReason||[]).map(x=>({storeId:id,reason:x.reason,count:x.total,merchant:!!x.isMerchantResponsibility}));
+        o.availability=[{storeId:id,pct:a.openTimePercentage??null,openHours:a.openTime?Math.round(a.openTime.hours+a.openTime.minutes/60):null,closures:null,closedMinutes:null}]}
+      await sl(250);
+    }
+    if(!p7||!p30) continue;
+    // nota: avaliações do iFood por dia, nas mesmas janelas
+    const rv={}; let pg=1,tot=1; while(pg<=tot&&pg<80){const j=await G(`https://portal-api.ifood.com.br/review-web-bff/v3/stores/${id}/reviews?startDate=${p30.previousStartAtDate}&endDate=${p30.currentFinishAtDate}&pageSize=100&page=${pg}&type=order`);tot=(j.page&&j.page.total)||0;(j.reviews||[]).forEach(r=>{const d=(r.createdAt||'').slice(0,10);rv[d]=rv[d]||[0,0];rv[d][0]++;rv[d][1]+=r.rating});pg++}
+    const nota=(a,b)=>{let n=0,s=0;Object.entries(rv).forEach(([d,[c,t]])=>{if(d>=a&&d<=b){n+=c;s+=t}});return {ratingCount:n,rating:n?Math.round(s/n*1000)/1000:null}};
+    Object.assign(k.d7,nota(p7.currentStartAtDate,p7.currentFinishAtDate)); Object.assign(k.d7prev,nota(p7.previousStartAtDate,p7.previousFinishAtDate));
+    Object.assign(k.d30,nota(p30.currentStartAtDate,p30.currentFinishAtDate)); if(k.d30prev.gmv!=null) Object.assign(k.d30prev,nota(p30.previousStartAtDate,p30.previousFinishAtDate));
+    o.kpis=k;
+    if(!W){W={d7:{start:p7.currentStartAtDate,end:p7.currentFinishAtDate},d7prev:{start:p7.previousStartAtDate,end:p7.previousFinishAtDate},d30:{start:p30.currentStartAtDate,end:p30.currentFinishAtDate},d30prev:{start:p30.previousStartAtDate,end:p30.previousFinishAtDate}};ate=p7.currentFinishAtDate}
+  }
+  // o iFood só consolida o dia anterior ao longo da manhã: se o último dia vier zerado, as janelas ainda não fecharam
+  const ult=Object.values(lojas).flatMap(o=>o.daily||[]).filter(d=>d.date===ate).reduce((t,d)=>t+d.orders,0);
+  if(!W){F.estado='erro: nenhuma loja lida';return null}
+  if(!ult){F.estado='iFood ainda não consolidou '+ate;F.pacote=null;return null}
+  F.pacote={fonte:'delivery_upd',data_ate:ate,windows:W,lojas}; F.estado='pronto: '+Object.keys(lojas).length+' lojas até '+ate; return F.pacote;
+};
+F.botao=function(){
+  let b=document.getElementById('fbDelEnviar'); if(b) b.remove();
+  b=document.createElement('button'); b.id='fbDelEnviar'; b.textContent='Enviar ao Portal Fat Buddha';
+  b.style.cssText='position:fixed;right:20px;bottom:20px;z-index:2147483647;padding:14px 18px;background:#e5303f;color:#fff;border:0;border-radius:10px;font:600 15px sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.3);cursor:pointer';
+  b.onclick=()=>{ if(!F.pacote){b.textContent='Nada para enviar';return}
+    const w=window.open(PORTAL+'/#ponte','fbponte'); b.textContent='Abrindo o portal…';
+    const h=e=>{ if(e.origin!==PORTAL) return;
+      if(e.data&&e.data.tipo==='fb-pronto'){ w.postMessage({tipo:'fb-importar',fonte:'delivery_upd',p:F.pacote},PORTAL); b.textContent='Gravando no portal…' }
+      if(e.data&&e.data.tipo==='fb-resultado'){ F.resultado=e.data; F.estado=e.data.ok?'gravado':'erro: '+e.data.erro; b.textContent=e.data.ok?'Gravado ✓':'Erro: '+e.data.erro; window.removeEventListener('message',h) } };
+    window.addEventListener('message',h) };
+  document.body.appendChild(b); return 'botão pronto';
+};
+})();
