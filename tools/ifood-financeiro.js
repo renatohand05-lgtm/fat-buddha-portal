@@ -41,6 +41,8 @@ function resumo(){
 async function campanhas(){
   const out=new Map();
   const tab=()=>[...document.querySelectorAll('table')].find(x=>/Promoções \(\d+\)/.test(x.innerText));
+  // espera a tabela de promoções terminar de carregar (fica estável por 3 leituras)
+  {let ant='',est=0;for(let i=0;i<30&&est<3;i++){await sl(700);const t=tab();const k=t?t.innerText:'';if(k&&k===ant)est++;else est=0;ant=k}}
   for(let p=0;p<40;p++){
     const tb=tab(); if(!tb) break;
     [...tb.rows].slice(1).forEach(r=>{const c=[...r.cells].map(x=>x.innerText.trim());if(c.length<4||!c[0])return;out.set(c[0]+'|'+c[1]+'|'+c[2],{name:c[0],orders:num(c[1]),gmv:num(c[2]),invest:num(c[3]),roi:num(c[4])})});
