@@ -13,12 +13,12 @@ const stBtns=()=>[...document.querySelectorAll('button')].filter(b=>/^(Pausar|At
 const hojeSP=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'America/Sao_Paulo'});
 F.loja=()=>{const b=[...document.querySelectorAll('button')].find(x=>/^Fat Buddha/.test(x.innerText.trim()));return b?NOME[b.innerText.trim()]||null:null};
 async function carregaTudo(){
+  // cada categoria só carrega os itens quando o cabeçalho dela chega ao topo da tela
+  const cats=()=>[...document.querySelectorAll('button')].filter(b=>/^(Fechar|Abrir|Expandir) categoria$/.test(lab(b)));
+  for(let k=0;k<cats().length;k++){const b=cats()[k]; if(/^(Abrir|Expandir)/.test(lab(b))){b.click();await sl(800)}
+    b.scrollIntoView({block:'start'}); let ult=-1; for(let i=0;i<8;i++){await sl(600); const n=stBtns().length; if(n===ult)break; ult=n}}
   let ult=-1, est=0;
-  for(let i=0;i<80&&est<4;i++){
-    const bs=stBtns(); if(bs.length) bs[bs.length-1].scrollIntoView({block:'center'});
-    window.scrollTo(0,document.body.scrollHeight); document.querySelectorAll('main,[class*=scroll],[class*=Scroll]').forEach(e=>{try{e.scrollTop=e.scrollHeight}catch(_){}});
-    await sl(700); const n=stBtns().length; if(n===ult) est++; else {est=0; ult=n}
-  }
+  for(let i=0;i<40&&est<3;i++){window.scrollBy(0,800); await sl(500); const n=stBtns().length; if(n===ult) est++; else {est=0; ult=n}}
   window.scrollTo(0,0);
 }
 function linhaDe(b){const cnt=c=>[...c.querySelectorAll('button')].filter(x=>/^(Pausar|Ativar)$/.test(lab(x))).length;let c=b,ok=null;for(let i=0;i<16&&c.parentElement;i++){c=c.parentElement;if(cnt(c)>1)break;ok=c}return ok}
@@ -37,7 +37,7 @@ async function lerAba(tipo){
     const precos=[...row.querySelectorAll('input')].filter(i=>i.type==='text'&&/\d/.test(i.value)).map(i=>+i.value.replace(/[^\d,]/g,'').replace(',','.')).filter(v=>v>0);
     out.push({name:nome,category:cat?cat.nome:null,price:precos.length?Math.min(...precos):null,paused:lab(b)==='Ativar'||(cat&&cat.pausado)||false,photo:img,desc});
   }
-  return out;
+  const vis=new Set(); return out.filter(i=>{const k=(i.category||'')+'|'+(i.name||'')+'|'+(i.name===undefined?Math.random():'');if(vis.has(k))return false;vis.add(k);return true});
 }
 F.ler=async function(){
   const l=F.loja(); if(!l){F.estado='loja não reconhecida';return null}
