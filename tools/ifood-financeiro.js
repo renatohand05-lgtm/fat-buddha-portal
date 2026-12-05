@@ -133,7 +133,7 @@ F.botao=function(){
   b=document.createElement('button'); b.id='fbFinEnviar'; b.textContent='Enviar ao Portal Fat Buddha';
   b.style.cssText='position:fixed;right:20px;bottom:20px;z-index:2147483647;padding:14px 18px;background:#e5303f;color:#fff;border:0;border-radius:10px;font:600 15px sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.3);cursor:pointer';
   b.onclick=()=>{ if(!Object.keys(F.lojas).length){b.textContent='Nada para enviar';return}
-    const w=window.open(PORTAL+'/#ponte','fbponte'); b.textContent='Abrindo o portal…';
+    const w=window.open(PORTAL+'/?t='+Date.now()+'#ponte','fbponte'); b.textContent='Abrindo o portal…';
     const h=e=>{ if(e.origin!==PORTAL) return;
       if(e.data&&e.data.tipo==='fb-pronto'){ w.postMessage({tipo:'fb-importar',fonte:'financeiro',p:{lojas:F.lojas}},PORTAL); b.textContent='Gravando no portal…' }
       if(e.data&&e.data.tipo==='fb-resultado'){ F.resultado=e.data; F.estado=e.data.ok?'gravado':'erro: '+e.data.erro; b.textContent=e.data.ok?'Gravado ✓':'Erro: '+e.data.erro; window.removeEventListener('message',h) } };
