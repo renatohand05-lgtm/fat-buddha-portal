@@ -63,6 +63,18 @@ FB.dias=async function(de,ate,soItens){
   if(soItens) return itens;
   FB.pacote={fonte:'colibri',de,ate,itens}; FB.estado='pronto: '+itens.length+' blocos'; return itens.length;
 };
+/* histórico de vendas por dia das 5 lojas (resumo de vendas do iFood) → ifood_diario (pedidos e faturamento) */
+const TODAS={brooklyn:'ca88097f-2669-49c2-a416-98ac94bf0f10',perdizes:'04ccd87f-a3e4-4dc4-a966-22ab2f79fd8a',vilamariana:'5ca3b360-3e9b-47c7-859b-deda86db4673',tatuape:'5aa2afca-c645-42b2-8ae2-8044e8b40f16',butanta:UUID};
+FB.historico=async function(de,ate){
+  const itens=[]; FB.estado='histórico';
+  for(const [l,id] of Object.entries(TODAS)) for(let d=de;d<=ate;d=addD(d,1)){
+    let r; for(let t=0;t<4;t++){ r=await fetch(`https://portal-api.ifood.com.br/next-web-bff/merchants/${id}/performance/sales?period=CUSTOM&startDay=${d}&finalDay=${d}&platform=IFOOD`,{credentials:'include'}); if(r.status!==429)break; await sl(15000) }
+    await sl(350); FB.estado='histórico '+l+' '+d;
+    if(!r.ok) continue; const o=await r.json(); const n=o.totalSales&&o.totalSales.value, v=o.totalAmount&&o.totalAmount.value;
+    if(n==null||(!n&&!v)) continue; itens.push({l,d,n,v:r2(v)});
+  }
+  FB.pacote={fonte:'ifood_vendas',de,ate,itens}; FB.estado='pronto: '+itens.length+' dias'; return itens.length;
+};
 FB.botao=function(){
   let b=document.getElementById('fbEnviarIf'); if(b) b.remove();
   b=document.createElement('button'); b.id='fbEnviarIf'; b.textContent='Enviar ao Portal Fat Buddha';
@@ -71,7 +83,7 @@ FB.botao=function(){
     const w=window.open(PORTAL+'/#ponte'); if(!w){b.textContent='O navegador bloqueou a aba';return}
     b.textContent='Aguardando o portal…'; FB.resultado=null; FB.estado='enviando'; const t0=Date.now();
     const on=e=>{ if(e.origin!==PORTAL||!e.data||typeof e.data!=='object') return;
-      if(e.data.tipo==='fb-pronto'){ w.postMessage({tipo:'fb-importar',fonte:'colibri',p:FB.pacote},PORTAL); b.textContent='Gravando no portal…' }
+      if(e.data.tipo==='fb-pronto'){ w.postMessage({tipo:'fb-importar',fonte:FB.pacote.fonte||'colibri',p:FB.pacote},PORTAL); b.textContent='Gravando no portal…' }
       if(e.data.tipo==='fb-resultado'){ FB.resultado=e.data; FB.estado=e.data.ok?'enviado':'erro no portal'; b.textContent=e.data.ok?'Enviado ✓':'Erro: '+e.data.erro; window.removeEventListener('message',on); if(e.data.ok) setTimeout(()=>b.remove(),4000) } };
     window.addEventListener('message',on);
     const tm=setInterval(()=>{ if(FB.resultado||Date.now()-t0>180000){clearInterval(tm); if(!FB.resultado){FB.estado='sem resposta do portal'; b.textContent='O portal não respondeu (está logado?)'}} },2000);
