@@ -25,7 +25,9 @@ async function gdCarregar(force){
   if(!s||!s.length){GD.snap=null;GD.carregado=true;return}
   const {data:ls}=await sb.from('delivery_snap_loja').select('loja_id,dados').eq('snap_id',s[0].id);
   const lojas={};(ls||[]).forEach(r=>lojas[r.loja_id]=r.dados);
-  GD.snap={...s[0],lojas}; GD.carregado=true;
+  GD.snap={...s[0],lojas};
+  try{const {data:ch}=await sb.from('ifood_cardapio').select('loja_id,data,resumo,atualizado_em').order('data',{ascending:false}).limit(400); GD.cardHist=ch||[]}catch(e){GD.cardHist=[]}
+  GD.carregado=true;
 }
 const gdL=id=>(GD.snap&&GD.snap.lojas[id])||{};
 const gdMeta=()=>{const ids=Object.keys(GD.snap?GD.snap.lojas:{});return (GD.snap&&GD.snap.rede&&GD.snap.rede.windows)?GD.snap.rede:(ids.length?gdL(ids[0]).meta||{}:{})};
@@ -325,12 +327,22 @@ function gdCard_(ids){
   GD_AFTER.card=()=>{const s=$('#gdItLoja'); if(s){s.value=GD.itLoja;s.onchange=()=>{GD.itLoja=s.value;renderGD()}} $$('#gdItOrd [data-o]').forEach(b=>b.onclick=()=>{GD.itOrd=b.dataset.o;renderGD()})};
   return `<div class="card"><h3>Saúde do cardápio <small>itens, pausas, foto e descrição</small></h3>${gdTab([['Loja'],['Itens','num'],['Pausados','num'],['Sem foto','num'],['Sem descrição','num'],['Grupos de adicionais pausados','num'],['Nota do cardápio','num']],
     cats.map(({id,c})=>{const sc=gdCatScore(c);return `<tr><td><b>${esc(lojaNome(id))}</b></td><td class="num">${gdInt(c.items)}</td><td class="num">${c.paused?poCel(gdInt(c.paused),'warn'):'0'}</td><td class="num">${gdInt(c.photoMissing)}</td><td class="num">${gdInt(c.descMissing)}</td><td class="num">${(c.pausedAddonGroups||[]).length?poCel((c.pausedAddonGroups||[]).length,'bad'):'0'}</td><td class="num">${gdN(sc)?poCel(Math.round(sc*100),gdNivel(sc*100)):'—'}</td></tr>`}))}</div>
+  ${gdCardHist(ids)}
   <div class="grid g2 mt"><div class="card"><h3>Itens pausados <small>${paus.length} · o que o cliente não consegue pedir agora (ruptura ou pausa)</small></h3><div class="tbl-wrap" style="max-height:380px;overflow:auto">${gdTab([['Item'],ids.length>1?['Loja']:null,['Categoria'],['Preço','num']].filter(Boolean),paus.sort((a,b)=>a.loja.localeCompare(b.loja)).map(m=>`<tr><td>${esc(m.name)}</td>${ids.length>1?`<td class="small">${esc(lojaNome(m.loja))}</td>`:''}<td class="small muted">${esc(m.category||'')}</td><td class="num">${gdBRL(m.price)}</td></tr>`))}</div></div>
     <div class="card"><h3>Grupos de adicionais pausados <small>derrubam o score de cardápio</small></h3><div class="tbl-wrap" style="max-height:380px;overflow:auto">${gdTab([['Grupo'],ids.length>1?['Loja']:null,['Itens','num']].filter(Boolean),cats.flatMap(({id,c})=>(c.pausedAddonGroups||[]).map(g=>`<tr><td>${esc(g.name)}</td>${ids.length>1?`<td class="small">${esc(lojaNome(id))}</td>`:''}<td class="num">${gdInt(g.items)}</td></tr>`)))}</div></div></div>
   <div class="card mt"><h3>Desempenho dos pratos <small>30 dias · visualizações, vendas e conversão (vendas ÷ visualizações)${gdN(mc)?` · mediana ${gdPct(mc)}`:''}</small></h3>
     <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px">${ids.length>1?`<select class="inp" id="gdItLoja" style="width:auto"><option value="">Todas as lojas</option>${optLojas(LOJAS.filter(l=>ids.includes(l.id)),GD.itLoja)}</select>`:''}<div class="subnav" id="gdItOrd"><button data-o="gmv" class="${GD.itOrd==='gmv'?'on':''}">Mais faturamento</button><button data-o="views" class="${GD.itOrd==='views'?'on':''}">Mais vistos</button><button data-o="conv" class="${GD.itOrd==='conv'?'on':''}">Melhor conversão</button><button data-o="convAsc" class="${GD.itOrd==='convAsc'?'on':''}">Pior conversão</button></div></div>
     <div class="tbl-wrap" style="max-height:520px;overflow:auto">${gdTab([['Item'],ids.length>1?['Loja']:null,['Visualizações','num'],['Vendas','num'],['Conversão','num'],['Faturamento','num'],['Vendido em promoção','num']].filter(Boolean),
       fl.sort(ord).slice(0,80).map(x=>`<tr><td>${esc(x.name)}</td>${ids.length>1?`<td class="small">${esc(lojaNome(x.loja))}</td>`:''}<td class="num">${gdInt(x.views)}</td><td class="num">${gdInt(x.qty)}</td><td class="num">${gdN(x.conv)&&gdN(mc)&&x.views>=150?poCel(gdPct(x.conv),x.conv>=mc?'ok':x.conv>=mc*0.6?'warn':'bad'):gdPct(x.conv)}</td><td class="num">${brl(x.gmv)}</td><td class="num">${gdPct(x.promo,0)}</td></tr>`))}</div></div>`;
+}
+
+/* histórico do cardápio: uma leitura por loja e por dia (tabela ifood_cardapio) */
+function gdCardHist(ids){
+  const hs=(GD.cardHist||[]).filter(r=>ids.includes(r.loja_id)); if(!hs.length) return '';
+  const dias=[...new Set(hs.map(r=>r.data))].sort().reverse().slice(0,14), ult=hs.reduce((a,r)=>r.atualizado_em>a?r.atualizado_em:a,'');
+  const cel=(id,d)=>{const r=hs.find(x=>x.loja_id===id&&x.data===d);if(!r)return '<td class="num muted">—</td>';const c=r.resumo||{};return `<td class="num" title="${gdInt(c.items)} itens · ${gdInt(c.photoMissing)} sem foto · ${gdInt(c.descMissing)} sem descrição">${c.paused?poCel(gdInt(c.paused),'warn'):'0'}<div class="small muted">${gdInt(c.items)} itens</div></td>`};
+  return `<div class="card mt"><h3>Histórico do cardápio <small>itens pausados por dia · uma leitura por dia do Portal do Parceiro iFood · última às ${ult?new Date(ult).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'—'} · o iFood não guarda o histórico, ele começa na primeira leitura (05/12/2026)</small></h3>
+    <div class="tbl-wrap">${gdTab([['Loja'],...dias.map(d=>[gdDM(d),'num'])],ids.map(id=>`<tr><td><b>${esc(lojaNome(id))}</b></td>${dias.map(d=>cel(id,d)).join('')}</tr>`))}</div></div>`;
 }
 
 /* ---------- 8. Campanhas ---------- */

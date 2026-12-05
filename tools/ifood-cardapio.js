@@ -44,19 +44,18 @@ async function lerAba(tipo){
   }
   for(let i=0;i<20;i++){window.scrollBy(0,600); await sl(400); lerVisiveis(tipo,acc)}
   window.scrollTo(0,0);
-  return [...acc.values()];
+  // o mesmo item pode aparecer duas vezes na troca de categoria: fica a primeira leitura
+  const vis=new Set(); return [...acc.values()].filter(i=>{if(!i.name)return true;if(vis.has(i.name))return false;vis.add(i.name);return true});
 }
 F.ler=async function(){
   const l=F.loja(); if(!l){F.estado='loja não reconhecida';return null}
   F.estado='lendo itens · '+l;
   if(!/\/menu\/list/.test(location.pathname)){F.estado='abra o Cardápio (menu/list)';return null}
   const itens=await lerAba('itens');
-  // complementos: aba "Complementos" da mesma tela
-  let grupos=[]; const bc=[...document.querySelectorAll('button')].find(x=>lab(x)==='Complementos'&&!x.closest('[class*=card],[class*=Card]'));
-  if(bc){bc.click(); await sl(2500); F.estado='lendo complementos · '+l; grupos=await lerAba('grupos');
-    const bp=[...document.querySelectorAll('button')].find(x=>lab(x)==='Produtos'); if(bp){bp.click(); await sl(1500)}}
+  // grupos de complementos: a tela não mostra o status de pausa na lista; ficam como na leitura anterior
+  const grupos=[], bc=false;
   const id=Object.keys(UUID).find(k=>UUID[k]===l);
-  const resumo={storeId:id,items:itens.length,paused:itens.filter(i=>i.paused).length,photoMissing:itens.filter(i=>!i.photo).length,descMissing:itens.filter(i=>!i.desc).length,pausedAddonGroups:grupos.filter(g=>g.paused).map(g=>({name:g.name,items:g.items})),addonGroups:grupos.length,addonsLidos:!!bc};
+  const resumo={storeId:id,items:itens.length,paused:itens.filter(i=>i.paused).length,photoMissing:itens.filter(i=>!i.photo).length,descMissing:itens.filter(i=>!i.desc).length,pausedAddonGroups:null,addonsLidos:false};
   F.lojas[l]={catalog:[resumo],menuItems:itens.map(i=>Object.assign({storeId:id},i))};
   F.estado='pronto · '+Object.keys(F.lojas).join(', '); return resumo;
 };
