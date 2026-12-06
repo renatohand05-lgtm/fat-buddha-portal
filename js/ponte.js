@@ -5,6 +5,38 @@
    ========================================================= */
 (function(){
   const ORIGENS=['https://grupofatbuddha.colibricloud.com','https://portal.ifood.com.br'];
+  // envio sem window.opener (o Colibri isola as abas que abre): o pacote vem compactado no endereço,
+  // #ponte-pacote=<gzip base64url>. Só grava depois que um usuário de gestão confirma na tela.
+  const HP='#ponte-pacote=';
+  if(location.hash.startsWith(HP)){
+    const raw=location.hash.slice(HP.length); history.replaceState(null,'',location.pathname+location.search);
+    (async()=>{
+      const b64=raw.replace(/-/g,'+').replace(/_/g,'/'), bin=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));
+      const txt=await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+      const pk=JSON.parse(txt);
+      if(!['colibri','ifood_vendas'].includes(pk.fonte)) throw new Error('fonte não aceita');
+      for(let i=0;i<60&&!document.body;i++) await espera(200);
+      const it=(pk.p&&pk.p.itens)||[], lojas=[...new Set(it.map(x=>x.l))], dias=[...new Set(it.map(x=>x.d))].sort();
+      const box=document.createElement('div'); box.id='fbPonteBox';
+      box.style.cssText='position:fixed;top:24px;left:50%;transform:translateX(-50%);z-index:2147483647;background:#1d1412;color:#f6e9dd;border:1px solid #e5303f;border-radius:14px;padding:18px 22px;font:500 14px system-ui;box-shadow:0 10px 40px rgba(0,0,0,.5);max-width:520px';
+      box.innerHTML=`<b style="font-size:16px">Importar dados do ${pk.fonte==='colibri'?'Colibri':'iFood'}</b><div style="margin:8px 0 14px;opacity:.85">${it.length} blocos · ${lojas.length} loja(s) · ${dias.length?dias[0].split('-').reverse().join('/')+(dias.length>1?' a '+dias.at(-1).split('-').reverse().join('/'):''):''}</div>
+        <button id="fbPonteOk" style="background:#e5303f;color:#fff;border:0;border-radius:9px;padding:10px 18px;font:600 15px system-ui;cursor:pointer">Gravar no portal</button>
+        <button id="fbPonteNo" style="background:transparent;color:#f6e9dd;border:1px solid #6e4c43;border-radius:9px;padding:10px 16px;font:500 14px system-ui;margin-left:8px;cursor:pointer">Cancelar</button><div id="fbPonteMsg" style="margin-top:10px"></div>`;
+      document.body.appendChild(box);
+      const msg=t=>{document.getElementById('fbPonteMsg').textContent=t};
+      document.getElementById('fbPonteNo').onclick=()=>box.remove();
+      document.getElementById('fbPonteOk').onclick=async()=>{
+        const bt=document.getElementById('fbPonteOk'); bt.disabled=true; msg('Gravando…');
+        try{ if(!await logado()) throw new Error('faça login no portal nesta aba');
+          const g=(await sb.rpc('gestor')).data; if(g!==true) throw new Error('seu usuário não pode importar dados (só administração e diretoria)');
+          const r=await grava(pk.fonte,pk.p); msg('Gravado ✓ '+(r.ate?'até '+r.ate.split('-').reverse().join('/'):'')); document.title='Gravado ✓ · Fat Buddha';
+          if(typeof CACHE!=='undefined'){try{CACHE={}}catch(_){}} if(typeof liveAtualizar==='function') liveAtualizar();
+          setTimeout(()=>box.remove(),6000);
+        }catch(err){ msg('Erro: '+(err.message||err)); bt.disabled=false; document.title='Erro na importação · Fat Buddha' }
+      };
+    })().catch(err=>{console.warn('ponte-pacote',err)});
+    return;
+  }
   if(!window.opener) return;
   const avisa=(msg,orig)=>{(orig?[orig]:ORIGENS).forEach(o=>{try{window.opener.postMessage(msg,o)}catch(_){}})};
   const espera=ms=>new Promise(r=>setTimeout(r,ms));

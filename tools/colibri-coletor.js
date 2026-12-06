@@ -86,8 +86,16 @@ FB.botao=function(){
   let b=document.getElementById('fbEnviar'); if(b) b.remove();
   b=document.createElement('button'); b.id='fbEnviar'; b.textContent='Enviar ao Portal Fat Buddha';
   b.style.cssText='position:fixed;top:90px;right:28px;z-index:2147483647;padding:16px 22px;background:#e5303f;color:#fff;font:600 16px system-ui;border:0;border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.35);cursor:pointer';
-  b.onclick=()=>{ if(!FB.pacote){b.textContent='Nada para enviar';return}
-    const w=window.open(PORTAL+'/?t='+Date.now()+'#ponte','fbponte'); if(!w){b.textContent='O navegador bloqueou a aba';return}
+  b.onclick=async()=>{ if(!FB.pacote){b.textContent='Nada para enviar';return}
+    // o Colibri isola as abas que abre (Cross-Origin-Opener-Policy), então o pacote vai compactado no endereço
+    // e o portal pede a confirmação na tela ("Gravar no portal")
+    const gz=new Uint8Array(await new Response(new Blob([JSON.stringify({fonte:'colibri',p:FB.pacote})]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
+    let s='';for(let i=0;i<gz.length;i+=8192)s+=String.fromCharCode.apply(null,gz.subarray(i,i+8192));
+    const enc=btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+    if(enc.length>1800000){b.textContent='Pacote grande demais: colete menos dias por vez';return}
+    const w2=window.open(PORTAL+'/?t='+Date.now()+'#ponte-pacote='+enc,'_blank'); if(!w2){b.textContent='O navegador bloqueou a aba';}
+    FB.estado='aberto no portal: confirmar em "Gravar no portal"'; b.textContent='Confirme na aba do portal'; setTimeout(()=>b.remove(),8000); return;
+    const w=w2;
     b.textContent='Aguardando o portal…'; FB.resultado=null; FB.estado='enviando';
     const t0=Date.now();
     const on=e=>{ if(e.origin!==PORTAL||!e.data||typeof e.data!=='object') return;
