@@ -1415,3 +1415,10 @@ tr.ctg-atual td{background:rgba(242,179,61,.06)}
 .cb-dif{padding:2px 7px;border-radius:6px;font-weight:600}.cb-dif.ok{background:rgba(63,197,142,.15);color:#7ee0b4}.cb-dif.warn{background:rgba(242,179,61,.15);color:#f7cf7a}.cb-dif.bad{background:rgba(229,48,63,.18);color:#ff8a94}
 
 #po-res.po-ano > :not(#poAnoBox){display:none}
+
+/* quadro em tela cheia */
+.card:fullscreen,.card.tela-cheia{background:var(--bg);border-radius:0;padding:28px 32px;overflow:auto;margin:0}
+.card.tela-cheia{position:fixed;inset:0;z-index:9999}
+.card:fullscreen h3,.card.tela-cheia h3{font-size:20px}
+.card:fullscreen table,.card.tela-cheia table{font-size:16px}
+.card:fullscreen .tbl-wrap,.card.tela-cheia .tbl-wrap{max-height:none}

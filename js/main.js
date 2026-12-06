@@ -204,3 +204,17 @@ if(MOVEL){
   document.addEventListener('focusin',e=>{const el=e.target;if(!el.matches||!el.matches('input:not([type=checkbox]):not([type=radio]),textarea,select'))return;
     setTimeout(()=>{const vv=window.visualViewport,r=el.getBoundingClientRect(),h=vv?vv.height:innerHeight;if(r.top<70||r.bottom>h-16)el.scrollIntoView({block:'center',behavior:'smooth'})},320)});
 }
+
+/* Tela cheia de um quadro: qualquer botão [data-tela-cheia] abre o .card dele em tela cheia (Esc ou o botão fecha). */
+(function(){
+  const rot=()=>document.querySelectorAll('[data-tela-cheia]').forEach(b=>{const c=b.closest('.card');const on=document.fullscreenElement===c||c.classList.contains('tela-cheia');b.textContent=on?'✕ Sair da tela cheia':'⛶ Tela cheia'});
+  document.addEventListener('click',e=>{const b=e.target.closest('[data-tela-cheia]'); if(!b) return; const c=b.closest('.card'); if(!c) return;
+    if(document.fullscreenElement){document.exitFullscreen();return}
+    if(c.classList.contains('tela-cheia')){c.classList.remove('tela-cheia');document.body.style.overflow='';rot();return}
+    const f=c.requestFullscreen||c.webkitRequestFullscreen;
+    if(f){Promise.resolve(f.call(c)).catch(()=>{c.classList.add('tela-cheia');document.body.style.overflow='hidden';rot()})}
+    else{c.classList.add('tela-cheia');document.body.style.overflow='hidden';rot()}
+  });
+  document.addEventListener('fullscreenchange',rot);
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'){const c=document.querySelector('.card.tela-cheia'); if(c){c.classList.remove('tela-cheia');document.body.style.overflow='';rot()}}});
+})();
