@@ -2,7 +2,7 @@
    Agenda privada e compartilhada só entre as pessoas da lista agenda_acesso (Renato e Gabriel).
    O acesso é conferido no banco (agenda_pode); para os demais usuários a aba nem aparece. */
 const AG = {mes:null, dia:null, ev:[], carregado:false};
-const AG_TIPO = {compromisso:['Compromisso','#e5303f'], reuniao:['Reunião','#c98f2c'], visita:['Visita a loja','#3fa37a'], tarefa:['Tarefa','#6d8bff'], pessoal:['Pessoal','#b46bd6'], outro:['Outro','#8a817c']};
+const AG_TIPO = {compromisso:['Compromisso','#e5303f'], reuniao:['Reunião','#c98f2c'], reuniao_presencial:['Reunião presencial','#e07b39'], reuniao_semanal:['Reunião semanal','#d4a72c'], reuniao_mensal:['Reunião mensal','#a8842a'], treinamento:['Treinamento','#2fb5b0'], evento_empresa:['Evento da empresa','#ec6ea0'], visita:['Visita a loja','#3fa37a'], tarefa:['Tarefa','#6d8bff'], pessoal:['Pessoal','#b46bd6'], outro:['Outro','#8a817c']};
 const agHora = iso => new Date(iso).toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit'});
 const agDia = iso => new Date(iso).toLocaleDateString('sv-SE',{timeZone:'America/Sao_Paulo'});
 const agIso = (d,h) => `${d}T${h||'00:00'}:00-03:00`;
