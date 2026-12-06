@@ -84,7 +84,7 @@ const PAPEL_DESC={admin:'Acesso total, usuários, permissões, metas e configura
 function renderConfig(){
   $$('#cfNav button').forEach(b=>{b.classList.toggle('on',b.dataset.s===cfSub);b.classList.toggle('hidden',(b.dataset.s==='users'||b.dataset.s==='integ')&&!P.admin)});
   $$('#tab-config .ccs').forEach(s=>s.classList.toggle('on',s.id==='cf-'+cfSub));
-  ({lojas:cfLojas,metas:cfMetas,mv:cfMv,prem:cfPrem,quadro:cfQuadro,users:cfUsers,integ:()=>{cfInteg();cfConexoes()},hist:cfHist})[cfSub]();
+  ({fer:cfFer,lojas:cfLojas,metas:cfMetas,mv:cfMv,prem:cfPrem,quadro:cfQuadro,users:cfUsers,integ:()=>{cfInteg();cfConexoes()},hist:cfHist})[cfSub]();
   if(cfSub==='lojas')aplicarDemo();
 }
 function cfLojas(){
@@ -186,4 +186,20 @@ async function cfHist(){
   const resumo=h=>{const o=h.depois||h.antes||{};if(h.acao==='UPDATE'&&h.antes&&h.depois){const ch=Object.keys(h.depois).filter(k=>!['updated_at','updated_by'].includes(k)&&JSON.stringify(h.depois[k])!==JSON.stringify(h.antes[k]));return ch.map(k=>`${k}: ${JSON.stringify(h.antes[k])} → ${JSON.stringify(h.depois[k])}`).join(' · ')}
     return ['loja_id','data','mes','semana','nome','item','problema','indicador','valor','chave'].filter(k=>o[k]!=null).map(k=>`${k}: ${typeof o[k]==='object'?'…':o[k]}`).join(' · ')};
   $('#tHist').innerHTML=(data||[]).length?`<tr><th>Quando</th><th>Tabela</th><th>Ação</th><th>Registro</th><th>Detalhe</th></tr>`+data.map(h=>`<tr><td>${new Date(h.em).toLocaleString('pt-BR')}</td><td>${h.tabela}</td><td><span class="sem s-${h.acao==='DELETE'?'bad':h.acao==='INSERT'?'ok':'neu'}" style="min-width:0">${{INSERT:'Inclusão',UPDATE:'Alteração',DELETE:'Exclusão'}[h.acao]}</span></td><td class="muted">${esc(h.registro)}</td><td style="white-space:normal;max-width:620px" class="small">${esc(resumo(h))}</td></tr>`).join(''):'<tr><td><div class="empty">Sem registros.</div></td></tr>';
+}
+
+/* feriados e datas fortes (tabela feriados) */
+function cfFer(){
+  const pode=!!(P.gestor||P.admin), hoje=isoHoje(), ano=+hoje.slice(0,4);
+  const fs=(S.db.feriados||[]).filter(f=>f.data>=ano+'-01-01').sort((a,b)=>a.data.localeCompare(b.data));
+  $('#ferForm').innerHTML=pode?`<div class="form-row" style="grid-template-columns:1fr 2fr 1.4fr 1.4fr auto;align-items:end">
+    <label class="f">Data<input type="date" class="inp" id="ferD"></label><label class="f">Nome<input class="inp" id="ferN" placeholder="ex.: Jogo do Brasil, evento no bairro"></label>
+    <label class="f">Tipo<select class="inp" id="ferT">${Object.entries(FER_TIPO).filter(([k])=>k!=='vespera').map(([k,v])=>`<option value="${k}" ${k==='loja'?'selected':''}>${v}</option>`).join('')}</select></label>
+    <label class="f">Loja<select class="inp" id="ferL"><option value="">Todas as lojas</option>${optLojas(LOJAS,'')}</select></label>
+    <button class="btn pri" id="ferAdd">Adicionar</button></div>`:'<p class="small muted">Só a gestão pode incluir ou excluir datas.</p>';
+  $('#tCfFer').innerHTML=`<tr><th>Data</th><th>Dia</th><th>Nome</th><th>Tipo</th><th>Loja</th>${pode?'<th></th>':''}</tr>`+fs.map(f=>`<tr class="${f.data<hoje?'muted':''}"><td>${fmtD(f.data)}</td><td>${['dom','seg','ter','qua','qui','sex','sáb'][new Date(f.data+'T12:00').getDay()]}</td><td>${FER_ICO[f.tipo]||''} ${esc(f.nome)}</td><td class="small">${esc(FER_TIPO[f.tipo]||f.tipo)}</td><td class="small">${f.loja_id?esc(lojaNome(f.loja_id)):'Todas'}</td>${pode?`<td><button class="btn sm" data-ferx="${f.id}">Excluir</button></td>`:''}</tr>`).join('');
+  if(!pode) return;
+  $('#ferAdd').onclick=async()=>{const d=$('#ferD').value,n=$('#ferN').value.trim();if(!d||!n){toast('Informe a data e o nome.');return}
+    if(await dbw(sb.from('feriados').insert({data:d,nome:n,tipo:$('#ferT').value,loja_id:$('#ferL').value||null}),'Data incluída.')){await load(['feriados']);cfFer()}};
+  $$('#tCfFer [data-ferx]').forEach(b=>b.onclick=async()=>{if(!confirm('Excluir esta data do calendário?'))return;if(await dbw(sb.from('feriados').delete().eq('id',b.dataset.ferx),'Data excluída.')){await load(['feriados']);cfFer()}});
 }

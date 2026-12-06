@@ -1422,3 +1422,17 @@ tr.ctg-atual td{background:rgba(242,179,61,.06)}
 .card:fullscreen h3,.card.tela-cheia h3{font-size:20px}
 .card:fullscreen .tbl-wrap,.card.tela-cheia .tbl-wrap{max-height:none;overflow:hidden}
 .card:fullscreen .tbl-wrap td,.card.tela-cheia .tbl-wrap td{padding-top:14px;padding-bottom:14px}
+
+/* feriados */
+.fer-lista{display:flex;flex-wrap:wrap;gap:10px}
+.fer-it{display:flex;gap:10px;align-items:center;padding:8px 12px;border-radius:12px;background:rgba(247,207,122,.08);border:1px solid rgba(247,207,122,.25);min-width:220px;flex:1 1 220px}
+.fer-it.comemorativa{background:rgba(236,110,160,.08);border-color:rgba(236,110,160,.3)}
+.fer-it.vespera{background:rgba(140,160,255,.08);border-color:rgba(140,160,255,.3)}
+.fer-d{display:flex;flex-direction:column;align-items:center;min-width:44px}
+.fer-d b{font-size:16px}.fer-d small,.fer-t small{color:var(--muted);font-size:11px}
+.fer-t{display:flex;flex-direction:column;gap:2px}
+.es-fer{font-size:11px;color:#f7cf7a;margin:2px 0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.es-fer-t{font-size:12px;color:#f7cf7a;font-weight:500;margin-left:6px}
+.es-g th.fer{background:#3a2a14;color:#f7cf7a}
+.es-fer-i{display:block;font-style:normal;font-size:11px;line-height:1}
+.fer-mk{font-size:11px;margin-left:4px;cursor:help}

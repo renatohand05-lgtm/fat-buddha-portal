@@ -207,6 +207,12 @@ function poResultado(){
     kp(ehAtual?`Meta de hoje · ${poDiaSem(hoje)}`:'Meta média por dia',ehAtual?metaHoje:meta?meta/diasNoMes(mes):null,'brlK',ehAtual?'peso do dia da semana aplicado':'meta do mês ÷ dias');
   animateKpis($('#poKpis'));
   poCompMes(ls,mes,dSel);
+  { const fb=$('#poFer'); if(fb){ const ids=ls.map(l=>l.id), pr=ferProx(21,null);
+    // o último feriado (até 7 dias atrás) com o efeito na venda
+    const ult=[]; for(let i=1;i<=7;i++){const d=ferAdd(hoje,-i),fs=ferDe(d);if(fs.length){const ef=ferEfeito(d,ids);if(ef)ult.push({d,fs,ef})}}
+    fb.innerHTML=(pr.length||ult.length)?`<div class="card mt fer-card"><h3>Feriados e datas fortes <small>próximas 3 semanas · "no último" compara a venda daquele dia com a média do mesmo dia da semana nas 4 semanas anteriores (lojas deste painel)</small></h3>
+      ${pr.length?ferChipsHtml(pr,ids):'<div class="small muted">Nenhum feriado ou data forte nas próximas 3 semanas.</div>'}
+      ${ult.length?`<p class="small muted" style="margin-top:10px">Recente: ${ult.map(x=>`<b>${esc(ferTxt(x.fs))}</b> (${fmtD(x.d)}) vendeu ${brlK(x.ef.v)}, ${x.ef.var>=0?'+':''}${nf1.format(x.ef.var*100)}% vs. a média do mesmo dia da semana`).join(' · ')}</p>`:''}</div>`:''; } }
 
   // curva acumulada: rede ou loja
   $('#poLoja').innerHTML=`<option value="rede">Rede</option>`+optLojas(ls,PO.loja);
@@ -363,7 +369,7 @@ function poGraficoCurva(ids,mes){
     {label:'Meta acumulada',data:meta,borderColor:'#d28e05',borderWidth:2,borderDash:[6,5],pointRadius:0,tension:.25},
     {label:'Realizado',data:real,borderColor:C.red,backgroundColor:C.red,borderWidth:2.5,pointRadius:umPonto?7:0,pointHoverRadius:8,pointBorderColor:'#1d1715',pointBorderWidth:2,fill:false,tension:.25,spanGaps:false},
     {label:'Projeção',data:proj,borderColor:'rgba(238,219,202,.75)',borderWidth:2,borderDash:[2,4],pointRadius:0,tension:.25}
-  ]},options:{interaction:{mode:'index',intersect:false},plugins:{legend:{position:'bottom'},tooltip:{callbacks:{title:t=>'Dia '+t[0].label,label:c=>c.parsed.y==null?null:' '+c.dataset.label+': '+brl(c.parsed.y)}}},
+  ]},options:{interaction:{mode:'index',intersect:false},plugins:{legend:{position:'bottom'},tooltip:{callbacks:{title:t=>{const d=ds[t[0].dataIndex],fs=d?ferDe(d):[];return 'Dia '+t[0].label+(fs.length?' · '+ferTxt(fs):'')},label:c=>c.parsed.y==null?null:' '+c.dataset.label+': '+brl(c.parsed.y)}}},
     scales:{y:yR,x:{...xG,ticks:{maxRotation:0,autoSkipPadding:10}}}}});
 }
 

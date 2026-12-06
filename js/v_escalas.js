@@ -219,13 +219,15 @@ function rhEscalas(){
     <button class="es-saude ${saude}" id="esIrAt"><span class="es-saude-i">${saude==='ok'?'✓':'!'}</span><span><b>${pend?`${pend} ${pend>1?'pontos':'ponto'} de atenção`:'Escala em dia'}</b><small>${pend?`${ruins.length?ruins.length+' fora da regra':''}${ruins.length&&av.length?' · ':''}${av.length?av.length+' para revisar':''}`:`${okr.length} regras conferidas`}</small></span></button>
   </div>
 
+  ${(()=>{const pr=ferProx(28,e.unidade);return pr.length?`<div class="card mt fer-card"><h3>Feriados e datas fortes · próximas 4 semanas <small>planeje reforço da equipe e as folgas com antecedência</small></h3>${ferChipsHtml(pr,[e.unidade])}</div>`:''})()}
+
   <div class="card mt"><h3>Como está a semana <small>toque num dia para ver quem trabalha</small>
     ${c4?`<span class="es-wk"><span class="es-wk-m"><button data-mes="${addMes(ES.mes,-1)}" title="Mês anterior">‹</button><b>${esc(mesLongo(ES.mes))}</b><button data-mes="${addMes(ES.mes,1)}" title="Próximo mês">›</button></span>${esMesSemanas(e,ES.mes).map((x,i)=>`<button data-sem="${x.seg}" class="${x.seg===ES.sem?'on':''} ${x.antes?'antes':''}" title="${x.antes?'Antes do início do rodízio 5x2 ('+fmtD(e.inicio)+')':'Semana '+x.w+' do rodízio de 4 semanas'}"><b>Semana ${i+1}</b><small>${esDM(x.seg)} a ${esDM(esAddD(x.seg,6))}</small><em>${x.antes?'antes da 5x2':'rodízio · sem. '+x.w}</em></button>`).join('')}</span>`:''}</h3>
     ${c4&&esMesSemanas(e,ES.mes).find(x=>x.seg===ES.sem&&x.antes)?`<p class="small muted" style="margin:-4px 0 10px">O rodízio 5x2 começa em <b>${fmtD(e.inicio)}</b>. Nesta semana ainda vale a escala anterior; os dias abaixo mostram como ficaria pelo rodízio.</p>`:''}
     <div class="es-sem">${esSemanaHtml(e,colsV,dist)}</div></div>
   ${c4?rcCardHtml(e,todas,esWdo(e,ES.sem),ES.sem):''}
 
-  <div class="card mt es-tl-card"><h3>${esc(esDiaNome(cDia,e))}${esEhHoje(e,cDia)?' <span class="es-hoje">hoje</span>':''} <small>quem trabalha e em que horário</small>
+  <div class="card mt es-tl-card"><h3>${esc(esDiaNome(cDia,e))}${esEhHoje(e,cDia)?' <span class="es-hoje">hoje</span>':''}${(()=>{const fs=cDia&&cDia.date?ferDe(cDia.date,e.unidade):[];return fs.length?` <span class="es-fer-t">${esc(ferTxt(fs))}</span>`:''})()} <small>quem trabalha e em que horário</small>
     <span class="es-leg2"><i class="manha"></i>manhã<i class="meio"></i>intermediário<i class="noite"></i>noite<i class="dobra"></i>dobra</span></h3>
     ${esTimelineHtml(e,ls,cDia,dist,colsV)}</div>
 
@@ -267,7 +269,7 @@ function esSemanaHtml(e,cols,dist){
       return `<div class="es-dl"><span>${esc(s)}</span>${v.map(x=>`<b class="${x.b?'b':''}" title="${x.p==='alm'?'almoço (12h30)':'jantar (20h)'}${x.m!=null?' · mínimo '+x.m:''}">${x.p==='alm'?'☀ ':'☾ '}${x.n}</b>`).join('')}</div>`}).join('')+apHtml;
     const pessoas=new Set(dist.flatMap(r=>r.cel[ix].q.map(l=>l.id))).size;
     return `<div class="es-dc2 ${ES.dia===c.k?'on':''} ${baixo?'baixo':''}" data-dia="${c.k}">
-      <div class="es-dc2-h"><span>${c.dom&&!c.w?'Domingo':c.l}</span>${esEhHoje(e,c)?'<em>hoje</em>':''}${baixo?'<i title="abaixo do mínimo">!</i>':''}</div>
+      <div class="es-dc2-h"><span>${c.dom&&!c.w?'Domingo':c.l}</span>${esEhHoje(e,c)?'<em>hoje</em>':''}${baixo?'<i title="abaixo do mínimo">!</i>':''}</div>${(()=>{const fs=c.date?ferDe(c.date,e.unidade):[];return fs.length?`<div class="es-fer" title="${esc(ferTxt(fs))}">${esc(ferTxt(fs))}</div>`:''})()}
       <div class="es-dc2-n">${pessoas}<small>pessoas</small></div>${linhas}${extra||''}</div>`};
   if(cols[0]&&cols[0].w){const w=(cols.find(c=>c.k===ES.dia)||cols[0]).w;return cols.filter(c=>c.w===w).map(c=>card(c)).join('')}
   const sem=cols.filter(c=>!c.dom),doms=cols.filter(c=>c.dom);
@@ -323,7 +325,7 @@ function esGradeHtml(e,ls,cols){
   const ed=ES.edit,c4=!!(cols[0]&&cols[0].w);
   const cab=c4?`<tr class="es-wh"><th class="es-nm"></th>${[1,2,3,4].map(w=>{const a=cols.find(c=>c.w===w);return `<th colspan="7" class="wk">Semana ${w} <span>${esDM(a.date)}–${esDM(esAddD(a.date,6))}</span></th>`}).join('')}<th></th>${ed?'<th></th>':''}</tr>`:'';
   return `${ed?`<datalist id="esTurnos">${['FOLGA','FÉRIAS'].concat(turnos.filter(t=>!/^F(OLGA|ÉRIAS)/i.test(t))).map(t=>`<option value="${esc(t)}">`).join('')}</datalist>`:''}
-  <div class="tbl-wrap es-gw"><table class="es-g ${ed?'ed':''} ${c4?'c4':''}">${cab}<tr class="es-dh"><th class="es-nm">Pessoa</th>${cols.map(c=>`<th class="${c.dom?'dom':''} ${c.d==='seg'?'w0':''} ${!ed&&c.k===ES.dia?'sel':''}" ${ed?'':`data-dia="${c.k}"${c.date?` data-dd="${c.date}"`:''}`}>${c4?`${ES_DC[c.d].slice(0,1)}<small>${c.date.slice(8,10)}</small>`:c.l}</th>`).join('')}<th class="num" title="média das semanas do mês">h/sem</th>${ed?'<th></th>':''}</tr>
+  <div class="tbl-wrap es-gw"><table class="es-g ${ed?'ed':''} ${c4?'c4':''}">${cab}<tr class="es-dh"><th class="es-nm">Pessoa</th>${cols.map(c=>{const fs=c.date?ferDe(c.date,e.unidade):[];return `<th class="${c.dom?'dom':''} ${c.d==='seg'?'w0':''} ${!ed&&c.k===ES.dia?'sel':''} ${fs.length?'fer':''}" ${fs.length?`title="${esc(ferTxt(fs))}"`:''} ${ed?'':`data-dia="${c.k}"${c.date?` data-dd="${c.date}"`:''}`}>${c4?`${ES_DC[c.d].slice(0,1)}<small>${c.date.slice(8,10)}</small>`:c.l}${fs.length?`<i class="es-fer-i">${FER_ICO[fs[0].tipo]||'•'}</i>`:''}</th>`}).join('')}<th class="num" title="média das semanas do mês">h/sem</th>${ed?'<th></th>':''}</tr>
   ${(c4?[...new Set(ls.map(l=>l.grupo||l.setor))]:setores).map(s=>{const doG=l=>c4?(l.grupo||l.setor)===s:l.setor===s;return `<tr class="es-sg"><td colspan="${cols.length+2+(ed?1:0)}">${esc(s)} <span class="muted">· ${ls.filter(doG).length}</span></td></tr>`+ls.filter(doG).map(l=>{const c=esColab(l.colaborador_id),w=esSemanas(l,cols),hm=w.length?sum(w,x=>x.min)/w.length:0,mx=w.length?Math.max(...w.map(x=>x.min)):0,d=ES.sujo[l.id]||{},dias=Object.assign({},l.dias||{},d.dias||{});
     const fun=l.funcao||(c?(c.cargo_folha||c.cargo):'')||'';
     return `<tr class="${esFree(l)?'fr':''}">

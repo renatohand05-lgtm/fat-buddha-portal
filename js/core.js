@@ -152,7 +152,7 @@ const TABLES = {
   avaliacoes_gerentes:{order:'periodo'}, visitas_qualidade:{order:'data'}, vistorias_operacao:{order:'data'}, delivery_checklists:{order:'data'}, planos_acao:{order:'created_at'},
   ninebox_historico:{order:'em'}, alertas:{order:'criado_em'}, alertas_lidos:{},
   ifood_diario:{order:'data'}, notas_fiscais:{order:'emissao'}, itens_controle:{order:'ordem'}, producao_padrao:{order:'ordem'}, nf_regras:{}, contagens_estoque:{order:'created_at'},
-  google_notas:{order:'data'}, google_reviews:{order:'publicado_em'}, ifood_comentarios:{order:'data'},
+  feriados:{order:'data'}, google_notas:{order:'data'}, google_reviews:{order:'publicado_em'}, ifood_comentarios:{order:'data'},
   escalas:{order:'nome'}, escala_linhas:{order:'ordem'},
   rel_semanas:{order:'semana'}, rel_kpis:{}, rel_ruptura_itens:{}, log_operacoes:{order:'data'}, rel_vendas_dia:{order:'data'}, clima_cache:{}, mydash_mes:{order:'mes'},
   rh_destaques:{order:'mes'}, rh_vagas_rh:{order:'ordem'}, rh_recrutamento:{order:'semana'}
@@ -472,4 +472,33 @@ function pedir(titulo,rotulo,{valor='',tipo='text',placeholder='',ok='Salvar',aj
     });
     $('#modal').onclick=e=>{if(e.target===$('#modal')){fecharModal();res(null)}};
   });
+}
+
+/* ================= FERIADOS E DATAS FORTES =================
+   Tabela feriados (nacionais, SP, vésperas e datas comemorativas). A véspera de feriado é calculada aqui. */
+const FER_TIPO={nacional:'Feriado nacional',estadual:'Feriado estadual (SP)',municipal:'Feriado municipal (SP)',facultativo:'Ponto facultativo',vespera:'Véspera',comemorativa:'Data comemorativa',loja:'Data da loja'};
+const FER_ICO={nacional:'🎉',estadual:'🎉',municipal:'🎉',facultativo:'🎭',vespera:'🌙',comemorativa:'💝',loja:'📌'};
+const ferIso=d=>{const x=new Date(d+'T12:00:00Z');return x.toISOString().slice(0,10)};
+const ferAdd=(d,n)=>{const x=new Date(d+'T12:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)};
+function ferDe(data,loja){
+  const fs=(S.db.feriados||[]).filter(f=>f.data===data&&(!f.loja_id||!loja||f.loja_id===loja)).map(f=>({...f}));
+  // véspera automática: dia anterior a um feriado de folga (se o próprio dia não for feriado de folga)
+  const folga=t=>['nacional','estadual','municipal','facultativo'].includes(t);
+  if(!fs.some(f=>folga(f.tipo)||f.tipo==='vespera')){const am=(S.db.feriados||[]).filter(f=>f.data===ferAdd(data,1)&&folga(f.tipo)&&(!f.loja_id||!loja||f.loja_id===loja));
+    if(am.length) fs.push({data,nome:'Véspera de '+am[0].nome,tipo:'vespera',auto:true})}
+  return fs;
+}
+const ferTxt=fs=>fs.map(f=>(FER_ICO[f.tipo]||'')+' '+f.nome).join(' · ');
+function ferProx(dias,loja,de){const ini=de||isoHoje(),out=[];for(let i=0;i<dias;i++){const d=ferAdd(ini,i),fs=ferDe(d,loja);if(fs.length)out.push({data:d,fs})}return out}
+// venda do dia (todas as lojas visíveis ou uma loja), pela venda diária lançada
+function ferVenda(d,ids){return sum((S.db.vendas_diarias||[]).filter(r=>r.data===d&&ids.includes(r.loja_id)),r=>(+r.salao||0)+(+r.delivery||0))}
+// efeito: venda do dia contra a média do mesmo dia da semana nas 4 semanas anteriores
+function ferEfeito(d,ids){const v=ferVenda(d,ids);if(!v)return null;const base=[7,14,21,28].map(n=>ferVenda(ferAdd(d,-n),ids)).filter(x=>x>0);if(base.length<2)return null;const m=base.reduce((a,b)=>a+b,0)/base.length;return {v,m,var:v/m-1}}
+// histórico do mesmo feriado (por nome, sem o ano) para estimar o efeito da próxima vez
+function ferHist(nome,ids,antesDe){return (S.db.feriados||[]).filter(f=>f.nome===nome&&f.data<antesDe&&!f.loja_id).map(f=>({data:f.data,ef:ferEfeito(f.data,ids)})).filter(x=>x.ef)}
+function ferChipsHtml(lista,ids){
+  if(!lista.length) return '';
+  return `<div class="fer-lista">${lista.map(x=>{const f=x.fs[0],h=ids?ferHist(f.nome,ids,x.data).slice(-1)[0]:null;
+    return `<div class="fer-it ${f.tipo}"><div class="fer-d"><b>${x.data.slice(8,10)}/${x.data.slice(5,7)}</b><small>${['dom','seg','ter','qua','qui','sex','sáb'][new Date(x.data+'T12:00').getDay()]}</small></div>
+      <div class="fer-t"><b>${esc(x.fs.map(f=>(FER_ICO[f.tipo]||'')+' '+f.nome).join(' · '))}</b><small>${esc(FER_TIPO[f.tipo]||'')}${h?` · no último (${fmtD(h.data)}): ${h.ef.var>=0?'+':''}${nf1.format(h.ef.var*100)}% vs. o mesmo dia da semana`:''}</small></div></div>`}).join('')}</div>`;
 }

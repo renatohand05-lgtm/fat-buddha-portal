@@ -180,14 +180,14 @@ function renderVendas(){
     kpi('Horário de pico',A.temHora?hTot[pico]/A.diasH:null,'brl',A.temHora?(A.horaCaixa?`${A.horas[pico]}h · total no período (relatório do caixa${A.ac.ate?' até '+fmtD(A.ac.ate).slice(0,5):''})`:`${A.horas[pico]}h · média por dia`):'sem vendas por hora lançadas');
   animateKpis($('#vKpis'));
 
-  const labs=A.datas.map(d=>d.slice(8,10)+(N<=62?' '+wkOfIso(d):'/'+d.slice(5,7)));
+  const labs=A.datas.map(d=>d.slice(8,10)+(N<=62?' '+wkOfIso(d):'/'+d.slice(5,7))+(ferDe(d).some(f=>f.tipo!=='vespera')?' '+FER_ICO[ferDe(d).find(f=>f.tipo!=='vespera').tipo]:''));
   const soCaixa=!!A.ac&&!tot.some(v=>v>0);
   if(soCaixa) noData('cDaily',`O relatório do caixa traz o acumulado do mês por hora${A.ac.ate?' (01 a '+fmtD(A.ac.ate).slice(0,5)+')':''}, sem a venda dia a dia.`);
   else if(fat||A.meta) mk('cDaily',{type:'bar',data:{labels:labs,datasets:[
     {type:'line',label:'Meta do dia',data:A.metaDia,borderColor:C.gold,borderWidth:2,borderDash:[5,4],pointRadius:0,tension:.3,order:0},
     {label:'Salão',data:A.dias.map(d=>d[0]),backgroundColor:'rgba(238,219,202,.75)',borderRadius:4,stack:'s',order:1},
     {label:'Delivery',data:A.dias.map(d=>d[1]),backgroundColor:'rgba(229,48,63,.85)',borderRadius:4,stack:'s',order:1}
-  ]},options:{interaction:{mode:'index',intersect:false},plugins:{tooltip:{callbacks:{label:c=>' '+c.dataset.label+': '+brl(c.parsed.y),footer:it=>'Total: '+brl(it.filter(i=>i.dataset.stack).reduce((a,i)=>a+i.parsed.y,0))}}},
+  ]},options:{interaction:{mode:'index',intersect:false},plugins:{tooltip:{callbacks:{title:t=>{const d=A.datas[t[0].dataIndex],fs=d?ferDe(d):[];return t[0].label+(fs.length?' · '+ferTxt(fs):'')},label:c=>' '+c.dataset.label+': '+brl(c.parsed.y),footer:it=>'Total: '+brl(it.filter(i=>i.dataset.stack).reduce((a,i)=>a+i.parsed.y,0))}}},
     scales:{y:Object.assign({stacked:true},yR),x:Object.assign({stacked:true,ticks:{maxRotation:0,autoSkip:true,maxTicksLimit:16}},xG)}}});
   else noData('cDaily','Sem vendas nem meta no período.');
 
