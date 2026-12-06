@@ -38,9 +38,9 @@ FB.hoje=async function(){
     const b=pagBtn(pg); if(!b) break;
     const a=assinatura(); b.click(); if(!await muda(a)) {await sl(1500)}
     const r=linhas(ult); r.forEach(o=>{vistos.set(o.n,o);ult=o.dia});
-    if(!r.length||r.every(o=>o.dia!=='Hoje')) break;
+    if(!r.length||r.every(o=>o.dia!=='Hoje'&&o.dia!=='Ontem')) break;
   }
-  const hoje=hojeSP(), D={Hoje:hoje}, itens=[];
+  const hoje=hojeSP(), D={Hoje:hoje,Ontem:addD(hoje,-1)}, itens=[];
   Object.entries(D).forEach(([rot,d])=>{
     const ps=[...vistos.values()].filter(o=>o.dia===rot&&!/cancel/i.test(o.st)); if(!ps.length) return;
     const H={}; ps.forEach(o=>{const a=H[o.h]||(H[o.h]={ifd:0,prop:0,n:0}); if(/sob demanda|pr[oó]pri|site|card[aá]pio/i.test(o.canal)) a.prop+=o.v; else a.ifd+=o.v; a.n++});
@@ -52,7 +52,9 @@ FB.hoje=async function(){
     FB.log.push(d+': '+n+' pedidos, R$ '+tot+(prop?' (próprio/sob demanda R$ '+prop+')':''));
   });
   // dias fechados (ontem e anteontem) pelo resumo de vendas do iFood
-  const fech=await FB.dias(addD(hoje,-2),addD(hoje,-1),true); itens.push(...fech);
+  // o resumo oficial do iFood vale mais que a lista; dia ainda não consolidado (0 pedidos) fica com a lista
+  const fech=await FB.dias(addD(hoje,-2),addD(hoje,-1),true); const dFech=new Set(fech.map(x=>x.d));
+  const final=itens.filter(x=>!dFech.has(x.d)||x.r==='hora'||x.r==='canal_hora'); itens.length=0; itens.push(...final,...fech);
   FB.pacote={fonte:'colibri',de:addD(hoje,-2),ate:hoje,itens}; FB.estado='pronto: '+itens.length+' blocos';
   return FB.log.slice(-3);
 };
@@ -62,7 +64,7 @@ FB.dias=async function(de,ate,soItens){
   for(let d=de;d<=ate;d=addD(d,1)){
     const r=await (await fetch(`https://portal-api.ifood.com.br/next-web-bff/merchants/${UUID}/performance/sales?period=CUSTOM&startDay=${d}&finalDay=${d}&platform=IFOOD`,{credentials:'include'})).json();
     await sl(500);
-    const n=r.totalSales&&r.totalSales.value, v=r.totalAmount&&r.totalAmount.value; if(n==null) continue;
+    const n=r.totalSales&&r.totalSales.value, v=r.totalAmount&&r.totalAmount.value; if(n==null||!n){FB.log.push(d+': resumo do iFood ainda não fechou');continue}
     itens.push({l:LOJA,d,r:'dia',x:[r2(v),0,r2(v),n]}, {l:LOJA,d,r:'modo',x:[['Entrega',r2(v),n,0,n]]}); FB.log.push(d+': '+n+' pedidos, R$ '+r2(v)+' (resumo iFood)');
   }
   if(soItens) return itens;
