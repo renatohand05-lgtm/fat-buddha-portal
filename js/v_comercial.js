@@ -87,7 +87,7 @@ function turnoHojeHtml(ids){
     const st=!aberto?'ainda não começou':fechado?'turno fechado':'em andamento · até '+hm+'h59';
     const d=aberto&&nc&&hc>=(k==='a'?11:17)?(vc/nc-1)*100:null;
     const sub=!aberto?`${dsem} normal no ${nome.toLowerCase()}: ${brlK(full)} · começa às ${ini}`:
-      `${d!=null?`<span class="tn-d ${d>=0?'up':'dn'}">${d>=0?'▲ +':'▼ −'}${nf1.format(Math.abs(d))}%</span> contra ${dsem} normal até ${Math.min(hc,k==='a'?16:23)}h59 (hoje ${brlK(vc)} × ${brlK(nc)}${semC.length?', sem '+semC.join(', '):''})`:''}${full?` · ${dsem} normal no turno todo: ${brlK(full)}`:''}`;
+      `${d!=null?`<span class="tn-d ${d>=0?'up':'dn'}">${d>=0?'▲ +':'▼ −'}${nf1.format(Math.abs(d))}%</span> contra ${dsem} normal até ${Math.min(hc,k==='a'?16:23)}h59 (hoje ${brlK(vc)} × ${brlK(nc)}${semC.length?', sem '+semC.join(', '):''})`:''}${full?`${d!=null?' · ':''}${dsem} normal no turno todo: ${brlK(full)}`:''}${d==null&&k==='j'&&aberto?' · a comparação aparece depois das 18h':''}`;
     const lojas=ls.map(id=>({id,v:T.d[id][k]})).filter(o=>o.v>0).sort((x,y)=>y.v-x.v);
     return `<div class="tn-hj" style="--c:${cor}"><div class="tn-h"><span class="tn-i">${ico}</span>${nome} de hoje<span class="tn-st">${st}</span></div>
       <div class="tn-v">${aberto?'R$ '+nf0.format(Math.round(v)):'—'}</div><div class="sub">${sub}</div>
