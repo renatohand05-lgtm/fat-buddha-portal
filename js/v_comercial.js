@@ -32,6 +32,43 @@ function gMes(id,m){
   const pa=parcial?metaAteLoja(1,m,ate):1, proj=parcial&&pa?s.fat/pa:s.fat;
   return {fat:s.fat,val:proj,parcial,ate,dias,media:dias?s.fat/dias:null,meta:s.meta,pct:s.pctMeta};
 }
+/* média por turno (almoço x jantar): venda por hora dos dias fechados (vendas_hora, MyDash/PDV).
+   Almoço = 5h às 16h59; jantar = 17h em diante, com a madrugada (0h–4h) contando no jantar do dia. Mesmo corte do MyDash. */
+let TURNO_LOAD=null;
+function turnoAgg(m,ids){
+  const hj=isoHoje(), L={};
+  (S.db.vendas_hora||[]).forEach(x=>{if(x.demo||x.data>=hj||ymOf(x.data)!==m||!ids.includes(x.loja_id))return;
+    const o=L[x.loja_id]||(L[x.loja_id]={a:0,j:0,d:new Set()}), v=(+x.salao||0)+(+x.delivery||0), h=+x.hora;
+    if(h>=5&&h<17)o.a+=v;else o.j+=v; o.d.add(x.data)});
+  const ls=Object.keys(L); if(!ls.length) return null;
+  const dias=Math.max(...ls.map(k=>L[k].d.size)), ate=ls.flatMap(k=>[...L[k].d]).sort().at(-1);
+  ls.forEach(k=>{const o=L[k],n=o.d.size;o.ma=n?o.a/n:null;o.mj=n?o.j/n:null;o.n=n});
+  return {L,dias,ate,ma:sum(ls,k=>L[k].a)/dias,mj:sum(ls,k=>L[k].j)/dias};
+}
+function renderTurnos(){
+  const el=$('#gTurnos'); if(!el) return;
+  const M=S.mes, M1=addMes(M,-1);
+  if(!HORA_MESES.has(M)||!HORA_MESES.has(M1)){
+    el.innerHTML='<h3>Média por turno <small>carregando a venda por hora…</small></h3>';
+    if(!TURNO_LOAD) TURNO_LOAD=garantirHora(iniMes(M1),fimMes(M)).finally(()=>{TURNO_LOAD=null;if(S.tab==='geral'&&HORA_MESES.has(S.mes))renderTurnos()});
+    return;
+  }
+  const ids=OPER.map(l=>l.id), A=turnoAgg(M,ids), B=turnoAgg(M1,ids);
+  if(!A){el.innerHTML=`<h3>Média por turno <small>almoço e jantar</small></h3><div class="empty">Ainda sem venda por hora de dias fechados em ${mesTxt(M).toLowerCase()}.</div>`;return}
+  const sem=OPER.filter(l=>!A.L[l.id]).map(l=>l.nome);
+  const dl=(a,b)=>a!=null&&b?(a/b-1)*100:null;
+  const dTxt=d=>d==null?'':`<span class="tn-d ${d>=0?'up':'dn'}">${d>=0?'▲ +':'▼ −'}${nf1.format(Math.abs(d))}%</span>`;
+  const bloco=(k,nome,ico,cor)=>{
+    const m=A['m'+k], m1=B?B['m'+k]:null, d=dl(m,m1), tot=A.ma+A.mj;
+    const rows=OPER.filter(l=>A.L[l.id]).map(l=>({l,v:A.L[l.id]['m'+k],v1:B&&B.L[l.id]?B.L[l.id]['m'+k]:null})).sort((x,y)=>y.v-x.v), mx=Math.max(...rows.map(r=>r.v),1);
+    return `<div class="tn-b"><div class="tn-h"><span class="tn-i">${ico}</span>${nome}</div>
+      <div class="tn-v">${brlK(m)}<small>/dia</small></div>
+      <div class="sub">${nf0.format(m/tot*100)}% da venda do dia${m1?` · ${dTxt(d)} contra ${mesTxt(M1).toLowerCase()} (${brlK(m1)}/dia)`:''}</div>
+      <div class="tn-l">${rows.map(r=>`<div class="tn-r" title="${esc(r.l.nome)}: ${brl(r.v)} por dia no ${nome.toLowerCase()}${r.v1?` · ${mesTxt(M1).toLowerCase()}: ${brl(r.v1)}/dia`:''}"><span class="nm">${esc(r.l.nome)}</span><span class="meter"><i style="width:${r.v/mx*100}%;background:${cor}"></i></span><b>${brlK(r.v)}</b>${dTxt(dl(r.v,r.v1))||'<span></span>'}</div>`).join('')}</div></div>`;
+  };
+  el.innerHTML=`<h3>Média por turno <small>média por dia · ${A.dias} dia${A.dias===1?'':'s'} fechado${A.dias===1?'':'s'} de ${mesTxt(M).toLowerCase()}${A.ate?' até '+fmtD(A.ate).slice(0,5):''} · almoço até 16h59, jantar a partir das 17h${sem.length?' · sem '+sem.join(', ')+' (sem venda por hora)':''}</small></h3>
+    <div class="grid g2 tn">${bloco('a','Almoço','☀',C.gold)}${bloco('j','Jantar','☾',C.red)}</div>`;
+}
 function renderGeral(){
   renderOnboard();
   const M=S.mes, M1=addMes(M,-1), M2=addMes(M,-2), piso=pisoLoja();
@@ -55,6 +92,7 @@ function renderGeral(){
     kp(`Lojas acima de ${brlK(piso)}`,com.length?acima:null,'int',`de ${OPER.length} em operação${parcial?' · pela projeção do mês':''}${inaug.length?' · '+inaug.map(l=>l.nome+' em inauguração').join(', '):''}`,com.length?(acima===OPER.length?'ok':acima?'warn':'bad'):'')+
     kp('Indicadores na meta',totI?okI/totI*100:null,'pct1',totI?`${okI} de ${totI} indicadores com dado nas ${OPER.length} lojas`:'sem indicadores com dado no mês',totI?(okI/totI>=.8?'ok':okI/totI>=.5?'warn':'bad'):'',totI?okI/totI*100:null);
   animateKpis($('#geralKpis'));
+  renderTurnos();
 
   // faturamento por loja nos últimos 3 meses (mês em andamento pela projeção)
   const lb=m=>{const p=G.some(x=>{const g=m===M?x.g:m===M1?x.g1:x.g2;return g&&g.parcial});return mesTxt(m)+(p?' (projeção)':'')};

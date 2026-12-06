@@ -1460,3 +1460,18 @@ tr.ctg-atual td{background:rgba(242,179,61,.06)}
 .ag-sh{display:flex;flex-direction:column;gap:6px}
 .ag-sh-i{display:grid;grid-template-columns:36px 1fr auto;gap:10px;align-items:center;padding:8px;border-radius:10px;background:rgba(255,246,238,.04)}
 .ag-sh-i .av{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:rgba(229,48,63,.25);font-weight:700}
+
+/* média por turno (visão geral) */
+.tn{gap:18px}
+.tn-b{padding:4px 2px}
+.tn-h{display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--muted,#b9aa9e)}
+.tn-i{font-size:15px}
+.tn-v{font-size:27px;font-weight:750;letter-spacing:-.8px;margin-top:6px;font-variant-numeric:tabular-nums}
+.tn-v small{font-size:13px;font-weight:600;opacity:.65;margin-left:3px;letter-spacing:0}
+.tn-d{font-weight:650;font-variant-numeric:tabular-nums}.tn-d.up{color:#3fc58e}.tn-d.dn{color:#ff7a7a}
+.tn-l{margin-top:12px;display:grid;gap:8px}
+.tn-r{display:grid;grid-template-columns:110px 1fr 72px 70px;gap:10px;align-items:center;font-size:13px}
+.tn-r .nm{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tn-r .meter{height:6px;border-radius:9px;background:rgba(255,255,255,.08);overflow:hidden}
+.tn-r .meter i{display:block;height:100%;border-radius:9px}
+.tn-r b{text-align:right;font-variant-numeric:tabular-nums}.tn-r .tn-d{text-align:right;font-size:12px}
