@@ -87,7 +87,7 @@ FB.botao=function(){
   b=document.createElement('button'); b.id='fbEnviarIf'; b.textContent='Enviar ao Portal Fat Buddha';
   b.style.cssText='position:fixed;top:90px;right:28px;z-index:2147483647;padding:16px 22px;background:#e5303f;color:#fff;font:600 16px system-ui;border:0;border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.35);cursor:pointer';
   b.onclick=()=>{ if(!FB.pacote){b.textContent='Nada para enviar';return}
-    const w=window.open(PORTAL+'/#ponte'); if(!w){b.textContent='O navegador bloqueou a aba';return}
+    const w=window.open(PORTAL+'/?t='+Date.now()+'#ponte','fbponte'); if(!w){b.textContent='O navegador bloqueou a aba';return}
     b.textContent='Aguardando o portal…'; FB.resultado=null; FB.estado='enviando'; const t0=Date.now();
     const on=e=>{ if(e.origin!==PORTAL||!e.data||typeof e.data!=='object') return;
       if(e.data.tipo==='fb-pronto'){ w.postMessage({tipo:'fb-importar',fonte:FB.pacote.fonte||'colibri',p:FB.pacote},PORTAL); b.textContent='Gravando no portal…' }
