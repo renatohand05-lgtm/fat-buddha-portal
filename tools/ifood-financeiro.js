@@ -111,7 +111,9 @@ F.trocar=async function(nome){
   if(F.loja()===NOME[nome]) return true;
   [...document.querySelectorAll('button')].find(b=>/^Fat Buddha/.test(b.innerText.trim())).click(); await sl(1500);
   const tl=[...document.querySelectorAll('button,a,li,div,span')].filter(e=>e.innerText&&e.innerText.trim()==='Trocar loja').pop(); if(tl) tl.click(); await sl(3000);
-  const el=[...document.querySelectorAll('*')].filter(e=>e.children.length===0&&e.innerText&&e.innerText.trim()===nome).pop(); if(!el) throw new Error('loja '+nome+' não encontrada na lista'); el.click();
+  const acha=()=>[...document.querySelectorAll('*')].filter(e=>e.children.length===0&&e.innerText&&e.innerText.trim()===nome).pop();
+  let el=acha(); for(let i=0;i<8&&!el;i++){ document.querySelectorAll('*').forEach(x=>{if(x.scrollHeight>x.clientHeight+20&&getComputedStyle(x).overflowY!=='visible') x.scrollTop+=400}); await sl(600); el=acha() }
+  if(!el) throw new Error('loja '+nome+' não encontrada na lista'); el.scrollIntoView({block:'center'}); await sl(300); el.click();
   for(let i=0;i<20;i++){await sl(700); if(F.loja()===NOME[nome]) break} await sl(6000);
   if(F.loja()!==NOME[nome]) throw new Error('não trocou para '+nome); return true;
 };
