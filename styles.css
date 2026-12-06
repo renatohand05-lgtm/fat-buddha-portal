@@ -1421,3 +1421,4 @@ tr.ctg-atual td{background:rgba(242,179,61,.06)}
 .card.tela-cheia{position:fixed;inset:0;z-index:9999}
 .card:fullscreen h3,.card.tela-cheia h3{font-size:20px}
 .card:fullscreen .tbl-wrap,.card.tela-cheia .tbl-wrap{max-height:none;overflow:hidden}
+.card:fullscreen .tbl-wrap td,.card.tela-cheia .tbl-wrap td{padding-top:14px;padding-bottom:14px}
