@@ -1436,3 +1436,23 @@ tr.ctg-atual td{background:rgba(242,179,61,.06)}
 .es-g th.fer{background:#3a2a14;color:#f7cf7a}
 .es-fer-i{display:block;font-style:normal;font-size:11px;line-height:1}
 .fer-mk{font-size:11px;margin-left:4px;cursor:help}
+
+/* minha agenda */
+.ag-wrap{display:grid;grid-template-columns:minmax(0,2.1fr) minmax(280px,1fr);gap:16px;align-items:start}
+@media(max-width:1000px){.ag-wrap{grid-template-columns:1fr}}
+.ag-top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+.ag-nav{display:flex;align-items:center;gap:8px}.ag-nav b{min-width:150px;text-align:center;font-size:16px}
+.ag-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.ag-dh{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);text-align:center;padding:4px 0}
+.ag-c{min-height:92px;border-radius:10px;background:rgba(255,246,238,.035);border:1px solid var(--line);padding:6px;cursor:pointer;overflow:hidden;transition:background .15s}
+.ag-c:hover{background:rgba(255,246,238,.08)}.ag-c.vazio{background:transparent;border-color:transparent;cursor:default}
+.ag-c.hoje{border-color:rgba(229,48,63,.8)}.ag-c.sel{background:rgba(229,48,63,.14)}.ag-c.fer{background:rgba(247,207,122,.07)}
+.ag-n{font-weight:600;font-size:13px;margin-bottom:3px}.ag-c.hoje .ag-n{color:#ff6b74}
+.ag-f{font-size:10px;color:#f7cf7a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:2px}
+.ag-e{font-size:11px;border-left:3px solid;padding:1px 4px;margin-top:2px;border-radius:3px;background:rgba(0,0,0,.2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ag-e.feito,.ag-it.feito{opacity:.5;text-decoration:line-through}
+.ag-mais{font-size:10px;color:var(--muted);margin-top:2px}
+.ag-it{display:grid;grid-template-columns:4px 70px 1fr;gap:10px;align-items:start;padding:8px 6px;border-radius:8px;cursor:pointer}
+.ag-it:hover{background:rgba(255,246,238,.06)}.ag-it>i{width:4px;height:100%;min-height:30px;border-radius:2px}
+.ag-it-h{font-size:12px;color:var(--muted);padding-top:1px}.ag-it-t{display:flex;flex-direction:column;gap:2px}.ag-it-t small{color:var(--muted);font-size:11px}
+.ag-pd{font-size:11px;text-transform:capitalize;color:var(--muted);margin:8px 0 0 6px}
