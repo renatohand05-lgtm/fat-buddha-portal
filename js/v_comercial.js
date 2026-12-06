@@ -64,7 +64,7 @@ function renderTurnos(){
     return `<div class="tn-b"><div class="tn-h"><span class="tn-i">${ico}</span>${nome}</div>
       <div class="tn-v">${brlK(m)}<small>/dia</small></div>
       <div class="sub">${nf0.format(m/tot*100)}% da venda do dia${m1?` · ${dTxt(d)} contra ${mesTxt(M1).toLowerCase()} (${brlK(m1)}/dia)`:''}</div>
-      <div class="tn-l">${rows.map(r=>`<div class="tn-r" title="${esc(r.l.nome)}: ${brl(r.v)} por dia no ${nome.toLowerCase()}${r.v1?` · ${mesTxt(M1).toLowerCase()}: ${brl(r.v1)}/dia`:''}"><span class="nm">${esc(r.l.nome)}</span><span class="meter"><i style="width:${r.v/mx*100}%;background:${cor}"></i></span><b>${brlK(r.v)}</b>${dTxt(dl(r.v,r.v1))||'<span></span>'}</div>`).join('')}</div></div>`;
+      <div class="tn-l">${rows.map(r=>`<div class="tn-r" title="${esc(r.l.nome)}: ${brl(r.v)} por dia no ${nome.toLowerCase()}${r.v1?` · ${mesTxt(M1).toLowerCase()}: ${brl(r.v1)}/dia`:''}"><span class="nm">${esc(r.l.nome)}</span><span class="meter"><i style="width:${r.v/mx*100}%;background:${cor}"></i></span><b>R$ ${nf0.format(Math.round(r.v))}</b>${dTxt(dl(r.v,r.v1))||'<span></span>'}</div>`).join('')}</div></div>`;
   };
   el.innerHTML=`<h3>Média por turno <small>média por dia · ${A.dias} dia${A.dias===1?'':'s'} fechado${A.dias===1?'':'s'} de ${mesTxt(M).toLowerCase()}${A.ate?' até '+fmtD(A.ate).slice(0,5):''} · almoço até 16h59, jantar a partir das 17h${sem.length?' · sem '+sem.join(', ')+' (sem venda por hora)':''}</small></h3>
     <div class="grid g2 tn">${bloco('a','Almoço','☀',C.gold)}${bloco('j','Jantar','☾',C.red)}</div>`;

@@ -1470,7 +1470,7 @@ tr.ctg-atual td{background:rgba(242,179,61,.06)}
 .tn-v small{font-size:13px;font-weight:600;opacity:.65;margin-left:3px;letter-spacing:0}
 .tn-d{font-weight:650;font-variant-numeric:tabular-nums}.tn-d.up{color:#3fc58e}.tn-d.dn{color:#ff7a7a}
 .tn-l{margin-top:12px;display:grid;gap:8px}
-.tn-r{display:grid;grid-template-columns:110px 1fr 72px 70px;gap:10px;align-items:center;font-size:13px}
+.tn-r{display:grid;grid-template-columns:110px 1fr 86px 70px;gap:10px;align-items:center;font-size:13px}
 .tn-r .nm{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tn-r .meter{height:6px;border-radius:9px;background:rgba(255,255,255,.08);overflow:hidden}
 .tn-r .meter i{display:block;height:100%;border-radius:9px}
