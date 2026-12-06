@@ -45,6 +45,54 @@ function turnoAgg(m,ids){
   ls.forEach(k=>{const o=L[k],n=o.d.size;o.ma=n?o.a/n:null;o.mj=n?o.j/n:null;o.n=n});
   return {L,dias,ate,ma:sum(ls,k=>L[k].a)/dias,mj:sum(ls,k=>L[k].j)/dias};
 }
+/* hoje por turno: venda por hora de hoje (colibri_dado, rotina de hora em hora: Colibri/MyDash e iFood da Butantã) */
+let TURNO_HJ={t:0,d:null,ids:'',load:null};
+function turnoHojeCarrega(ids){
+  const k=ids.join(','), hj=isoHoje();
+  if(TURNO_HJ.d&&TURNO_HJ.ids===k&&TURNO_HJ.dia===hj&&Date.now()-TURNO_HJ.t<55000) return false;
+  if(TURNO_HJ.load) return true;
+  TURNO_HJ.load=sb.from('colibri_dado').select('loja_id,rel,x,atualizado_em').in('loja_id',ids).eq('data',hj).in('rel',['hora','canal_hora']).then(({data,error})=>{
+    TURNO_HJ.load=null; if(error) return;
+    const L={}; let hmax=-1, quando=0;
+    ids.forEach(id=>{const ch=(data||[]).find(r=>r.loja_id===id&&r.rel==='canal_hora'), hr=(data||[]).find(r=>r.loja_id===id&&r.rel==='hora'), src=ch||hr; if(!src) return;
+      quando=Math.max(quando,+new Date(src.atualizado_em));
+      const o=L[id]={a:0,j:0};
+      src.x.forEach(e=>{const h=+e[0], v=ch?(+e[1]||0)+(+e[2]||0)+(+e[3]||0)+(+e[4]||0):(+e[3]||0); if(v>0)hmax=Math.max(hmax,h); if(h>=5&&h<17)o.a+=v;else o.j+=v})});
+    TURNO_HJ={t:Date.now(),d:L,ids:k,dia:hj,hmax,quando,load:null};
+    if(S.tab==='geral') renderTurnos();
+  });
+  return true;
+}
+/* domingo (ou o dia da semana de hoje) normal: média das últimas 4 semanas, até a mesma hora */
+function turnoNormal(id,hmax){
+  const hj=isoHoje(), ds=[7,14,21,28].map(n=>addDia(hj,-n)), r={a:0,j:0,n:0};
+  ds.forEach(d=>{const hs=(S.db.vendas_hora||[]).filter(x=>!x.demo&&x.loja_id===id&&x.data===d); if(!hs.length) return; r.n++;
+    hs.forEach(x=>{const h=+x.hora, v=(+x.salao||0)+(+x.delivery||0); if(h<5) return; if(h>hmax) return; if(h<17)r.a+=v;else r.j+=v})});
+  return r.n?{a:r.a/r.n,j:r.j/r.n}:null;
+}
+function turnoHojeHtml(ids){
+  const T=TURNO_HJ; if(!T.d||T.dia!==isoHoje()) return '';
+  const ls=Object.keys(T.d); if(!ls.length) return '';
+  const hm=T.hmax, quando=new Date(T.quando).toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit'});
+  const dsem=['domingo','segunda','terça','quarta','quinta','sexta','sábado'][new Date(isoHoje()+'T12:00').getDay()];
+  const cmp=ls.map(id=>({id,n:turnoNormal(id,hm)})).filter(o=>o.n), semC=ls.filter(id=>!cmp.some(o=>o.id===id)).map(lojaNome);
+  // normal do dia inteiro (sem corte de hora) para dizer quanto costuma vir no turno
+  const cheio=ls.map(id=>turnoNormal(id,23)).filter(Boolean);
+  const box=(k,nome,ico,cor,ini)=>{
+    const v=sum(ls,id=>T.d[id][k]), vc=sum(cmp,o=>T.d[o.id][k]), nc=sum(cmp,o=>o.n[k]), full=sum(cheio,o=>o[k]);
+    const aberto=k==='a'?hm>=5:hm>=17, fechado=k==='a'&&hm>=17;
+    const st=!aberto?'ainda não começou':fechado?'turno fechado':'em andamento · até '+hm+'h59';
+    const d=aberto&&nc?(vc/nc-1)*100:null;
+    const sub=!aberto?`${dsem} normal no ${nome.toLowerCase()}: ${brlK(full)} · começa às ${ini}`:
+      `${d!=null?`<span class="tn-d ${d>=0?'up':'dn'}">${d>=0?'▲ +':'▼ −'}${nf1.format(Math.abs(d))}%</span> contra ${dsem} normal até ${Math.min(hm,k==='a'?16:23)}h59 (${brlK(nc)})`:''}${full?` · ${dsem} normal no turno todo: ${brlK(full)}`:''}`;
+    const lojas=ls.map(id=>({id,v:T.d[id][k]})).filter(o=>o.v>0).sort((x,y)=>y.v-x.v);
+    return `<div class="tn-hj" style="--c:${cor}"><div class="tn-h"><span class="tn-i">${ico}</span>${nome} de hoje<span class="tn-st">${st}</span></div>
+      <div class="tn-v">${aberto?'R$ '+nf0.format(Math.round(v)):'—'}</div><div class="sub">${sub}</div>
+      ${lojas.length?`<div class="tn-ch">${lojas.map(o=>`<span>${esc(lojaNome(o.id))} <b>R$ ${nf0.format(Math.round(o.v))}</b></span>`).join('')}</div>`:''}</div>`;
+  };
+  return `<div class="tn-hoje"><div class="tn-ht">Hoje · ${fmtD(isoHoje())} <small>atualizado às ${quando} · ${ls.length} loja${ls.length>1?'s':''}${semC.length?` · ${semC.join(', ')} fora da comparação (sem histórico por hora)`:''}</small></div>
+    <div class="grid g2 tn">${box('a','Almoço','☀',C.gold,'11h')}${box('j','Jantar','☾',C.red,'17h')}</div></div>`;
+}
 function renderTurnos(){
   const el=$('#gTurnos'); if(!el) return;
   const M=S.mes, M1=addMes(M,-1);
@@ -66,8 +114,11 @@ function renderTurnos(){
       <div class="sub">${nf0.format(m/tot*100)}% da venda do dia${m1?` · ${dTxt(d)} contra ${mesTxt(M1).toLowerCase()} (${brlK(m1)}/dia)`:''}</div>
       <div class="tn-l">${rows.map(r=>`<div class="tn-r" title="${esc(r.l.nome)}: ${brl(r.v)} por dia no ${nome.toLowerCase()}${r.v1?` · ${mesTxt(M1).toLowerCase()}: ${brl(r.v1)}/dia`:''}"><span class="nm">${esc(r.l.nome)}</span><span class="meter"><i style="width:${r.v/mx*100}%;background:${cor}"></i></span><b>R$ ${nf0.format(Math.round(r.v))}</b>${dTxt(dl(r.v,r.v1))||'<span></span>'}</div>`).join('')}</div></div>`;
   };
-  el.innerHTML=`<h3>Média por turno <small>média por dia · ${A.dias} dia${A.dias===1?'':'s'} fechado${A.dias===1?'':'s'} de ${mesTxt(M).toLowerCase()}${A.ate?' até '+fmtD(A.ate).slice(0,5):''} · almoço até 16h59, jantar a partir das 17h${sem.length?' · sem '+sem.join(', ')+' (sem venda por hora)':''}</small></h3>
+  el.innerHTML=`<h3>Almoço e jantar <small>${A.dias} dia${A.dias===1?'':'s'} fechado${A.dias===1?'':'s'} de ${mesTxt(M).toLowerCase()}${A.ate?' até '+fmtD(A.ate).slice(0,5):''} · almoço até 16h59, jantar a partir das 17h${sem.length?' · sem '+sem.join(', ')+' (sem venda por hora)':''}</small></h3>
+    ${turnoHojeHtml(ids)}
+    <div class="tn-ht">Média por dia no mês <small>${mesTxt(M).toLowerCase()}, dias fechados</small></div>
     <div class="grid g2 tn">${bloco('a','Almoço','☀',C.gold)}${bloco('j','Jantar','☾',C.red)}</div>`;
+  if(M===ymOf(isoHoje())) turnoHojeCarrega(OPER.map(l=>l.id));
 }
 function renderGeral(){
   renderOnboard();

@@ -179,7 +179,7 @@ async function liveRender(el, ids, canvasId){
 }
 function liveAtualizar(){
   if(S.tab==='loja'&&typeof mlSel!=='undefined'&&mlSel) liveRender($('#mlLive'),[mlSel],'cLiveL');
-  else if(S.tab==='geral') liveRender($('#gLive'),OPER.map(l=>l.id).filter(id=>P.veTudo||S.minhas.includes(id)),'cLiveG');
+  else if(S.tab==='geral'){liveRender($('#gLive'),OPER.map(l=>l.id).filter(id=>P.veTudo||S.minhas.includes(id)),'cLiveG');if(typeof renderTurnos==='function')renderTurnos()}
 }
 function liveLigar(){
   if(LIVE_CH||!P.papel||P.papel==='colaborador') return;
