@@ -207,7 +207,14 @@ if(MOVEL){
 
 /* Tela cheia de um quadro: qualquer botão [data-tela-cheia] abre o .card dele em tela cheia (Esc ou o botão fecha). */
 (function(){
-  const rot=()=>document.querySelectorAll('[data-tela-cheia]').forEach(b=>{const c=b.closest('.card');const on=document.fullscreenElement===c||c.classList.contains('tela-cheia');b.textContent=on?'✕ Sair da tela cheia':'⛶ Tela cheia'});
+  // em tela cheia a tabela é ajustada para caber inteira na tela (sem rolar para o lado)
+  const ajusta=()=>document.querySelectorAll('[data-tela-cheia]').forEach(b=>{const c=b.closest('.card'); if(!c) return; const on=document.fullscreenElement===c||c.classList.contains('tela-cheia');
+    c.querySelectorAll('.tbl-wrap table').forEach(t=>{t.style.zoom=''; if(!on) return; const w=t.closest('.tbl-wrap'); const cs=getComputedStyle(c);
+      const livreW=c.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight)-4;
+      const livreH=window.innerHeight-w.getBoundingClientRect().top-90;
+      const z=Math.min(livreW/t.scrollWidth, livreH>200?livreH/t.scrollHeight:9, 1.6); t.style.zoom=z.toFixed(3)})});
+  const rot=()=>{document.querySelectorAll('[data-tela-cheia]').forEach(b=>{const c=b.closest('.card');const on=document.fullscreenElement===c||c.classList.contains('tela-cheia');b.textContent=on?'✕ Sair da tela cheia':'⛶ Tela cheia'}); requestAnimationFrame(()=>requestAnimationFrame(ajusta))};
+  window.addEventListener('resize',()=>{if(document.fullscreenElement||document.querySelector('.card.tela-cheia')) ajusta()});
   document.addEventListener('click',e=>{const b=e.target.closest('[data-tela-cheia]'); if(!b) return; const c=b.closest('.card'); if(!c) return;
     if(document.fullscreenElement){document.exitFullscreen();return}
     if(c.classList.contains('tela-cheia')){c.classList.remove('tela-cheia');document.body.style.overflow='';rot();return}
