@@ -56,8 +56,8 @@ function turnoHojeCarrega(ids){
     const L={}; let hmax=-1, quando=0;
     ids.forEach(id=>{const ch=(data||[]).find(r=>r.loja_id===id&&r.rel==='canal_hora'), hr=(data||[]).find(r=>r.loja_id===id&&r.rel==='hora'), src=ch||hr; if(!src) return;
       quando=Math.max(quando,+new Date(src.atualizado_em));
-      const o=L[id]={a:0,j:0};
-      src.x.forEach(e=>{const h=+e[0], v=ch?(+e[1]||0)+(+e[2]||0)+(+e[3]||0)+(+e[4]||0):(+e[3]||0); if(v>0)hmax=Math.max(hmax,h); if(h>=5&&h<17)o.a+=v;else o.j+=v})});
+      const o=L[id]={a:0,j:0,h:{}};
+      src.x.forEach(e=>{const h=+e[0], v=ch?(+e[1]||0)+(+e[2]||0)+(+e[3]||0)+(+e[4]||0):(+e[3]||0); if(v>0)hmax=Math.max(hmax,h); o.h[h]=(o.h[h]||0)+v; if(h>=5&&h<17)o.a+=v;else o.j+=v})});
     TURNO_HJ={t:Date.now(),d:L,ids:k,dia:hj,hmax,quando,load:null};
     if(S.tab==='geral') renderTurnos();
   });
@@ -75,16 +75,19 @@ function turnoHojeHtml(ids){
   const ls=Object.keys(T.d); if(!ls.length) return '';
   const hm=T.hmax, quando=new Date(T.quando).toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit'});
   const dsem=['domingo','segunda','terça','quarta','quinta','sexta','sábado'][new Date(isoHoje()+'T12:00').getDay()];
-  const cmp=ls.map(id=>({id,n:turnoNormal(id,hm)})).filter(o=>o.n), semC=ls.filter(id=>!cmp.some(o=>o.id===id)).map(lojaNome);
+  // compara só até a última hora fechada (a hora corrente ainda está pela metade)
+  const hAgora=+new Date().toLocaleString('en-US',{timeZone:'America/Sao_Paulo',hour:'numeric',hour12:false})%24, hc=hm>=hAgora?hm-1:hm;
+  const ate=(id,k)=>sum(Object.entries(T.d[id].h).filter(([h])=>+h>=5&&+h<=hc&&(k==='a'?+h<17:+h>=17)),e=>e[1]);
+  const cmp=ls.map(id=>({id,n:turnoNormal(id,hc)})).filter(o=>o.n), semC=ls.filter(id=>!cmp.some(o=>o.id===id)).map(lojaNome);
   // normal do dia inteiro (sem corte de hora) para dizer quanto costuma vir no turno
   const cheio=ls.map(id=>turnoNormal(id,23)).filter(Boolean);
   const box=(k,nome,ico,cor,ini)=>{
-    const v=sum(ls,id=>T.d[id][k]), vc=sum(cmp,o=>T.d[o.id][k]), nc=sum(cmp,o=>o.n[k]), full=sum(cheio,o=>o[k]);
+    const v=sum(ls,id=>T.d[id][k]), vc=sum(cmp,o=>ate(o.id,k)), nc=sum(cmp,o=>o.n[k]), full=sum(cheio,o=>o[k]);
     const aberto=k==='a'?hm>=5:hm>=17, fechado=k==='a'&&hm>=17;
     const st=!aberto?'ainda não começou':fechado?'turno fechado':'em andamento · até '+hm+'h59';
-    const d=aberto&&nc?(vc/nc-1)*100:null;
+    const d=aberto&&nc&&hc>=(k==='a'?11:17)?(vc/nc-1)*100:null;
     const sub=!aberto?`${dsem} normal no ${nome.toLowerCase()}: ${brlK(full)} · começa às ${ini}`:
-      `${d!=null?`<span class="tn-d ${d>=0?'up':'dn'}">${d>=0?'▲ +':'▼ −'}${nf1.format(Math.abs(d))}%</span> contra ${dsem} normal até ${Math.min(hm,k==='a'?16:23)}h59 (${brlK(nc)})`:''}${full?` · ${dsem} normal no turno todo: ${brlK(full)}`:''}`;
+      `${d!=null?`<span class="tn-d ${d>=0?'up':'dn'}">${d>=0?'▲ +':'▼ −'}${nf1.format(Math.abs(d))}%</span> contra ${dsem} normal até ${Math.min(hc,k==='a'?16:23)}h59 (hoje ${brlK(vc)} × ${brlK(nc)}${semC.length?', sem '+semC.join(', '):''})`:''}${full?` · ${dsem} normal no turno todo: ${brlK(full)}`:''}`;
     const lojas=ls.map(id=>({id,v:T.d[id][k]})).filter(o=>o.v>0).sort((x,y)=>y.v-x.v);
     return `<div class="tn-hj" style="--c:${cor}"><div class="tn-h"><span class="tn-i">${ico}</span>${nome} de hoje<span class="tn-st">${st}</span></div>
       <div class="tn-v">${aberto?'R$ '+nf0.format(Math.round(v)):'—'}</div><div class="sub">${sub}</div>
