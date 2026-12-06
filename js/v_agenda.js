@@ -12,7 +12,9 @@ async function agCarregar(){
   const {data,error}=await sb.from('agenda_eventos').select('*').gte('inicio',agIso(ini)).lte('inicio',agIso(fim,'23:59')).order('inicio');
   if(error){toast('Não foi possível abrir a agenda: '+error.message);AG.ev=[];return}
   AG.ev=data||[]; AG.carregado=true;
+  try{const {data:cs}=await sb.rpc('agenda_compartilhados'); AG.quem=cs||[]; const {data:dn}=await sb.rpc('agenda_sou_dono'); AG.dono=dn===true}catch(e){AG.quem=AG.quem||[]}
 }
+const agQuemTxt=()=>{const ns=(AG.quem||[]).map(q=>q.user_id===(S.user&&S.user.id)?'você':(q.nome||q.email||'').split(' ')[0]);return ns.length?ns.join(', ').replace(/, ([^,]*)$/,' e $1'):'você'};
 const agDoDia = d => AG.ev.filter(e=>agDia(e.inicio)===d).sort((a,b)=>(b.dia_inteiro-a.dia_inteiro)||a.inicio.localeCompare(b.inicio));
 
 async function renderAgenda(){
@@ -32,7 +34,7 @@ async function renderAgenda(){
   box.innerHTML=`<div class="ag-wrap">
     <div class="card ag-cal">
       <div class="ag-top"><div class="ag-nav"><button class="btn sm" data-agm="-1">‹</button><b>${esc(mesLongo(AG.mes))}</b><button class="btn sm" data-agm="1">›</button><button class="btn sm" id="agHoje">Hoje</button></div>
-        <button class="btn pri" id="agNovo">+ Novo compromisso</button></div>
+        <span style="display:flex;gap:8px"><button class="btn" id="agComp" title="Quem vê e edita esta agenda">👥 Compartilhar</button><button class="btn pri" id="agNovo">+ Novo compromisso</button></span></div>
       <div class="ag-grid">${['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'].map(x=>`<div class="ag-dh">${x}</div>`).join('')}
         ${cel.map(d=>{if(!d) return '<div class="ag-c vazio"></div>';const es=agDoDia(d),fs=ferDe(d);
           return `<div class="ag-c ${d===hoje?'hoje':''} ${d===AG.dia?'sel':''} ${fs.some(f=>f.tipo!=='vespera'&&f.tipo!=='comemorativa')?'fer':''}" data-agd="${d}">
@@ -46,7 +48,7 @@ async function renderAgenda(){
         ${dSel.length?dSel.map(itemHtml).join(''):'<div class="small muted">Nada marcado neste dia.</div>'}</div>
       <div class="card mt"><h3>Próximos 7 dias <small>${prox.length} ${prox.length===1?'compromisso':'compromissos'}</small></h3>
         ${prox.length?prox.map(e=>`<div class="ag-pd">${new Date(agDia(e.inicio)+'T12:00').toLocaleDateString('pt-BR',{weekday:'short',day:'2-digit',month:'2-digit'})}</div>${itemHtml(e)}`).join(''):'<div class="small muted">Nenhum compromisso nos próximos 7 dias.</div>'}</div>
-      <p class="small muted mt">Agenda privada: só você e o Gabriel veem e editam.</p>
+      <p class="small muted mt">Agenda privada: só ${esc(agQuemTxt())} ${(AG.quem||[]).length>1?'veem e editam':'vê e edita'}.</p>
     </div></div>`;
   $$('#agCorpo [data-agm]').forEach(b=>b.onclick=()=>{AG.mes=addMes(AG.mes,+b.dataset.agm);AG.dia=AG.mes===ymOf(hoje)?hoje:AG.mes+'-01';renderAgenda()});
   $('#agHoje').onclick=()=>{AG.mes=ymOf(hoje);AG.dia=hoje;renderAgenda()};
@@ -54,6 +56,30 @@ async function renderAgenda(){
   $$('#agCorpo [data-ev]').forEach(c=>c.onclick=()=>agEditar(AG.ev.find(e=>e.id==c.dataset.ev)));
   $('#agNovo').onclick=()=>agEditar(null,AG.dia);
   $('#agNovoDia').onclick=()=>agEditar(null,AG.dia);
+  $('#agComp').onclick=agCompartilhar;
+  const sub=$('#pSub'); if(sub&&S.tab==='agenda') sub.textContent=`Agenda privada · só ${agQuemTxt()} ${(AG.quem||[]).length>1?'veem e editam':'vê e edita'}`;
+}
+
+async function agCompartilhar(){
+  const {data:cs}=await sb.rpc('agenda_compartilhados'); AG.quem=cs||[];
+  let us=[]; if(AG.dono){const {data}=await sb.rpc('agenda_usuarios'); us=data||[]}
+  const eu=S.user&&S.user.id;
+  modal(`<h3>Compartilhar a agenda <small><button class="btn sm" id="mX">Fechar</button></small></h3>
+    <p class="small muted" style="margin:-4px 0 12px">Quem está nesta lista vê e edita todos os compromissos. ${AG.dono?'Só você, como dono, escolhe quem entra e quem sai.':'Só o dono da agenda escolhe quem entra e quem sai.'}</p>
+    <div class="ag-sh">${AG.quem.map(q=>`<div class="ag-sh-i"><div class="av">${esc(((q.nome||q.email||'?').trim()[0]||'?').toUpperCase())}</div>
+      <div><b>${esc(q.nome||q.email||'')}</b>${q.user_id===eu?' <span class="small muted">(você)</span>':''}<div class="small muted">${q.dono?'Dono da agenda':'Pode ver e editar'}${q.email?' · '+esc(q.email):''}</div></div>
+      ${AG.dono&&!q.dono?`<button class="btn sm" data-agrm="${q.user_id}">Remover</button>`:''}</div>`).join('')}</div>
+    ${AG.dono?`<div class="form-row mt" style="grid-template-columns:1fr auto;align-items:end">
+      <label class="f">Compartilhar com<select class="inp" id="agUs"><option value="">Escolha uma pessoa do portal…</option>${us.map(u=>`<option value="${u.user_id}">${esc(u.nome||u.email)}${u.papel?' · '+esc(PAPEL_TXT[u.papel]||u.papel):''}</option>`).join('')}</select></label>
+      <button class="btn pri" id="agAdd">Compartilhar</button></div>
+      <p class="small muted">A pessoa precisa ter acesso ativo ao portal. A aba "Minha agenda" aparece para ela na próxima vez que entrar.</p>`:''}`,el=>{
+    el.querySelector('#mX').onclick=fecharModal;
+    const ad=el.querySelector('#agAdd'); if(ad) ad.onclick=async()=>{const uid=el.querySelector('#agUs').value;if(!uid){toast('Escolha uma pessoa.');return}
+      if(await dbw(sb.rpc('agenda_compartilhar',{uid,ligar:true}),'Agenda compartilhada.')!==null){AG.carregado=false;fecharModal();await renderAgenda();agCompartilhar()}};
+    el.querySelectorAll('[data-agrm]').forEach(b=>b.onclick=async()=>{const q=AG.quem.find(x=>x.user_id===b.dataset.agrm);
+      if(!confirm(`Tirar o acesso de ${q&&q.nome||'esta pessoa'} à agenda?`))return;
+      if(await dbw(sb.rpc('agenda_compartilhar',{uid:b.dataset.agrm,ligar:false}),'Acesso removido.')!==null){AG.carregado=false;fecharModal();await renderAgenda();agCompartilhar()}});
+  });
 }
 
 function agEditar(ev,dia){

@@ -1456,3 +1456,7 @@ tr.ctg-atual td{background:rgba(242,179,61,.06)}
 .ag-it:hover{background:rgba(255,246,238,.06)}.ag-it>i{width:4px;height:100%;min-height:30px;border-radius:2px}
 .ag-it-h{font-size:12px;color:var(--muted);padding-top:1px}.ag-it-t{display:flex;flex-direction:column;gap:2px}.ag-it-t small{color:var(--muted);font-size:11px}
 .ag-pd{font-size:11px;text-transform:capitalize;color:var(--muted);margin:8px 0 0 6px}
+
+.ag-sh{display:flex;flex-direction:column;gap:6px}
+.ag-sh-i{display:grid;grid-template-columns:36px 1fr auto;gap:10px;align-items:center;padding:8px;border-radius:10px;background:rgba(255,246,238,.04)}
+.ag-sh-i .av{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:rgba(229,48,63,.25);font-weight:700}
