@@ -45,7 +45,7 @@ async function evCarregar(){
     // custo unitário de um item da Cozinha: custo do insumo; sem ele, custo da ficha de produção ÷ rendimento
     const custoDe=cod=>{if(!cod)return null; const v=+custoItem[cod]; if(v) return v; const it=itens[cod]; if(it&&it.f!=null&&+custoFicha[it.f]) return +custoFicha[it.f]/(+(fid[it.f]||{}).r||1); return null};
     // contagens de estoque (planilhas ESTOQUE <LOJA>), valorizadas pelo custo atual da Cozinha
-    const cont2=contg.map(x=>{const cu=custoDe(x.cod), v=cu!=null?(+x.qtd||0)*(+x.fator||1)*cu:null; return {...x,custo:cu,valor:v,central:!!x.cod&&(x.cod.length<=3||x.cod==='200129')}});
+    const cont2=contg.map(x=>{const cu=custoDe(x.cod), f=+x.fator||1, v=cu!=null?(+x.qtd||0)*f*cu:null, qp=x.qtd_planilha!=null?+x.qtd_planilha:+x.qtd||0; return {...x,custo:cu,valor:v,valorPlan:cu!=null?qp*f*cu:null,ajustado:x.ajuste==='ajustado pelo EverLoja',central:!!x.cod&&(x.cod.length<=3||x.cod==='200129')}});
     return EV.c={res,comp,notas,per,central,prod,fichas,itens,fid,porNome,mapa,custoFicha,custoItem,custoDe,cont:cont2};
   })();
   return EV.carregando;
@@ -124,14 +124,16 @@ function evEstoqueHtml(c,A,ids,M,onde){
   const serHtml=ser.map(x=>`<div class="ev-dia ev-est" title="${fmtD(x.d)} · loja ${brl(x.loja)} · central ${brl(x.central)}"><div class="ev-cols ev-stack"><i class="s" style="height:${x.central/mx*100}%"></i><i class="c" style="height:${x.loja/mx*100}%"></i></div><span>${fmtD(x.d).slice(0,5)}${x.inv?'*':''}</span></div>`).join('');
   // itens: inicial × final, cobertura pelo consumo teórico
   const lojasE=E.lojas, dIs={}, dFs={}; E.det.forEach(d=>{dIs[d.id]=d.dI;dFs[d.id]=d.dF});
-  const it={}; c.cont.filter(x=>lojasE.includes(x.loja_id)&&(x.data===dIs[x.loja_id]||x.data===dFs[x.loja_id])).forEach(x=>{const k=x.cod||x.item; const o=it[k]||(it[k]={n:(c.itens[x.cod]||{}).n||x.item,cod:x.cod,u:(c.itens[x.cod]||{}).u||x.unidade,central:x.central,qi:0,qf:0,vi:0,vf:0}); const q=(+x.qtd||0)*(+x.fator||1);
+  const it={}; c.cont.filter(x=>lojasE.includes(x.loja_id)&&(x.data===dIs[x.loja_id]||x.data===dFs[x.loja_id])).forEach(x=>{const k=x.cod||x.item; const o=it[k]||(it[k]={n:(c.itens[x.cod]||{}).n||x.item,cod:x.cod,u:(c.itens[x.cod]||{}).u||x.unidade,central:x.central,qi:0,qf:0,vi:0,vf:0,aj:[]}); const q=(+x.qtd||0)*(+x.fator||1); if(x.ajustado) o.aj.push(`${fmtD(x.data).slice(0,5)}: planilha ${evQ((+x.qtd_planilha||0)*(+x.fator||1),o.u)} → EverLoja ${evQ(+x.qtd_everloja,o.u)}`);
     if(x.data===dIs[x.loja_id]){o.qi+=q;o.vi+=x.valor||0} if(x.data===dFs[x.loja_id]){o.qf+=q;o.vf+=x.valor||0}});
   const dias=Math.max(1,Math.min(diasNoMes(M),M===ymOf(isoHoje())?+isoHoje().slice(8)-1:diasNoMes(M)));
   const teoL=evAnalise(c,lojasE,M).teo;
+  const ajs=c.cont.filter(x=>lojasE.includes(x.loja_id)&&(x.data===dIs[x.loja_id]||x.data===dFs[x.loja_id])&&x.ajustado), ajImp=sum(ajs,x=>(x.valor||0)-(x.valorPlan||0)), conf=c.cont.filter(x=>lojasE.includes(x.loja_id)&&(x.data===dIs[x.loja_id]||x.data===dFs[x.loja_id])&&x.qtd_everloja!=null).length;
   const itl=Object.values(it).map(o=>{const t=o.cod?teoL[o.cod]||0:0; return {...o,dv:o.vf-o.vi,cob:t?o.qf/(t/dias):null,susp:(o.qi>0&&o.qf>o.qi*5&&o.vf>300)||(o.qf>0&&o.qi>o.qf*5&&o.vi>300)}}).sort((a,b)=>b.vf-a.vf);
   const susp=itl.filter(o=>o.susp);
   return `<div class="card mt"><h3>Estoque contado <small>planilhas de contagem · ${esc(lojasE.map(lojaNome).join(' e '))} · valorizado pelo custo atual da Cozinha</small></h3>
     ${semCont.length&&!EV.loja?`<p class="small muted">Sem contagens no portal: ${esc(semCont.map(lojaNome).join(', '))}. Para elas o CMV correto fica só com compras e central.</p>`:''}
+    ${conf?`<p class="small mt"><b>Contagens conferidas com o EverLoja:</b> ${conf} itens dos inventários têm a contagem lançada no EverLoja; ${ajs.length} estavam diferentes na planilha e foram ajustados pelo EverLoja (efeito de ${ajImp>=0?'+':'−'}${brl(Math.abs(ajImp))} no estoque). Onde o EverLoja não tem o item, vale a planilha.</p>`:''}
     ${E.ok?`<div class="tbl-wrap mt"><table class="ev-t"><thead><tr><th>Loja</th><th class="num">Estoque inicial</th><th class="num">Estoque final</th><th class="num">Compras (EverLoja)</th><th class="num">CMV da loja pelo estoque</th><th class="num">CMV com a central</th></tr></thead><tbody>${linhas}</tbody></table></div>
     <p class="small muted mt">CMV da loja = estoque inicial + compras − estoque final, só dos itens que a loja compra. CMV com a central = soma também a central lançada e a variação do estoque de produções da central (proteínas, molhos e sobremesas).</p>`
     :`<div class="empty">Falta o inventário do dia 1 de ${mesTxt(M).toLowerCase()} ou uma contagem depois dele para fechar o mês.</div>`}
@@ -142,7 +144,7 @@ function evEstoqueHtml(c,A,ids,M,onde){
     </div>
     <details class="ev-d mt"><summary><span class="ev-n"><b>Item a item</b> <span class="small muted">${itl.length} itens contados · inicial × final · cobertura em dias pelo consumo das fichas</span></span><span></span></summary>
       <div class="tbl-wrap" style="padding:0 10px 10px"><table class="ev-t"><thead><tr><th>Item</th><th class="num">Inicial</th><th class="num">Final</th><th class="num">Valor final</th><th class="num">Variação</th><th class="num">Cobertura</th></tr></thead><tbody>
-      ${itl.map(o=>`<tr><td>${esc(o.n)}${o.central?' <span class="tag">central</span>':''}${o.susp?' <span class="tag warn">conferir</span>':''}</td><td class="num">${evQ(o.qi,o.u)}</td><td class="num">${evQ(o.qf,o.u)}</td><td class="num">${o.vf?brl(o.vf):'—'}</td><td class="num">${o.dv?(o.dv>0?'+':'−')+brl(Math.abs(o.dv)):'—'}</td><td class="num">${o.cob!=null?nf0.format(o.cob)+' dias':'—'}</td></tr>`).join('')}
+      ${itl.map(o=>`<tr><td>${esc(o.n)}${o.central?' <span class="tag">central</span>':''}${o.aj.length?` <span class="tag ok" title="${esc(o.aj.join(' · '))}">ajustado pelo EverLoja</span><div class="small muted">${esc(o.aj.join(' · '))}</div>`:''}${o.susp?' <span class="tag warn">conferir</span>':''}</td><td class="num">${evQ(o.qi,o.u)}</td><td class="num">${evQ(o.qf,o.u)}</td><td class="num">${o.vf?brl(o.vf):'—'}</td><td class="num">${o.dv?(o.dv>0?'+':'−')+brl(Math.abs(o.dv)):'—'}</td><td class="num">${o.cob!=null?nf0.format(o.cob)+' dias':'—'}</td></tr>`).join('')}
       </tbody></table></div></details></div>`;
 }
 async function renderCmvEver(){
