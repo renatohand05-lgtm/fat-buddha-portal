@@ -8,22 +8,29 @@
 const EV = {mes:null, loja:'', c:null, carregando:null};
 const evNorm = s => String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase()
   .replace(/beringela/g,'berinjela').replace(/kiwpie/g,'kewpie').replace(/roisin/g,'hoisin')
-  .replace(/[·\-–]/g,' ').replace(/(\d)\s+g\b/g,'$1g').replace(/\s+/g,' ').trim().slice(0,30).trim();
+  .replace(/[·\-–]/g,' ').replace(/(\d)\s+g\b/g,'$1g').replace(/\s+/g,' ').trim();
+// o PDV corta o nome em 30 letras: sem nome exato, aceita a ficha que começa igual (se só uma começar assim)
+function evFicha(c,nome){const n=evNorm(nome); if(c.porNome[n]) return c.porNome[n]; if(String(nome).length<28||n.length<15) return null; const ks=Object.keys(c.porNome).filter(k=>k.startsWith(n)); return ks.length===1?c.porNome[ks[0]]:null}
 
 async function evCarregar(){
   if(EV.c) return EV.c; if(EV.carregando) return EV.carregando;
   EV.carregando=(async()=>{
     const desde=addMes(ymOf(isoHoje()),-5);
-    const q=async(t,f)=>{let out=[];for(let de=0;;de+=1000){let r=sb.from(t).select('*');if(f)r=f(r);const {data,error}=await r.range(de,de+999);if(error){console.warn(t,error.message);break}out=out.concat(data||[]);if(!data||data.length<1000)break}return out};
-    const [res,comp,per,cont,cust,prod]=await Promise.all([
+    const q=async(t,f,cols='*')=>{let out=[];for(let de=0;;de+=1000){let r=sb.from(t).select(cols);if(f)r=f(r);const {data,error}=await r.range(de,de+999);if(error){console.warn(t,error.message);break}out=out.concat(data||[]);if(!data||data.length<1000)break}return out};
+    const [res,comp,per,cont,cust,prodMd,prodCol]=await Promise.all([
       q('everloja_resumo'), P.gestor?q('everloja_compras',r=>r.gte('mes',desde)):Promise.resolve([]),
       q('everloja_perdas',r=>r.gte('data',iniMes(desde))),
       sb.from('cozinha_conteudo').select('chave,dados').then(r=>r.data||[]),
       P.gestor?sb.from('cozinha_custos').select('chave,dados').then(r=>r.data||[]):Promise.resolve([]),
-      q('mydash_produtos',r=>r.gte('periodo',desde).lte('periodo','9999-12').like('periodo','____-__'))]);
+      q('mydash_produtos',r=>r.gte('periodo',desde).lte('periodo','9999-12').like('periodo','____-__')),
+      q('colibri_dado',r=>r.eq('rel','prod').gte('data',iniMes(desde)).order('data'),'loja_id,data,x')]);
     const ct={}; cont.forEach(r=>ct[r.chave]=r.dados); const cu={}; cust.forEach(r=>cu[r.chave]=r.dados);
     const fichas=ct.fichas||[], itens=ct.itens||{}, fid={}; fichas.forEach(f=>fid[f.id]=f);
     const porNome={}; fichas.filter(f=>f.t==='a').forEach(f=>porNome[evNorm(f.n)]=f);
+    // saída de produtos: Colibri dia a dia (todos os itens) somado no mês; o MyDash (só a curva principal) completa onde o Colibri não tem
+    const agg={}; prodCol.forEach(r=>{const m=String(r.data).slice(0,7); (r.x||[]).forEach(([g,cod,nome,qt,v])=>{const k=r.loja_id+'|'+m+'|'+nome; const o=agg[k]||(agg[k]={loja_id:r.loja_id,periodo:m,produto:nome,grupo:g,qtd:0,valor:0,fonte:'colibri'}); o.qtd+=+qt||0; o.valor+=+v||0})});
+    const temCol=new Set(Object.values(agg).map(o=>o.loja_id+'|'+o.periodo));
+    const prod=Object.values(agg).concat(prodMd.filter(p=>!temCol.has(p.loja_id+'|'+p.periodo)).map(p=>({...p,fonte:'mydash'})));
     EV.carregando=null;
     return EV.c={res,comp,per,prod,fichas,itens,fid,porNome,custoFicha:cu.fichas||{},custoItem:cu.itens||{}};
   })();
@@ -47,14 +54,15 @@ function evAnalise(c,ids,mes){
   // saída de produtos (curva do mês) × fichas
   const prod=c.prod.filter(x=>ids.includes(x.loja_id)&&x.periodo===mes);
   let vProd=0,vFicha=0,custoTeo=0; const teo={}, semFicha={};
-  prod.forEach(p=>{const v=+p.valor||0, q=+p.qtd||0; vProd+=v; const f=c.porNome[evNorm(p.produto)];
+  prod.forEach(p=>{const v=+p.valor||0, q=+p.qtd||0; vProd+=v; const f=evFicha(c,p.produto);
     if(!f){semFicha[p.produto]=(semFicha[p.produto]||0)+v;return}
     vFicha+=v; const cf=+c.custoFicha[f.id]; if(cf) custoTeo+=cf*q; evExplode(f,q,teo,c)});
-  const lojasProd=new Set(prod.map(p=>p.loja_id));
+  const lojasProd=new Set(prod.map(p=>p.loja_id)), idsP=ids.filter(i=>lojasProd.has(i));
+  const vendasP=sum(idsP,id=>lojaStats(id,mes).fat||0), comprasP=sum(idsP,id=>{const r=c.res.find(x=>x.loja_id===id&&x.mes===mes);return r?+r.compras||0:sum(comp.filter(x=>x.loja_id===id),x=>+x.v_total||0)});
   // compras por insumo
   const porItem={}; comp.forEach(x=>{const k=x.cd_item; const o=porItem[k]||(porItem[k]={cod:k,nome:x.ds_item,um:x.um,grupo:x.grupo,q:0,v:0,forn:new Set()}); o.q+=+x.qtd_base||0; o.v+=+x.v_total||0; if(x.fornecedor)o.forn.add(x.fornecedor)});
   const porGrupo={}; res.forEach(r=>Object.entries(r.por_grupo||{}).forEach(([g,v])=>porGrupo[g]=(porGrupo[g]||0)+(+v||0)));
-  return {vendas,compras,cmvCompras:vendas?compras/vendas*100:null,custoTeo,cmvTeo:vendas&&custoTeo&&lojasProd.size===ids.length?custoTeo/vendas*100:null,
+  return {vendas,compras,cmvCompras:vendas?compras/vendas*100:null,custoTeo,cmvTeo:vendasP&&custoTeo?custoTeo/vendasP*100:null,cmvComprasP:vendasP?comprasP/vendasP*100:null,idsP,
     cobertura:vProd?vFicha/vProd*100:null,vProd,teo,porItem,porGrupo,semFicha,lojasProd,temCompras:!!res.length};
 }
 const evPct=v=>v==null?'—':nf1.format(v)+'%';
@@ -93,19 +101,19 @@ async function renderCmvEver(){
     <div class="card"><div class="rs-top">
       <label class="f" style="margin:0"><span>Loja</span><select class="inp" id="evLoja"><option value="">Rede (${lojas.length} lojas)</option>${optLojas(lojas,EV.loja)}</select></label>
       <label class="f" style="margin:0"><span>Mês</span><select class="inp" id="evMes">${meses.map(m=>`<option value="${m}" ${m===M?'selected':''}>${mesTxt(m)}${m===ymOf(isoHoje())?' (em andamento)':''}</option>`).join('')}</select></label>
-      <div class="small muted" style="margin-left:auto;max-width:520px">Fonte: EverLoja (compras por item e notas recebidas) · saída de produtos do PDV (Colibri, pelo MyDash) · fichas técnicas da Cozinha${quando?` · atualizado em ${new Date(quando).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}`:''}</div>
+      <div class="small muted" style="margin-left:auto;max-width:520px">Fonte: EverLoja (compras por item e notas recebidas) · saída de produtos do PDV (Colibri, dia a dia; MyDash onde faltar) · fichas técnicas da Cozinha${quando?` · atualizado em ${new Date(quando).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}`:''}</div>
     </div></div>
     <div class="grid g4 mt" id="evKpis">
       ${kp('Compras do mês',A.compras,'brl',`EverLoja${parcial?' · mês em andamento':''}${B.compras?` · ${mesTxt(M1).toLowerCase()}: ${brlK(B.compras)}`:''}`)}
       ${kp('CMV de compras',A.cmvCompras,'pct1',`compras ÷ venda de ${brlK(A.vendas)} · sem variação de estoque`,st(A.cmvCompras))}
-      ${kp('CMV teórico',A.cmvTeo,'pct1',A.cmvTeo!=null?`pratos vendidos × fichas · ${nf0.format(A.cobertura||0)}% da venda de produtos com ficha`:(A.lojasProd.size<ids.length?'falta a saída de produtos de '+ids.filter(i=>!A.lojasProd.has(i)).map(lojaNome).join(', '):'sem fichas com custo'),st(A.cmvTeo))}
-      ${kp('Diferença compras − teórico',A.cmvCompras!=null&&A.cmvTeo!=null?A.cmvCompras-A.cmvTeo:null,'pp','acima de zero: comprou mais do que as fichas consomem (estoque, perda ou porção maior)',A.cmvCompras!=null&&A.cmvTeo!=null?(A.cmvCompras-A.cmvTeo<=1?'ok':A.cmvCompras-A.cmvTeo<=3?'warn':'bad'):'')}
+      ${kp('CMV teórico',A.cmvTeo,'pct1',A.cmvTeo!=null?`pratos vendidos × fichas · ${nf0.format(A.cobertura||0)}% da venda de produtos com ficha${A.idsP.length<ids.length?' · sem '+ids.filter(i=>!A.lojasProd.has(i)).map(lojaNome).join(', ')+' (sem saída de produtos)':''}`:(A.idsP.length?'sem fichas com custo':'sem saída de produtos da loja no mês'),st(A.cmvTeo))}
+      ${(()=>{const d=A.cmvComprasP!=null&&A.cmvTeo!=null?A.cmvComprasP-A.cmvTeo:null;return kp('Diferença compras − teórico',d,'pp','acima de zero: comprou mais do que as fichas consomem (estoque, perda ou porção maior)'+(A.idsP.length<ids.length?' · mesmas lojas do teórico':''),d==null?'':d<=1?'ok':d<=3?'warn':'bad')})()}
     </div>
     ${!EV.loja?`<div class="card mt"><h3>Por loja <small>${mesTxt(M)}${parcial?' até hoje':''} · meta de CMV ${nf1.format(metaCmv)}%</small></h3><div class="tbl-wrap"><table>
       <thead><tr><th>Loja</th><th class="num">Compras</th><th class="num">Venda</th><th class="num">CMV de compras</th><th class="num">CMV teórico</th><th class="num">Diferença</th><th class="num">Perdas lançadas</th></tr></thead>
       <tbody>${linhasLoja.map(({l,a})=>{const d=a.cmvCompras!=null&&a.cmvTeo!=null?a.cmvCompras-a.cmvTeo:null;const np=c.per.filter(p=>p.loja_id===l.id&&ymOf(p.data||'')===M).length;
         return `<tr><td><b>${esc(l.nome)}</b></td><td class="num">${a.temCompras?brl(a.compras):'—'}</td><td class="num">${a.vendas?brl(a.vendas):'—'}</td><td class="num"><span class="tag ${st(a.cmvCompras)}">${evPct(a.cmvCompras)}</span></td><td class="num">${evPct(a.cmvTeo)}</td><td class="num">${d==null?'—':(d>0?'+':'')+nf1.format(d)+' p.p.'}</td><td class="num">${np||'—'}</td></tr>`}).join('')}</tbody></table></div>
-      <p class="small muted mt">O CMV de compras oscila com o ritmo de compra (uma compra grande no fim do mês sobe o número). Para o CMV real, entra a variação do estoque (contagem). O teórico usa a curva de produtos do mês (os mais vendidos de cada loja) e o custo atual das fichas.</p></div>`:''}
+      <p class="small muted mt">O CMV de compras oscila com o ritmo de compra (uma compra grande no fim do mês sobe o número). Para o CMV real, entra a variação do estoque (contagem). O teórico usa todos os produtos vendidos no mês (Colibri, dia a dia) e o custo atual das fichas. A Butantã não está no Colibri, então fica sem teórico.</p></div>`:''}
     <div class="grid g2 mt">
       <div class="card"><h3>Compras por grupo <small>${mesTxt(M)} · ${EV.loja?lojaNome(EV.loja):'rede'}</small></h3>
         ${grupos.length?`<div class="tbl-wrap"><table><thead><tr><th>Grupo</th><th class="num">Compras</th><th class="num">% das compras</th><th class="num">% da venda</th><th class="num">${mesTxt(M1)}</th></tr></thead><tbody>
