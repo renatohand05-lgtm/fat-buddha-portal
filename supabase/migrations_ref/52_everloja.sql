@@ -142,3 +142,18 @@ drop policy if exists cmc_upd on public.cmv_central;
 create policy cmc_upd on public.cmv_central for update to authenticated using (public.gestor()) with check (public.gestor());
 drop policy if exists cmc_del on public.cmv_central;
 create policy cmc_del on public.cmv_central for delete to authenticated using (public.gestor());
+
+-- contagens de estoque das lojas (planilhas ESTOQUE <LOJA> no Google Sheets: inventário do dia 1 e contagens semanais)
+-- qtd na unidade base da contagem; cod/fator ligam o item ao insumo ou produção da Cozinha para valorizar pelo custo atual.
+create table if not exists public.estoque_contagens (
+  loja_id text not null references public.lojas(id) on delete cascade,
+  data date not null,
+  aba text, inventario boolean not null default false,
+  secao text, item text not null, unidade text,
+  qtd numeric, cod text, fator numeric,
+  atualizado_em timestamptz not null default now(),
+  primary key (loja_id, data, item)
+);
+alter table public.estoque_contagens enable row level security;
+drop policy if exists ectg_sel on public.estoque_contagens;
+create policy ectg_sel on public.estoque_contagens for select to authenticated using (public.gestor());

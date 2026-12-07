@@ -1539,3 +1539,5 @@ tr.ctg-atual td{background:rgba(242,179,61,.06)}
   #cm-ever .ev-dias{height:130px;gap:2px}#cm-ever .ev-dia span{font-size:8.5px}
   #cm-ever .rs-top{flex-wrap:wrap}#cm-ever .rs-top label{flex:1 1 140px}
 }
+#cm-ever .ev-stack{flex-direction:column-reverse;align-items:stretch;justify-content:flex-start;gap:0}#cm-ever .ev-stack i{flex:none;border-radius:0}#cm-ever .ev-stack i.c{border-radius:3px 3px 0 0}
+#cm-ever .ev-est span{font-size:9.5px}#cm-ever .ev-susp{margin:6px 0 0 16px;display:flex;flex-direction:column;gap:3px}

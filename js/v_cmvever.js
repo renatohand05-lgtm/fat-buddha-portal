@@ -20,14 +20,15 @@ async function evCarregar(){
   EV.carregando=(async()=>{
     const desde=addMes(ymOf(isoHoje()),-5);
     const q=async(t,f,cols='*')=>{let out=[];for(let de=0;;de+=1000){let r=sb.from(t).select(cols);if(f)r=f(r);const {data,error}=await r.range(de,de+999);if(error){console.warn(t,error.message);break}out=out.concat(data||[]);if(!data||data.length<1000)break}return out};
-    const [res,comp,notas,per,central,cont,cust,prodMd,prodCol]=await Promise.all([
+    const [res,comp,notas,per,central,cont,cust,prodMd,prodCol,contg]=await Promise.all([
       q('everloja_resumo'), P.gestor?q('everloja_compras',r=>r.gte('mes',desde).order('id')):Promise.resolve([]),
       P.gestor?q('everloja_notas',r=>r.gte('mes',desde)):Promise.resolve([]),
       q('everloja_perdas',r=>r.gte('data',iniMes(desde))), q('cmv_central',r=>r.gte('mes',desde)),
       sb.from('cozinha_conteudo').select('chave,dados').then(r=>r.data||[]),
       P.gestor?sb.from('cozinha_custos').select('chave,dados').then(r=>r.data||[]):Promise.resolve([]),
       q('mydash_produtos',r=>r.gte('periodo',desde).lte('periodo','9999-12').like('periodo','____-__')),
-      q('colibri_dado',r=>r.eq('rel','prod').gte('data',iniMes(desde)).order('data'),'loja_id,data,x')]);
+      q('colibri_dado',r=>r.eq('rel','prod').gte('data',iniMes(desde)).order('data'),'loja_id,data,x'),
+      P.gestor?q('estoque_contagens',r=>r.gte('data',iniMes(addMes(desde,-1))).order('data')):Promise.resolve([])]);
     const ct={}; cont.forEach(r=>ct[r.chave]=r.dados); const cu={}; cust.forEach(r=>cu[r.chave]=r.dados);
     const fichas=ct.fichas||[], itens=ct.itens||{}, fid={}; fichas.forEach(f=>fid[f.id]=f);
     const porNome={}; fichas.filter(f=>f.t==='a').forEach(f=>porNome[evNorm(f.n)]=f);
@@ -40,7 +41,12 @@ async function evCarregar(){
     // de-para dos itens de compra do EverLoja para os insumos das fichas: {cd_everloja:[cod_ficha, fator para a unidade da ficha]}
     const mapa=ct.everloja_mapa||{};
     EV.carregando=null;
-    return EV.c={res,comp,notas,per,central,prod,fichas,itens,fid,porNome,mapa,custoFicha:cu.fichas||{},custoItem:cu.itens||{}};
+    const custoItem=cu.itens||{}, custoFicha=cu.fichas||{};
+    // custo unitário de um item da Cozinha: custo do insumo; sem ele, custo da ficha de produção ÷ rendimento
+    const custoDe=cod=>{if(!cod)return null; const v=+custoItem[cod]; if(v) return v; const it=itens[cod]; if(it&&it.f!=null&&+custoFicha[it.f]) return +custoFicha[it.f]/(+(fid[it.f]||{}).r||1); return null};
+    // contagens de estoque (planilhas ESTOQUE <LOJA>), valorizadas pelo custo atual da Cozinha
+    const cont2=contg.map(x=>{const cu=custoDe(x.cod), v=cu!=null?(+x.qtd||0)*(+x.fator||1)*cu:null; return {...x,custo:cu,valor:v,central:!!x.cod&&(x.cod.length<=3||x.cod==='200129')}});
+    return EV.c={res,comp,notas,per,central,prod,fichas,itens,fid,porNome,mapa,custoFicha,custoItem,custoDe,cont:cont2};
   })();
   return EV.carregando;
 }
@@ -77,10 +83,26 @@ function evAnalise(c,ids,mes){
   const porItem={}; comp.forEach(x=>{const mp=c.mapa[x.cd_item], k=mp?String(mp[0]):'ev:'+x.cd_item, fat=mp?(+mp[1]||1):1, it=mp?c.itens[k]:null;
     const o=porItem[k]||(porItem[k]={cod:k,nome:it?it.n:x.ds_item,um:it?it.u:x.um,grupo:x.grupo,sub:x.subgrupo,q:0,v:0,forn:new Set(),ev:new Set(),n:0}); o.q+=(+x.qtd_base||0)*fat; o.v+=+x.v_total||0; o.n++; o.ev.add(x.ds_item); if(x.fornecedor)o.forn.add(x.fornecedor)});
   const porGrupo={}; res.forEach(r=>Object.entries(r.por_grupo||{}).forEach(([g,v])=>porGrupo[g]=(porGrupo[g]||0)+(+v||0)));
-  const cmvCorreto=vendas&&lojasCompra.size?(compras+central)/vendas*100:null;
+  // estoque contado: inventário do dia 1 do mês (inicial) e do dia 1 do mês seguinte (final); mês em andamento usa a última contagem
+  const est=evEstoque(c,ids,mes);
+  const dEst=est.ok?(est.ei.loja-est.ef.loja)+(lojasCentral.size?(est.ei.central-est.ef.central):0):0;
+  const cmvCorreto=vendas&&lojasCompra.size?(compras+central+dEst)/vendas*100:null;
   return {vendas,compras,comprasTotal,central,lojasCentral,lojasCompra,cmvCompras:vendas&&lojasCompra.size?compras/vendas*100:null,cmvCorreto,
     custoTeo,cmvTeo:vendasP&&custoTeo?custoTeo/vendasP*100:null,cmvComprasP:vendasP?comprasP/vendasP*100:null,idsP,
-    cobertura:vProd?vFicha/vProd*100:null,vProd,teo,porItem,porGrupo,semFicha,lojasProd,pratos,gruposV,comp,temCompras:!!lojasCompra.size};
+    est,dEst,cobertura:vProd?vFicha/vProd*100:null,vProd,teo,porItem,porGrupo,semFicha,lojasProd,pratos,gruposV,comp,temCompras:!!lojasCompra.size};
+}
+function evEstoque(c,ids,mes){
+  const lojas=ids.filter(id=>c.cont.some(x=>x.loja_id===id)); if(!lojas.length) return {ok:false,lojas:[]};
+  const ini=iniMes(mes), prox=iniMes(addMes(mes,1));
+  const datas=id=>uniq(c.cont.filter(x=>x.loja_id===id).map(x=>x.data)).sort();
+  const soma=(id,d)=>{const L=c.cont.filter(x=>x.loja_id===id&&x.data===d);return {loja:sum(L.filter(x=>!x.central),x=>x.valor||0),central:sum(L.filter(x=>x.central),x=>x.valor||0),linhas:L}};
+  const ei={loja:0,central:0}, ef={loja:0,central:0}, det=[]; let ok=true, parcial=false;
+  lojas.forEach(id=>{const ds=datas(id); const dI=ds.includes(ini)?ini:null; let dF=ds.includes(prox)?prox:null;
+    if(!dF){const ult=ds.filter(d=>d>ini&&d<prox).pop(); if(ult){dF=ult;parcial=true}}
+    if(!dI||!dF){ok=false;return}
+    const a=soma(id,dI), b=soma(id,dF); ei.loja+=a.loja; ei.central+=a.central; ef.loja+=b.loja; ef.central+=b.central; det.push({id,dI,dF,a,b})});
+  const serie=uniq(c.cont.filter(x=>lojas.includes(x.loja_id)).map(x=>x.data)).sort().map(d=>({d,loja:sum(c.cont.filter(x=>lojas.includes(x.loja_id)&&x.data===d&&!x.central),x=>x.valor||0),central:sum(c.cont.filter(x=>lojas.includes(x.loja_id)&&x.data===d&&x.central),x=>x.valor||0),inv:c.cont.some(x=>lojas.includes(x.loja_id)&&x.data===d&&x.inventario)}));
+  return {ok:ok&&det.length===lojas.length,lojas,ei,ef,det,parcial,serie,completo:lojas.length===ids.length};
 }
 const evPct=v=>v==null||!isFinite(v)?'—':nf1.format(v)+'%';
 const evQ=(v,u)=>{if(v==null)return '—';u=String(u||'').toLowerCase();if(Math.abs(v)<1&&v!==0&&/^(kg|l|lt|litro)$/.test(u))return nf0.format(v*1000)+(u==='kg'?' g':' ml');return (Math.abs(v)>=100?nf0.format(v):Math.abs(v)<10?nf2.format(v).replace(/,?0+$/,''):nf1.format(v))+(u?' '+u:'')};
@@ -88,6 +110,41 @@ const evBar=(v,max,cls='')=>`<span class="ev-bar ${cls}"><i style="width:${max?M
 // custo: subir é ruim (vermelho); venda: subir é bom (passe bom=true)
 const evVar=(a,b,bom)=>a==null||!b?'':`<span class="ev-var ${(a>b)!==!!bom?'up':'dn'}">${a>b?'▲':'▼'} ${nf0.format(Math.abs(a/b-1)*100)}%</span>`;
 
+function evEstoqueHtml(c,A,ids,M,onde){
+  const E=A.est; if(!P.gestor) return '';
+  const semCont=ids.filter(i=>!E.lojas||!E.lojas.includes(i));
+  if(!E.lojas||!E.lojas.length) return `<div class="card mt"><h3>Estoque contado <small>${esc(onde)}</small></h3><div class="empty">Sem contagens de estoque no portal para ${esc(onde)}. Hoje entram as planilhas ESTOQUE BROOKLYN e ESTOQUE PERDIZES (inventário do dia 1 e contagens semanais).</div></div>`;
+  const ini=iniMes(M);
+  // por loja: inventário inicial, final e CMV da loja pelo estoque
+  const linhas=E.det.map(d=>{const comp=(c.res.find(x=>x.loja_id===d.id&&x.mes===M)||{}), cpr=+(comp.compras_cmv??comp.compras)||0, cen=(c.central.find(x=>x.loja_id===d.id&&x.mes===M)||{}).valor, v=lojaStats(d.id,M).fat||0;
+    const cmvL=cpr+d.a.loja-d.b.loja, cmvT=cen!=null?cmvL+(+cen)+d.a.central-d.b.central:null;
+    return `<tr><td><b>${esc(lojaNome(d.id))}</b><div class="small muted">${fmtD(d.dI).slice(0,5)} → ${fmtD(d.dF).slice(0,5)}${d.dF<iniMes(addMes(M,1))?' (última contagem)':''}</div></td><td class="num">${brl(d.a.loja)}<div class="small muted">central ${brlK(d.a.central)}</div></td><td class="num">${brl(d.b.loja)}<div class="small muted">central ${brlK(d.b.central)}</div></td><td class="num">${brl(cpr)}</td><td class="num"><b>${brl(cmvL)}</b><div class="small muted">${v?evPct(cmvL/v*100)+' da venda':''}</div></td><td class="num">${cmvT!=null?`<b>${brl(cmvT)}</b><div class="small muted">${v?evPct(cmvT/v*100):''}</div>`:'<span class="tag warn">lançar central</span>'}</td></tr>`}).join('');
+  // evolução das contagens (últimas 10)
+  const ser=(E.serie||[]).slice(-10), mx=Math.max(1,...ser.map(x=>x.loja+x.central));
+  const serHtml=ser.map(x=>`<div class="ev-dia ev-est" title="${fmtD(x.d)} · loja ${brl(x.loja)} · central ${brl(x.central)}"><div class="ev-cols ev-stack"><i class="s" style="height:${x.central/mx*100}%"></i><i class="c" style="height:${x.loja/mx*100}%"></i></div><span>${fmtD(x.d).slice(0,5)}${x.inv?'*':''}</span></div>`).join('');
+  // itens: inicial × final, cobertura pelo consumo teórico
+  const lojasE=E.lojas, dIs={}, dFs={}; E.det.forEach(d=>{dIs[d.id]=d.dI;dFs[d.id]=d.dF});
+  const it={}; c.cont.filter(x=>lojasE.includes(x.loja_id)&&(x.data===dIs[x.loja_id]||x.data===dFs[x.loja_id])).forEach(x=>{const k=x.cod||x.item; const o=it[k]||(it[k]={n:(c.itens[x.cod]||{}).n||x.item,cod:x.cod,u:(c.itens[x.cod]||{}).u||x.unidade,central:x.central,qi:0,qf:0,vi:0,vf:0}); const q=(+x.qtd||0)*(+x.fator||1);
+    if(x.data===dIs[x.loja_id]){o.qi+=q;o.vi+=x.valor||0} if(x.data===dFs[x.loja_id]){o.qf+=q;o.vf+=x.valor||0}});
+  const dias=Math.max(1,Math.min(diasNoMes(M),M===ymOf(isoHoje())?+isoHoje().slice(8)-1:diasNoMes(M)));
+  const teoL=evAnalise(c,lojasE,M).teo;
+  const itl=Object.values(it).map(o=>{const t=o.cod?teoL[o.cod]||0:0; return {...o,dv:o.vf-o.vi,cob:t?o.qf/(t/dias):null,susp:(o.qi>0&&o.qf>o.qi*5&&o.vf>300)||(o.qf>0&&o.qi>o.qf*5&&o.vi>300)}}).sort((a,b)=>b.vf-a.vf);
+  const susp=itl.filter(o=>o.susp);
+  return `<div class="card mt"><h3>Estoque contado <small>planilhas de contagem · ${esc(lojasE.map(lojaNome).join(' e '))} · valorizado pelo custo atual da Cozinha</small></h3>
+    ${semCont.length&&!EV.loja?`<p class="small muted">Sem contagens no portal: ${esc(semCont.map(lojaNome).join(', '))}. Para elas o CMV correto fica só com compras e central.</p>`:''}
+    ${E.ok?`<div class="tbl-wrap mt"><table class="ev-t"><thead><tr><th>Loja</th><th class="num">Estoque inicial</th><th class="num">Estoque final</th><th class="num">Compras (EverLoja)</th><th class="num">CMV da loja pelo estoque</th><th class="num">CMV com a central</th></tr></thead><tbody>${linhas}</tbody></table></div>
+    <p class="small muted mt">CMV da loja = estoque inicial + compras − estoque final, só dos itens que a loja compra. CMV com a central = soma também a central lançada e a variação do estoque de produções da central (proteínas, molhos e sobremesas).</p>`
+    :`<div class="empty">Falta o inventário do dia 1 de ${mesTxt(M).toLowerCase()} ou uma contagem depois dele para fechar o mês.</div>`}
+    <div class="grid g2 mt">
+      <div><div class="small muted" style="margin-bottom:6px">Valor do estoque em cada contagem (* inventário do dia 1)</div><div class="ev-dias">${serHtml}</div>
+        <div class="small muted mt"><span class="ev-sw c"></span> itens da loja &nbsp; <span class="ev-sw s"></span> produções da central</div></div>
+      <div>${susp.length?`<div class="small"><b>Conferir na planilha</b> · quantidades que mudaram mais de 5 vezes entre o inventário inicial e o final:</div><ul class="small ev-susp">${susp.slice(0,8).map(o=>`<li>${esc(o.n)}: ${evQ(o.qi,o.u)} → ${evQ(o.qf,o.u)}</li>`).join('')}</ul>`:'<div class="small muted">Nenhuma quantidade fora do padrão entre o inventário inicial e o final.</div>'}</div>
+    </div>
+    <details class="ev-d mt"><summary><span class="ev-n"><b>Item a item</b> <span class="small muted">${itl.length} itens contados · inicial × final · cobertura em dias pelo consumo das fichas</span></span><span></span></summary>
+      <div class="tbl-wrap" style="padding:0 10px 10px"><table class="ev-t"><thead><tr><th>Item</th><th class="num">Inicial</th><th class="num">Final</th><th class="num">Valor final</th><th class="num">Variação</th><th class="num">Cobertura</th></tr></thead><tbody>
+      ${itl.map(o=>`<tr><td>${esc(o.n)}${o.central?' <span class="tag">central</span>':''}${o.susp?' <span class="tag warn">conferir</span>':''}</td><td class="num">${evQ(o.qi,o.u)}</td><td class="num">${evQ(o.qf,o.u)}</td><td class="num">${o.vf?brl(o.vf):'—'}</td><td class="num">${o.dv?(o.dv>0?'+':'−')+brl(Math.abs(o.dv)):'—'}</td><td class="num">${o.cob!=null?nf0.format(o.cob)+' dias':'—'}</td></tr>`).join('')}
+      </tbody></table></div></details></div>`;
+}
 async function renderCmvEver(){
   const el=$('#cm-ever'); if(!el) return;
   if(!EV.c) el.innerHTML='<div class="card"><div class="empty">Carregando compras do EverLoja, saída de produtos e fichas técnicas…</div></div>';
@@ -172,7 +229,7 @@ async function renderCmvEver(){
     ${kp('Venda do mês',A.vendas,'brl',`${onde}${B.vendas?` · ${mesTxt(M1).toLowerCase()}: ${brlK(B.vendas)}`:''}`)}
     ${kp('Compras de mercadoria',A.compras,'brl',`insumos, embalagens e bebidas (EverLoja)${A.comprasTotal>A.compras?` · com limpeza e manutenção: ${brlK(A.comprasTotal)}`:''}`)}
     ${kp('Cozinha central',A.lojasCentral.size?A.central:null,'brl',faltaCentral.length?`falta lançar: ${faltaCentral.map(lojaNome).join(', ')}`:'proteínas e preparos vindos da FGLR',faltaCentral.length?'warn':'')}
-    ${kp('CMV correto',A.cmvCorreto,'pct1',faltaCentral.length?`sem a central de ${faltaCentral.length} loja(s): o número real é maior`:`(compras + central) ÷ venda · meta ${nf1.format(metaCmv)}%`,faltaCentral.length?'warn':st(A.cmvCorreto))}
+    ${kp('CMV correto',A.cmvCorreto,'pct1',(faltaCentral.length?`sem a central de ${faltaCentral.length} loja(s): o número real é maior`:`(compras + central ± estoque) ÷ venda · meta ${nf1.format(metaCmv)}%`)+(A.est.ok?` · estoque contado de ${A.est.lojas.map(lojaNome).join(' e ')} ${A.dEst>=0?'+':'−'} ${brlK(Math.abs(A.dEst))}`:''),faltaCentral.length?'warn':st(A.cmvCorreto))}
     ${kp('CMV teórico',A.cmvTeo,'pct1',A.cmvTeo!=null?`pratos vendidos × fichas · ${nf0.format(A.cobertura||0)}% da venda com ficha${A.idsP.length<ids.length?' · sem '+ids.filter(i=>!A.lojasProd.has(i)).map(lojaNome).join(', '):''}`:(A.idsP.length?'sem fichas com custo':'sem saída de produtos no mês'),'')}
     ${kp('Real − teórico',dif,'pp',dif==null?'precisa das compras e da saída de produtos':'acima de zero: comprou mais do que as fichas consomem',dif==null?'':dif<=1?'ok':dif<=3?'warn':'bad')}
   </div>
@@ -189,6 +246,7 @@ async function renderCmvEver(){
       return `<div class="ev-cenl"><b>${esc(l.nome)}</b>${P.gestor?`<input class="inp" type="number" step="0.01" min="0" inputmode="decimal" data-cen="${l.id}" value="${r?r.valor:''}" placeholder="R$ do mês"><input class="inp" data-ceno="${l.id}" value="${esc(r&&r.obs||'')}" placeholder="origem (ex.: nota da central)">`:`<span>${r?brl(r.valor):'—'}</span><span class="small muted">${esc(r&&r.obs||'')}</span>`}</div>`}).join('')}</div>
     ${P.gestor?'<div class="actions mt"><button class="btn" id="evCenSalvar">Salvar valores da central</button></div>':''}</div>
 
+  ${evEstoqueHtml(c,A,ids,M,onde)}
   ${P.gestor?`<div class="card mt"><h3>Entradas · o que está chegando <small>${mesTxt(M)} · ${esc(onde)} · por família, grupo e item</small></h3>
     <div class="ev-leg small muted"><span>Família</span><span>Total</span><span class="hm">% da venda</span><span class="hm">Peso</span><span class="hm">× ${mesTxt(M1).toLowerCase()}</span></div>
     ${arvoreHtml||`<div class="empty">${busca?'Nada encontrado nas compras.':'Sem compras no mês.'}</div>`}
