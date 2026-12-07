@@ -83,9 +83,10 @@ function evAnalise(c,ids,mes){
     cobertura:vProd?vFicha/vProd*100:null,vProd,teo,porItem,porGrupo,semFicha,lojasProd,pratos,gruposV,comp,temCompras:!!lojasCompra.size};
 }
 const evPct=v=>v==null||!isFinite(v)?'—':nf1.format(v)+'%';
-const evQ=(v,u)=>v==null?'—':(Math.abs(v)>=100?nf0.format(v):nf1.format(v))+(u?' '+String(u).toLowerCase():'');
+const evQ=(v,u)=>{if(v==null)return '—';u=String(u||'').toLowerCase();if(Math.abs(v)<1&&v!==0&&/^(kg|l|lt|litro)$/.test(u))return nf0.format(v*1000)+(u==='kg'?' g':' ml');return (Math.abs(v)>=100?nf0.format(v):Math.abs(v)<10?nf2.format(v).replace(/,?0+$/,''):nf1.format(v))+(u?' '+u:'')};
 const evBar=(v,max,cls='')=>`<span class="ev-bar ${cls}"><i style="width:${max?Math.max(1.5,Math.min(100,v/max*100)):0}%"></i></span>`;
-const evVar=(a,b)=>a==null||!b?'':`<span class="ev-var ${a>b?'up':'dn'}">${a>b?'▲':'▼'} ${nf0.format(Math.abs(a/b-1)*100)}%</span>`;
+// custo: subir é ruim (vermelho); venda: subir é bom (passe bom=true)
+const evVar=(a,b,bom)=>a==null||!b?'':`<span class="ev-var ${(a>b)!==!!bom?'up':'dn'}">${a>b?'▲':'▼'} ${nf0.format(Math.abs(a/b-1)*100)}%</span>`;
 
 async function renderCmvEver(){
   const el=$('#cm-ever'); if(!el) return;
@@ -209,7 +210,7 @@ async function renderCmvEver(){
   ${pr.length?`<div class="card mt"><h3>Pratos e produtos <small>${pr.length} vendidos · toque para ver a ficha</small></h3>
     <div class="ev-leg ev-legp small muted"><span>Produto</span><span>Qtd</span><span>Venda</span><span class="hm">Preço médio</span><span>CMV</span></div>
     <div class="ev-pr">${pr.slice(0,80).map(p=>{const pu=p.qtd?p.v/p.qtd:0, cmv=p.custo&&p.v?p.custo/(p.v*(1-EV_IMPOSTO))*100:null, b=prB[p.nome];
-      return `<details class="ev-d ev-prd"><summary><span class="ev-n"><b>${esc(p.nome)}</b><small class="muted">${esc(evCap(p.grupo))}${p.f?'':' · sem ficha'}</small></span><span class="num">${nf0.format(p.qtd)}${b&&b.qtd?` ${evVar(p.qtd,b.qtd)}`:''}</span><span class="num">${brl(p.v)}</span><span class="num hm">${pu?'R$ '+nf2.format(pu):'—'}</span><span class="num">${cmv!=null?`<span class="tag ${st(cmv)}">${evPct(cmv)}</span>`:'—'}</span></summary>
+      return `<details class="ev-d ev-prd"><summary><span class="ev-n"><b>${esc(p.nome)}</b><small class="muted">${esc(evCap(p.grupo))}${p.f?'':' · sem ficha'}</small></span><span class="num">${nf0.format(p.qtd)}${b&&b.qtd?` ${evVar(p.qtd,b.qtd,true)}`:''}</span><span class="num">${brl(p.v)}</span><span class="num hm">${pu?'R$ '+nf2.format(pu):'—'}</span><span class="num">${cmv!=null?`<span class="tag ${st(cmv)}">${evPct(cmv)}</span>`:'—'}</span></summary>
         ${p.f?`<div class="ev-pd"><div class="small muted">Custo por unidade: ${p.custo&&p.qtd?'R$ '+nf2.format(p.custo/p.qtd):'—'} · preço médio líquido: ${pu?'R$ '+nf2.format(pu*(1-EV_IMPOSTO)):'—'} · custo no mês: ${p.custo?brl(p.custo):'—'}</div>${P.gestor?fichaDet(p.f):''}</div>`:'<div class="ev-pd small muted">Sem ficha técnica cadastrada na Cozinha: fica fora do CMV teórico.</div>'}</details>`}).join('')}</div></div>`:''}
 
   ${P.gestor?`
