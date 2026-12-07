@@ -27,6 +27,8 @@ async function gdCarregar(force){
   const lojas={};(ls||[]).forEach(r=>lojas[r.loja_id]=r.dados);
   GD.snap={...s[0],lojas};
   try{const {data:ch}=await sb.from('ifood_cardapio').select('loja_id,data,resumo,atualizado_em').order('data',{ascending:false}).limit(400); GD.cardHist=ch||[]}catch(e){GD.cardHist=[]}
+  try{const {data:pz}=await sb.from('ifood_pausas').select('loja_id,data,item,categoria,preco').gte('data',addDia(isoHoje(),-30)).order('data',{ascending:false}).limit(3000); GD.pausas=pz||[]}catch(e){GD.pausas=[]}
+  try{const {data:rr}=await sb.from('rel_ruptura_itens').select('*').order('semana',{ascending:false}).limit(1000); GD.rupRel=rr||[]}catch(e){GD.rupRel=[]}
   try{const {data:cp}=await sb.from('ifood_campanhas').select('loja_id,periodo,fim,inicio,resumo,atualizado_em').order('fim',{ascending:false}).limit(600); GD.campHist=cp||[]}catch(e){GD.campHist=[]}
   try{const {data:fm}=await sb.from('ifood_financeiro_mes').select('loja_id,mes,dados,atualizado_em').order('mes',{ascending:false}).limit(600); GD.finHist=fm||[]}catch(e){GD.finHist=[]}
   GD.carregado=true;
@@ -86,6 +88,56 @@ function gdHealth(ids,w){
   return {score:ws?Math.round(parts.reduce((a,p)=>a+p[1]*p[2],0)/ws*100):null,parts,...c};
 }
 const gdNivel=s=>s==null?'neu':s>=75?'ok':s>=55?'warn':'bad';
+/* ---------- onde estou perdendo dinheiro no delivery (30 dias do iFood) ----------
+   pausas: cada leitura diária do cardápio com o item pausado conta 1 dia; venda/dia do item = faturamento dele em 30 dias ÷ 30
+           (se ficou pausado quase o mês todo, estima pelo peso do item nas outras lojas × faturamento desta loja)
+   cancelamentos: pedidos cancelados × ticket médio · loja fechada: horas fora do ar × venda por hora aberta */
+const gdNm=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/^promocao do dia!?\s*/,'').replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();
+const gdPausaIgnorar=p=>!p.preco||/desativad|controle/i.test(p.categoria||'')||/edite o nome/i.test(p.item||'');
+function gdPerdas(ids){
+  const lojas=Object.keys(GD.snap?GD.snap.lojas:{}), base={};
+  lojas.forEach(id=>{const L=gdL(id), k=(L.kpis||{}).d30||{}, ip={}; (L.itemPerformance||[]).forEach(x=>{const n=gdNm(x.name); ip[n]=(ip[n]||0)+(+x.gmv||0)}); base[id]={gmv:+k.gmv||0,orders:+k.orders||0,cancelled:+k.cancelled||0,ip}});
+  const share=(n,exc)=>{let g=0,t=0;lojas.filter(id=>id!==exc&&base[id].gmv>0).forEach(id=>{g+=base[id].ip[n]||0;t+=base[id].gmv});return t?g/t:0};
+  const ultDia=(GD.pausas||[]).reduce((a,p)=>p.data>a?p.data:a,'');
+  const itens=[];
+  ids.forEach(id=>{
+    const ps=(GD.pausas||[]).filter(p=>p.loja_id===id&&!gdPausaIgnorar(p)), por={};
+    ps.forEach(p=>{const n=gdNm(p.item); const o=por[n]||(por[n]={loja:id,item:p.item,cat:p.categoria,preco:+p.preco,dias:new Set(),agora:false}); if(String(p.item).length<String(o.item).length) o.item=p.item; o.dias.add(p.data); if(p.data===ultDia) o.agora=true});
+    const B=base[id]||{gmv:0,ip:{}}, vDia=B.gmv/30;
+    Object.entries(por).forEach(([n,o])=>{const own=B.ip[n]||0, sh=share(n,id), prox=sh*B.gmv;
+      // vendeu pouco no mês porque ficou pausado: usa o peso do item nas outras lojas
+      const usaProxy=own<prox*0.35&&prox>0, d30=usaProxy?prox:own, dia=d30/30, dias=o.dias.size;
+      itens.push({...o,dias,dia,peso:vDia?dia/vDia:null,perdido:dia*dias,proxy:usaProxy,semVenda:!d30})});
+  });
+  const porLoja=ids.map(id=>{const L=gdL(id), B=base[id]||{gmv:0,orders:0,cancelled:0}, its=itens.filter(i=>i.loja===id&&!i.semVenda);
+    const tk=B.orders-B.cancelled>0?B.gmv/(B.orders-B.cancelled):null, cr=L.cancelReasons||[], cTot=gdSum(cr,r=>r.count)||0, cLoja=gdSum(cr.filter(r=>r.merchant),r=>r.count)||0;
+    const canc=tk?B.cancelled*tk:0, cancLoja=cTot?canc*cLoja/cTot:null;
+    const av=(L.availability||[])[0]||{}, hAb=+av.openHours||0, pct=gdN(av.pct)?av.pct:null, hFech=pct!=null&&hAb?hAb*(1-pct):0, vHora=pct&&hAb?B.gmv/(hAb*pct):0;
+    const rel=(GD.rupRel||[]).filter(r=>r.loja_id===id), relSem=rel.length?rel.reduce((a,r)=>r.semana>a?r.semana:a,''):null, relV=sum(rel.filter(r=>r.semana===relSem),r=>+r.perda_rs||0);
+    const pausaDia=sum(its.filter(i=>i.agora),i=>i.dia);
+    return {id,gmv:B.gmv,pausa:sum(its,i=>i.perdido),pausaDia,nPausa:its.filter(i=>i.agora).length,canc,cancLoja,cancN:B.cancelled,hFech,fechado:hFech*vHora,pctAberta:pct,relSem,relV,
+      total:sum(its,i=>i.perdido)+canc+hFech*vHora}});
+  return {itens:itens.sort((a,b)=>b.perdido-a.perdido),porLoja,ultDia,dias:uniq((GD.pausas||[]).map(p=>p.data)).length};
+}
+function gdPerdasHtml(ids){
+  if(!GD.snap) return '';
+  const P_=gdPerdas(ids), tot=k=>sum(P_.porLoja,l=>l[k]||0), its=P_.itens.filter(i=>!i.semVenda), agora=its.filter(i=>i.agora).sort((a,b)=>b.dia-a.dia), mx=Math.max(1,...its.map(i=>i.perdido));
+  const gmv=tot('gmv'), pv=v=>gmv?` · ${gdPct(v/gmv)} do iFood`:'';
+  const linha=i=>`<tr><td>${esc(i.item)}${ids.length>1?` <span class="small muted">· ${esc(lojaNome(i.loja))}</span>`:''}<div class="small muted">${esc(i.cat||'')}${i.proxy?' · venda estimada pelas outras lojas':''}</div></td><td class="num">${brl(i.dia)}</td><td class="num">${gdPct(i.peso)}</td><td class="num">${i.dias} dia${i.dias>1?'s':''}${i.agora?' <span class="tag bad">pausado agora</span>':''}</td><td class="num"><b>${brl(i.perdido)}</b></td></tr>`;
+  const rel=P_.porLoja.filter(l=>l.relV>0);
+  return `<div class="card mt" id="gdPerdas"><h3>Onde estou perdendo dinheiro <small>iFood · últimos 30 dias · itens pausados, cancelamentos e loja fora do ar, em reais</small></h3>
+    <div class="grid g4" style="margin-bottom:12px">
+      ${gdCard('Itens pausados agora',brl(sum(agora,i=>i.dia)),'<span class="small muted">por dia</span>',`${agora.length} ite${agora.length===1?'m':'ns'} que vendem · já perdeu ${brl(tot('pausa'))} em ${P_.dias} dia${P_.dias===1?'':'s'} de leitura`)}
+      ${gdCard('Cancelamentos',brl(tot('canc')),'',`${gdInt(tot('cancN'))} pedidos${pv(tot('canc'))}${tot('cancLoja')?` · ${brl(tot('cancLoja'))} por motivo da loja`:''}`)}
+      ${gdCard('Loja fora do ar',brl(tot('fechado')),'',`${nf0.format(tot('hFech'))} h fechada no horário de funcionamento · estimado pela venda média por hora`)}
+      ${gdCard('Total na mesa',brl(tot('pausa')+tot('canc')+tot('fechado')),'',`soma das três frentes${pv(tot('pausa')+tot('canc')+tot('fechado'))}`)}
+    </div>
+    ${agora.length?`<h4>Pausados agora: quanto cada um tira por dia</h4><div class="gd-al" style="margin-top:8px">${agora.slice(0,8).map(i=>`<div class="gd-al-i ${i.peso>=0.03?'bad':'warn'}"><div><b>${esc(i.item)}</b>${ids.length>1?` · ${esc(lojaNome(i.loja))}`:''} <span class="tag">${brl(i.dia)}/dia</span></div><div class="small">Representa ${gdPct(i.peso)} da venda do iFood da loja${i.proxy?' (estimado pelas outras lojas, porque aqui ficou pausado quase o mês todo)':''}. Pausado em ${i.dias} das últimas ${P_.dias} leituras: ${brl(i.perdido)} que deixaram de entrar.</div><div class="small muted">→ Ver se falta insumo na loja ou na central e reativar no Portal do Parceiro assim que normalizar.</div></div>`).join('')}</div>`:''}
+    ${ids.length>1?`<div class="tbl-wrap mt">${gdTab([['Loja'],['Pausas','num'],['Pausado agora/dia','num'],['Cancelamentos','num'],['Fora do ar','num'],['Total','num'],['% do iFood','num']],P_.porLoja.slice().sort((a,b)=>b.total-a.total).map(l=>`<tr><td><b>${esc(lojaNome(l.id))}</b></td><td class="num">${brl(l.pausa)}</td><td class="num">${l.pausaDia?brl(l.pausaDia):'—'}</td><td class="num">${brl(l.canc)}</td><td class="num">${brl(l.fechado)}<div class="small muted">${l.pctAberta!=null?gdPct(l.pctAberta)+' aberta':''}</div></td><td class="num"><b>${brl(l.total)}</b></td><td class="num">${l.gmv?gdPct(l.total/l.gmv):'—'}</td></tr>`))}</div>`:''}
+    ${its.length?`<details class="mt"><summary class="small" style="cursor:pointer"><b>Todos os itens pausados</b> · ${its.length} com venda · ordenados pelo que já deixaram de faturar</summary><div class="tbl-wrap mt" style="max-height:420px;overflow:auto">${gdTab([['Item'],['Venda/dia','num'],['% da venda','num'],['Pausado','num'],['Deixou de faturar','num']],its.map(linha))}</div></details>`:''}
+    ${rel.length?`<p class="small mt">Relatório semanal de rupturas: ${rel.map(l=>`${esc(lojaNome(l.id))} ${brl(l.relV)} na semana de ${fmtD(l.relSem).slice(0,5)}`).join(' · ')}.</p>`:''}
+    <p class="small muted mt">O iFood não guarda histórico de pausa: ele começa na primeira leitura (${P_.ultDia?fmtD(P_.dias>1?uniq((GD.pausas||[]).map(p=>p.data)).sort()[0]:P_.ultDia):'—'}) e cada leitura do dia conta como um dia pausado. Itens em "Itens desativados - controle" e sem preço ficam de fora; itens pausados que não vendem em nenhuma loja também. Cancelamento em reais = pedidos cancelados × ticket médio; fora do ar = horas fechadas no horário × venda média por hora aberta.</p></div>`;
+}
 function gdAlertas(ids,w){
   const out=[];
   ids.forEach(id=>{
@@ -99,6 +151,8 @@ function gdAlertas(ids,w){
     const cat=(L.catalog||[])[0];
     if(cat&&(cat.pausedAddonGroups||[]).length){const g=cat.pausedAddonGroups;
       out.push({id,sev:'bad',tipo:'Cardápio',t:`${g.length} grupo${g.length>1?'s':''} de adicionais pausado${g.length>1?'s':''}`,why:g.slice(0,3).map(x=>`"${x.name}" (${x.items})`).join(', ')+(g.length>3?` e mais ${g.length-3}`:'')+'.',acao:'Reativar no Portal do Parceiro o que não estiver pausado de propósito.'})}
+    if(GD.pausas&&GD.pausas.length){const pz=gdPerdas([id]).itens.filter(i=>i.agora&&!i.semVenda).sort((a,b)=>b.dia-a.dia), pd=sum(pz,i=>i.dia), vd=((L.kpis||{}).d30||{}).gmv/30;
+      if(pz.length&&pd>0) out.push({id,sev:vd&&pd/vd>=0.05?'bad':'warn',tipo:'Pausas',t:`${pz.length} ite${pz.length>1?'ns':'m'} pausado${pz.length>1?'s':''}: ${brl(pd)} por dia`,why:pz.slice(0,3).map(i=>`${i.item} (${brl(i.dia)}/dia, ${gdPct(i.peso)} da venda)`).join(', ')+(pz.length>3?` e mais ${pz.length-3}.`:'.'),acao:'Ver se falta insumo na loja ou na central e reativar no Portal do Parceiro assim que normalizar.'})}
     const av=(L.availability||[])[0];
     if(av&&gdN(av.pct)&&av.pct<0.985) out.push({id,sev:av.pct<0.97?'bad':'warn',tipo:'Disponibilidade',t:`loja aberta ${gdPct(av.pct)} do horário`,why:gdN(av.closures)?`${gdInt(av.closures)} fechamentos em 30 dias (${gdInt(av.closedMinutes)} min fechada).`:'Fechamentos não detalhados.',acao:'Investigar fechamentos fora do horário e a conexão do gestor de pedidos.'});
   });
@@ -209,6 +263,7 @@ function gdIni(ids,w){
   ${gdAnual(ids,w)}
   <div class="grid g21 mt"><div class="card"><h3>Faturamento diário <small>período atual vs anterior, dia a dia</small></h3><div class="chart"><canvas id="cGdDia"></canvas></div></div>
     <div class="card"><h3>Semáforo das lojas <small>score de 0 a 100 e motivo</small></h3>${sem.map(s=>`<div class="gd-sem"><i class="gd-dot ${s.lv}"></i><div><b>${esc(lojaNome(s.id))}</b><div class="small muted">${esc(s.motivos[0]||'sem alerta')}</div></div><b class="gd-sem-n">${s.score??'—'}</b></div>`).join('')}</div></div>
+  ${gdPerdasHtml(ids)}
   <div class="card mt"><h3>O que fazer agora <small>${als.length} alerta${als.length===1?'':'s'} · regras de cancelamento, vendas, nota, cardápio e disponibilidade</small></h3>
     <div class="gd-al">${als.map(a=>`<div class="gd-al-i ${a.sev}"><div><span class="tag">${a.tipo}</span> <b>${esc(lojaNome(a.id))}: ${esc(a.t)}</b></div><div class="small">${esc(a.why)}</div><div class="small muted">→ ${esc(a.acao)}</div></div>`).join('')||'<div class="empty">Nenhum alerta no período.</div>'}</div></div>`;
 }
