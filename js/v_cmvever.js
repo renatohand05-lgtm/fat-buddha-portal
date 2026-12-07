@@ -29,7 +29,7 @@ async function evCarregar(){
       q('mydash_produtos',r=>r.gte('periodo',desde).lte('periodo','9999-12').like('periodo','____-__').order('loja_id').order('periodo').order('produto')),
       q('colibri_dado',r=>r.eq('rel','prod').gte('data',iniMes(desde)).order('data').order('loja_id'),'loja_id,data,x'),
       P.gestor?q('estoque_contagens',r=>r.gte('data',iniMes(addMes(desde,-1))).order('data').order('loja_id').order('item')):Promise.resolve([]),
-      q('central_envios',r=>r.gte('data',iniMes(desde)).order('loja_id').order('aba').order('produto'))]);
+      q('central_envios',r=>r.gte('data',iniMes(addMes(ymOf(isoHoje()),-12))).order('loja_id').order('aba').order('produto'))]);
     const ct={}; cont.forEach(r=>ct[r.chave]=r.dados); const cu={}; cust.forEach(r=>cu[r.chave]=r.dados);
     const fichas=ct.fichas||[], itens=ct.itens||{}, fid={}; fichas.forEach(f=>fid[f.id]=f);
     const porNome={}; fichas.filter(f=>f.t==='a').forEach(f=>porNome[evNorm(f.n)]=f);
@@ -120,7 +120,9 @@ function evCentralMap(nome){const n=String(nome||'').normalize('NFD').replace(/[
 // embalagem do envio → quantidade na unidade da Cozinha (kg/L ou unidades). Ex.: "Caixa c/ 20 pacotes c/ 500g" = 10 kg ou 20 un
 function evEmbalagem(emb,u,pad){const e=String(emb||'').toLowerCase().replace(/\./g,'').replace(',','.'); const ns=[...e.matchAll(/c\/\s*(\d+(?:\.\d+)?)/g)].map(m=>+m[1]);
   const w=e.match(/(\d+(?:\.\d+)?)\s*(kg|kilo|quilo|g|gr|gramas|ml|l|lt|litro)\b/); let kg=null; if(w){const v=+w[1]; kg=/^(g|gr|gramas|ml)$/.test(w[2])?v/1000:v}
-  const cont=ns.filter((x,i)=>!(w&&i===ns.length-1&&String(x)===w[1])); let un=cont.length?cont.reduce((a,b)=>a*b,1):null;
+  let cont=ns.filter((x,i)=>!(w&&i===ns.length-1&&String(x)===w[1]));
+  if(!w&&ns.length>=2&&ns[ns.length-1]>=50){kg=ns[ns.length-1]/1000; cont=ns.slice(0,-1)}   // "c/ 250" sem unidade = gramas
+  let un=cont.length?cont.reduce((a,b)=>a*b,1):null;
   if(/kg|^l$|lt|litro/i.test(u||'')){ if(kg!=null) return (un||1)*kg; return pad||null }
   if(un!=null) return un; return pad||(kg!=null?1:null)}
 const evPct=v=>v==null||!isFinite(v)?'—':nf1.format(v)+'%';
@@ -140,6 +142,11 @@ function evCentralHtml(c,ids,M,M1,onde,lojas){
     <div class="tbl-wrap"><table class="ev-t"><thead><tr><th>Loja</th><th class="num">Envios</th><th class="num">Valor recebido</th><th class="num">% da venda</th><th class="num hm">${mesTxt(M1)}</th></tr></thead><tbody>
     ${porLoja.map(o=>`<tr><td><b>${esc(o.l.nome)}</b></td><td class="num">${o.n}</td><td class="num"><b>${brl(o.v)}</b></td><td class="num">${o.venda?evPct(o.v/o.venda*100):'—'}</td><td class="num hm">${o.v1?brl(o.v1):'—'}</td></tr>`).join('')}</tbody></table></div>
     <div class="ev-forn mt">${pl.slice(0,16).map(o=>`<div class="ev-fr"><span class="ev-fn"><b>${esc(o.n)}</b><small class="muted">${nf0.format(o.cx)} caixa(s)/pacote(s) · ${evQ(o.q,o.u)}</small></span><span class="num">${brl(o.v)}</span>${evBar(o.v,mx)}</div>`).join('')}</div>
+    ${(()=>{const ms=uniq(c.env.map(x=>x.mes)).sort().slice(-8); const ls=lojas.filter(l=>ids.includes(l.id)&&c.env.some(x=>x.loja_id===l.id)); if(ms.length<2) return '';
+      const val=(l,m)=>sum(c.env.filter(x=>x.loja_id===l&&x.mes===m&&!x.fora),x=>x.valor||0);
+      return `<details class="ev-d mt"><summary><span class="ev-n"><b>Histórico da central</b> <span class="small muted">valor enviado por loja e mês · % da venda</span></span><span></span></summary><div class="tbl-wrap" style="padding:0 10px 10px"><table class="ev-t"><thead><tr><th>Mês</th>${ls.map(l=>`<th class="num">${esc(l.nome)}</th>`).join('')}<th class="num">Rede</th></tr></thead><tbody>
+      ${ms.slice().reverse().map(m=>{const t=sum(ls,l=>val(l.id,m)), vt=sum(ls,l=>lojaStats(l.id,m).fat||0); return `<tr><td>${mesTxt(m)}</td>${ls.map(l=>{const v=val(l.id,m), vd=lojaStats(l.id,m).fat||0; return `<td class="num">${v?brl(v):'—'}${v&&vd?`<div class="small muted">${evPct(v/vd*100)}</div>`:''}</td>`}).join('')}<td class="num"><b>${t?brl(t):'—'}</b>${t&&vt?`<div class="small muted">${evPct(t/vt*100)}</div>`:''}</td></tr>`}).join('')}
+      </tbody></table></div></details>`})()}
     <p class="small muted mt">Total da central no mês: ${brl(tot)}. Conta: quantidade enviada × itens por caixa (da coluna Embalagem) × custo atual da ficha na Cozinha.${fora.length?` Fora do CMV (comida da equipe, caixas): ${uniq(fora.map(x=>x.produto)).slice(0,6).map(esc).join(', ')}.`:''}${sem.length?` Sem custo ou sem ligação com a Cozinha: ${uniq(sem.map(x=>x.produto)).slice(0,8).map(esc).join(', ')}.`:''} Karaage sem embalagem na planilha: considerado pacote de 5 porções (0,85 kg).</p></div>`;
 }
 function evEstoqueHtml(c,A,ids,M,onde){
@@ -183,7 +190,7 @@ async function renderCmvEver(){
   const el=$('#cm-ever'); if(!el) return;
   if(!EV.c) el.innerHTML='<div class="card"><div class="empty">Carregando compras do EverLoja, saída de produtos e fichas técnicas…</div></div>';
   const c=await evCarregar();
-  const meses=uniq(c.res.map(r=>r.mes).concat(c.comp.map(r=>r.mes))).sort().reverse();
+  const meses=uniq(c.res.map(r=>r.mes).concat(c.comp.map(r=>r.mes)).concat(c.env.map(r=>r.mes))).sort().reverse();
   if(!meses.length){el.innerHTML=`<div class="card"><h3>Painel de CMV <small>entradas e saídas</small></h3><div class="empty">Ainda não há compras do EverLoja no portal. A leitura é feita pelo Claude na sessão do EverLoja (Consultas › Compras Por Item, DANFEs Recebidas e Perdas).</div></div>`;return}
   if(!EV.mes||!meses.includes(EV.mes)) EV.mes=meses.includes(S.mes)?S.mes:meses[0];
   const lojas=OPER.filter(l=>P.veTudo||P.gestor||S.minhas.includes(l.id));
