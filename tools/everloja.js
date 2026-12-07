@@ -34,7 +34,7 @@ F.consultar=async()=>{const b=[...main().querySelectorAll('button')].filter(b=>/
 // a tabela só desenha as linhas visíveis: rola meia tela por vez, espera desenhar e repete até ler todas
 F.grid=async()=>{const g=[...main().querySelectorAll('.MuiDataGrid-root')].find(visivel); if(!g) return {linhas:[],esperado:0}; const sc=g.querySelector('.MuiDataGrid-virtualScroller');
   const rc=+(g.querySelector('[role=grid]')||{getAttribute:()=>0}).getAttribute('aria-rowcount')||0, esperado=rc?rc-1:null; const out=new Map();
-  const le=()=>g.querySelectorAll('.MuiDataGrid-row[data-id]').forEach(r=>{const id=r.getAttribute('data-id'); if(out.has(id))return; const o={}; r.querySelectorAll('[data-field]').forEach(c=>{const f=c.getAttribute('data-field'); if(f&&!/__check__|actions/.test(f)) o[f]=c.innerText.trim()}); if(Object.values(o).some(v=>v)) out.set(id,o)});
+  const le=()=>g.querySelectorAll('.MuiDataGrid-row[data-id]').forEach(r=>{const id=r.getAttribute('data-id')+'#'+r.getAttribute('data-rowindex'); if(out.has(id))return; const o={}; r.querySelectorAll('[data-field]').forEach(c=>{const f=c.getAttribute('data-field'); if(f&&!/__check__|actions/.test(f)) o[f]=c.innerText.trim()}); if(Object.values(o).some(v=>v)) out.set(id,o)});
   for(let pass=0;pass<3&&(esperado==null||out.size<esperado);pass++){ sc.scrollTop=0; await sl(500);
     for(let k=0;k<2000;k++){ le(); if(sc.scrollTop+sc.clientHeight>=sc.scrollHeight-2){await sl(400); le(); break} sc.scrollTop+=Math.max(120,Math.floor(sc.clientHeight/2)); await sl(250)} }
   return {linhas:[...out.values()], esperado}};
