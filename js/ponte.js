@@ -14,12 +14,12 @@
       const b64=raw.replace(/-/g,'+').replace(/_/g,'/'), bin=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));
       const txt=await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
       const pk=JSON.parse(txt);
-      if(!['colibri','ifood_vendas'].includes(pk.fonte)) throw new Error('fonte não aceita');
+      if(!['colibri','ifood_vendas','everloja'].includes(pk.fonte)) throw new Error('fonte não aceita');
       for(let i=0;i<60&&!document.body;i++) await espera(200);
-      const it=(pk.p&&pk.p.itens)||[], lojas=[...new Set(it.map(x=>x.l))], dias=[...new Set(it.map(x=>x.d))].sort();
+      const it=(pk.p&&(pk.p.itens||(pk.p.blocos||[]).map(b=>({l:b.l,d:b.mes}))))||[], lojas=[...new Set(it.map(x=>x.l))], dias=[...new Set(it.map(x=>x.d))].sort();
       const box=document.createElement('div'); box.id='fbPonteBox';
       box.style.cssText='position:fixed;top:24px;left:50%;transform:translateX(-50%);z-index:2147483647;background:#1d1412;color:#f6e9dd;border:1px solid #e5303f;border-radius:14px;padding:18px 22px;font:500 14px system-ui;box-shadow:0 10px 40px rgba(0,0,0,.5);max-width:520px';
-      box.innerHTML=`<b style="font-size:16px">Importar dados do ${pk.fonte==='colibri'?'Colibri':'iFood'}</b><div style="margin:8px 0 14px;opacity:.85">${it.length} blocos · ${lojas.length} loja(s) · ${dias.length?dias[0].split('-').reverse().join('/')+(dias.length>1?' a '+dias.at(-1).split('-').reverse().join('/'):''):''}</div>
+      box.innerHTML=`<b style="font-size:16px">Importar dados do ${pk.fonte==='colibri'?'Colibri':pk.fonte==='everloja'?'EverLoja':'iFood'}</b><div style="margin:8px 0 14px;opacity:.85">${it.length} blocos · ${lojas.length} loja(s) · ${dias.length?dias[0].split('-').reverse().join('/')+(dias.length>1?' a '+dias.at(-1).split('-').reverse().join('/'):''):''}</div>
         <button id="fbPonteOk" style="background:#e5303f;color:#fff;border:0;border-radius:9px;padding:10px 18px;font:600 15px system-ui;cursor:pointer">Gravar no portal</button>
         <button id="fbPonteNo" style="background:transparent;color:#f6e9dd;border:1px solid #6e4c43;border-radius:9px;padding:10px 16px;font:500 14px system-ui;margin-left:8px;cursor:pointer">Cancelar</button><div id="fbPonteMsg" style="margin-top:10px"></div>`;
       document.body.appendChild(box);
@@ -59,6 +59,7 @@
     }
     if(fonte==='ifood'){const {data,error}=await sb.rpc('delivery_importar',{p}); if(error) throw new Error(error.message); return data}
     if(fonte==='financeiro'){const {data,error}=await sb.rpc('financeiro_importar',{p}); if(error) throw new Error(error.message); return data}
+    if(fonte==='everloja'){const {data,error}=await sb.rpc('everloja_importar',{p}); if(error) throw new Error(error.message); return data}
     if(fonte==='cardapio'){const {data,error}=await sb.rpc('cardapio_importar',{p}); if(error) throw new Error(error.message); return data}
     if(fonte==='delivery_upd'){const {data,error}=await sb.rpc('delivery_atualizar',{p}); if(error) throw new Error(error.message); return data}
     throw new Error('fonte desconhecida');
