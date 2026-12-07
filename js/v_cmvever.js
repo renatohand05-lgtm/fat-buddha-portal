@@ -110,6 +110,9 @@ function evSemanas(c){
     const segs=Object.keys(seg).sort(), val=d=>sum(c.cont.filter(x=>x.loja_id===id&&x.data===d),x=>x.valor||0);
     for(let i=0;i<segs.length-1;i++){
       const s=segs[i], s2=segs[i+1]; if(s2!==addDia(s,7)) continue;
+      // a semana só fecha quando já existe a contagem da segunda seguinte: assim a contagem final já foi conferida pelas vizinhas
+      // e as compras e envios da central da semana já entraram
+      if(!seg[addDia(s2,7)]) continue;
       const dI=seg[s], dF=seg[s2], fim=addDia(dF,-1), dentro=d=>d&&d>=dI&&d<=fim;
       const vendas=(lojaStatsPer(id,dI,fim)||{}).fat||0; if(!vendas) continue;
       const compras=sum(c.comp.filter(x=>x.loja_id===id&&dentro(x.data)&&ehCmv(x)),x=>+x.v_total||0);
@@ -132,10 +135,13 @@ async function evSincSemanas(){
     const mudou=novas.filter(n=>{const a=atual.find(x=>x.loja_id===n.loja_id&&x.semana===n.semana); return !a||a.demo||a.responsavel!==n.responsavel||['vendas','cmv_teorico','estoque_inicial','compras','estoque_final'].some(k=>Math.abs((+a[k]||0)-(+n[k]||0))>0.5)});
     // semana lançada à mão por alguém continua valendo: só atualiza as automáticas ou as de demonstração
     const up=mudou.filter(n=>{const a=atual.find(x=>x.loja_id===n.loja_id&&x.semana===n.semana); return !a||a.demo||a.responsavel===n.responsavel});
-    if(!up.length) return 0;
-    const {error}=await sb.from('cmv_contagens').upsert(up,{onConflict:'loja_id,semana'}); if(error){console.warn('cmv semanal',error.message);return 0}
+    // semanas automáticas que deixaram de fechar (ex.: contagem corrigida) saem da lista
+    const sobra=atual.filter(a=>a.responsavel==='Automático · EverLoja + central + contagens'&&!novas.some(n=>n.loja_id===a.loja_id&&n.semana===a.semana));
+    if(!up.length&&!sobra.length) return 0;
+    if(up.length){const {error}=await sb.from('cmv_contagens').upsert(up,{onConflict:'loja_id,semana'}); if(error){console.warn('cmv semanal',error.message);return 0}}
+    for(const a of sobra){const {error}=await sb.from('cmv_contagens').delete().eq('id',a.id); if(error) console.warn('cmv semanal',error.message)}
     await load(['cmv_contagens']); if(typeof cmSub!=='undefined'&&cmSub==='sem'&&$('#cm-sem')&&$('#cm-sem').classList.contains('on')) renderCMV();
-    return up.length}catch(e){console.warn('cmv semanal',e);return 0}})();
+    return up.length+sobra.length}catch(e){console.warn('cmv semanal',e);return 0}})();
   return EV_SINC;
 }
 function evEstoque(c,ids,mes){
