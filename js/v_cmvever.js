@@ -22,13 +22,13 @@ async function evCarregar(){
     const q=async(t,f,cols='*')=>{let out=[];for(let de=0;;de+=1000){let r=sb.from(t).select(cols);if(f)r=f(r);const {data,error}=await r.range(de,de+999);if(error){console.warn(t,error.message);break}out=out.concat(data||[]);if(!data||data.length<1000)break}return out};
     const [res,comp,notas,per,central,cont,cust,prodMd,prodCol,contg]=await Promise.all([
       q('everloja_resumo'), P.gestor?q('everloja_compras',r=>r.gte('mes',desde).order('id')):Promise.resolve([]),
-      P.gestor?q('everloja_notas',r=>r.gte('mes',desde)):Promise.resolve([]),
-      q('everloja_perdas',r=>r.gte('data',iniMes(desde))), q('cmv_central',r=>r.gte('mes',desde)),
+      P.gestor?q('everloja_notas',r=>r.gte('mes',desde).order('loja_id').order('numero').order('serie').order('fornecedor')):Promise.resolve([]),
+      q('everloja_perdas',r=>r.gte('data',iniMes(desde)).order('loja_id').order('numero')), q('cmv_central',r=>r.gte('mes',desde)),
       sb.from('cozinha_conteudo').select('chave,dados').then(r=>r.data||[]),
       P.gestor?sb.from('cozinha_custos').select('chave,dados').then(r=>r.data||[]):Promise.resolve([]),
-      q('mydash_produtos',r=>r.gte('periodo',desde).lte('periodo','9999-12').like('periodo','____-__')),
-      q('colibri_dado',r=>r.eq('rel','prod').gte('data',iniMes(desde)).order('data'),'loja_id,data,x'),
-      P.gestor?q('estoque_contagens',r=>r.gte('data',iniMes(addMes(desde,-1))).order('data')):Promise.resolve([])]);
+      q('mydash_produtos',r=>r.gte('periodo',desde).lte('periodo','9999-12').like('periodo','____-__').order('loja_id').order('periodo').order('produto')),
+      q('colibri_dado',r=>r.eq('rel','prod').gte('data',iniMes(desde)).order('data').order('loja_id'),'loja_id,data,x'),
+      P.gestor?q('estoque_contagens',r=>r.gte('data',iniMes(addMes(desde,-1))).order('data').order('loja_id').order('item')):Promise.resolve([])]);
     const ct={}; cont.forEach(r=>ct[r.chave]=r.dados); const cu={}; cust.forEach(r=>cu[r.chave]=r.dados);
     const fichas=ct.fichas||[], itens=ct.itens||{}, fid={}; fichas.forEach(f=>fid[f.id]=f);
     const porNome={}; fichas.filter(f=>f.t==='a').forEach(f=>porNome[evNorm(f.n)]=f);
