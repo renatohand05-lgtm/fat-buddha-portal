@@ -2,7 +2,7 @@
 let CM_TOL=1;
 function renderCMV(){
   CM_TOL=+(cfg('cmv_tol')??1)||1; try{const l=localStorage.getItem('fb_cmv_tol');if(l&&!P.gestor)CM_TOL=+l}catch(e){}
-  const regAll=S.db.cmv_contagens||[], reg=regAll.filter(r=>r.semana<=fimMes(S.mes)), sems=uniq(reg.map(r=>r.semana)).sort().slice(-12), last=sems.at(-1);
+  const regAll0=S.db.cmv_contagens||[], temReal=regAll0.some(r=>!r.demo), regAll=temReal?regAll0.filter(r=>!r.demo):regAll0, reg=regAll.filter(r=>r.semana<=fimMes(S.mes)), sems=uniq(reg.map(r=>r.semana)).sort().slice(-12), last=sems.at(-1);
   const lojas=LOJAS.map(l=>l.id).filter(id=>reg.some(r=>r.loja_id===id));
   const lw=reg.filter(r=>r.semana===last);
   const mc=METAS(null).find(m=>m.k==='cmv'), metaCmv=mc&&mc.meta!=null?mc.meta:21;

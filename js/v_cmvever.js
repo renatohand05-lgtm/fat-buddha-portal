@@ -53,7 +53,7 @@ async function evCarregar(){
     // central por loja e mês: soma dos envios valorizados; sem envios, vale o valor lançado à mão (cmv_central)
     const cenAgg={}; env.filter(x=>!x.fora&&x.valor!=null).forEach(x=>{const k=x.loja_id+'|'+x.mes; cenAgg[k]=(cenAgg[k]||0)+x.valor});
     const central=Object.entries(cenAgg).map(([k,v])=>{const [loja_id,mes]=k.split('|');return {loja_id,mes,valor:v,fonte:'envios'}}).concat(centralMan.filter(m=>!cenAgg[m.loja_id+'|'+m.mes]).map(m=>({...m,fonte:'manual'})));
-    return EV.c={res,comp,notas,per,central,centralMan,env,prod,fichas,itens,fid,porNome,mapa,custoFicha,custoItem,custoDe,cont:cont2};
+    return EV.c={res,comp,notas,per,central,centralMan,env,prod,prodDia:prodCol,fichas,itens,fid,porNome,mapa,custoFicha,custoItem,custoDe,cont:cont2};
   })();
   return EV.carregando;
 }
@@ -98,6 +98,45 @@ function evAnalise(c,ids,mes){
   return {vendas,compras,comprasTotal,central,lojasCentral,lojasCompra,cmvCompras:vendas&&lojasCompra.size?compras/vendas*100:null,cmvCorreto,
     custoTeo,cmvTeo:vendasP&&custoTeo?custoTeo/vendasP*100:null,cmvComprasP:vendasP?comprasP/vendasP*100:null,idsP,
     est,dEst,cobertura:vProd?vFicha/vProd*100:null,vProd,teo,porItem,porGrupo,semFicha,lojasProd,pratos,gruposV,comp,temCompras:!!lojasCompra.size};
+}
+// CMV semanal real (aba "CMV semanal"): de uma contagem de segunda (ou do domingo anterior) até a da segunda seguinte.
+// Compras do EverLoja pela data da nota + envios da central + estoque contado (loja e itens da central), vendas do dia a dia
+// e teórico pelas saídas do Colibri × custo das fichas. Grava em cmv_contagens (o que a aba CMV semanal lê).
+function evSemanas(c){
+  const out=[], wd=d=>new Date(d+'T12:00').getDay();
+  uniq(c.cont.map(x=>x.loja_id)).forEach(id=>{
+    const ds=uniq(c.cont.filter(x=>x.loja_id===id).map(x=>x.data)).sort(), seg={};
+    ds.forEach(d=>{const w=wd(d); const s=w===1?d:w===0?addDia(d,1):null; if(s&&(!seg[s]||w===1)) seg[s]=d});
+    const segs=Object.keys(seg).sort(), val=d=>sum(c.cont.filter(x=>x.loja_id===id&&x.data===d),x=>x.valor||0);
+    for(let i=0;i<segs.length-1;i++){
+      const s=segs[i], s2=segs[i+1]; if(s2!==addDia(s,7)) continue;
+      const dI=seg[s], dF=seg[s2], fim=addDia(dF,-1), dentro=d=>d&&d>=dI&&d<=fim;
+      const vendas=(lojaStatsPer(id,dI,fim)||{}).fat||0; if(!vendas) continue;
+      const compras=sum(c.comp.filter(x=>x.loja_id===id&&dentro(x.data)&&ehCmv(x)),x=>+x.v_total||0);
+      const central=sum(c.env.filter(x=>x.loja_id===id&&dentro(String(x.data))&&!x.fora),x=>x.valor||0);
+      if(!compras) continue; // semana sem compras do EverLoja carregadas: não dá para fechar o CMV
+      let custoTeo=0, vProd=0; c.prodDia.filter(r=>r.loja_id===id&&dentro(String(r.data))).forEach(r=>(r.x||[]).forEach(([g,cod,nome,qt,v])=>{vProd+=+v||0; const f=evFicha(c,nome), cf=f?+c.custoFicha[f.id]:0; if(cf) custoTeo+=cf*(+qt||0)}));
+      out.push({loja_id:id,semana:s,vendas:Math.round(vendas*100)/100,cmv_teorico:vProd?Math.round(custoTeo/vendas*1e4)/100:null,
+        estoque_inicial:Math.round(val(dI)*100)/100,compras:Math.round((compras+central)*100)/100,transf_entrada:0,transf_saida:0,devolucoes:0,
+        estoque_final:Math.round(val(dF)*100)/100,responsavel:'Automático · EverLoja + central + contagens',demo:false,
+        obs:`Contagens ${fmtD(dI).slice(0,5)} → ${fmtD(dF).slice(0,5)} · compras EverLoja ${brl(compras)} · cozinha central ${brl(central)}`});
+    }
+  });
+  return out;
+}
+let EV_SINC=null;
+async function evSincSemanas(){
+  if(!P.gestor) return; if(EV_SINC) return EV_SINC;
+  EV_SINC=(async()=>{try{
+    const c=await evCarregar(), novas=evSemanas(c), atual=S.db.cmv_contagens||[];
+    const mudou=novas.filter(n=>{const a=atual.find(x=>x.loja_id===n.loja_id&&x.semana===n.semana); return !a||a.demo||a.responsavel!==n.responsavel||['vendas','cmv_teorico','estoque_inicial','compras','estoque_final'].some(k=>Math.abs((+a[k]||0)-(+n[k]||0))>0.5)});
+    // semana lançada à mão por alguém continua valendo: só atualiza as automáticas ou as de demonstração
+    const up=mudou.filter(n=>{const a=atual.find(x=>x.loja_id===n.loja_id&&x.semana===n.semana); return !a||a.demo||a.responsavel===n.responsavel});
+    if(!up.length) return 0;
+    const {error}=await sb.from('cmv_contagens').upsert(up,{onConflict:'loja_id,semana'}); if(error){console.warn('cmv semanal',error.message);return 0}
+    await load(['cmv_contagens']); if(typeof cmSub!=='undefined'&&cmSub==='sem'&&$('#cm-sem')&&$('#cm-sem').classList.contains('on')) renderCMV();
+    return up.length}catch(e){console.warn('cmv semanal',e);return 0}})();
+  return EV_SINC;
 }
 function evEstoque(c,ids,mes){
   const lojas=ids.filter(id=>c.cont.some(x=>x.loja_id===id)); if(!lojas.length) return {ok:false,lojas:[]};

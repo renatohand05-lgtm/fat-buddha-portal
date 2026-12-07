@@ -19,6 +19,7 @@ function renderCmvTab(){
   $$('#tab-cmv > .ccs').forEach(s=>s.classList.toggle('on',s.id==='cm-'+cmSub));
   if(cmSub!=='cont'&&typeof ctgSalvarJa==='function') ctgSalvarJa();
   ({sem:renderCMV,cont:renderContLoja,ctl:renderControle,per:renderPerdas,prod:renderProducao,ever:renderCmvEver})[cmSub]();
+  if((cmSub==='sem'||cmSub==='ever')&&typeof evSincSemanas==='function') evSincSemanas();
 }
 
 /* ---------------- controle diário ---------------- */
