@@ -1,25 +1,29 @@
-/* ================= CMV · Compras e consumo (EverLoja × vendas × fichas técnicas) =================
-   Compras por item do EverLoja (everloja_compras / everloja_resumo), saída de produtos do PDV
-   (mydash_produtos, curva mensal por loja, vinda do Colibri pelo MyDash) e fichas técnicas
-   (cozinha_conteudo / cozinha_custos). Três leituras:
-   1. CMV de compras  = compras do mês ÷ venda do mês (sem a variação de estoque, por isso não é o CMV real)
-   2. CMV teórico     = Σ pratos vendidos × custo da ficha ÷ venda do mês
-   3. Insumo a insumo = consumo teórico (vendas × fichas, abrindo as produções intermediárias) × o que foi comprado */
-const EV = {mes:null, loja:'', c:null, carregando:null};
+/* ================= CMV · Painel de entradas e saídas (EverLoja × Colibri × fichas técnicas × cozinha central) =================
+   Entradas: compras por item do EverLoja (everloja_compras / everloja_notas / everloja_resumo) e o valor que a cozinha central
+             (FGLR) manda para cada loja (cmv_central, lançado pela gestão — as proteínas não passam pelo EverLoja da loja).
+   Saídas:   produtos vendidos no PDV (colibri_dado rel 'prod', dia a dia; MyDash onde faltar) × fichas técnicas (cozinha_conteudo / cozinha_custos).
+   CMV correto (de compras) = (compras de mercadoria da loja + central) ÷ venda do mês. Sem a variação de estoque (contagem), é o CMV de compras.
+   CMV teórico = Σ pratos vendidos × custo da ficha ÷ venda. Diferença = o que comprou a mais do que as fichas consomem. */
+const EV = {mes:null, loja:'', c:null, carregando:null, busca:'', fam:''};
 const evNorm = s => String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase()
   .replace(/beringela/g,'berinjela').replace(/kiwpie/g,'kewpie').replace(/roisin/g,'hoisin')
   .replace(/[·\-–]/g,' ').replace(/(\d)\s+g\b/g,'$1g').replace(/\s+/g,' ').trim();
 // o PDV corta o nome em 30 letras: sem nome exato, aceita a ficha que começa igual (se só uma começar assim)
 function evFicha(c,nome){const n=evNorm(nome); if(c.porNome[n]) return c.porNome[n]; if(String(nome).length<28||n.length<15) return null; const ks=Object.keys(c.porNome).filter(k=>k.startsWith(n)); return ks.length===1?c.porNome[ks[0]]:null}
+const EV_IMPOSTO = 0.084;   // preço do PDV é bruto: o CMV do prato é sobre a venda líquida (−8,4%)
+const ehCmv = x => /INSUMOS|EMBALAGENS|BEBIDAS|ALIMENTOS/.test(x.grande_grupo||'') && !/FUNCIONARIO/.test(x.grupo||'');
+const evCap = s => String(s||'').toLowerCase().replace(/^(mp|ma|na|s)-/,'').replace(/(^|[\s/(])([a-zà-ú])/g,(m,a,b)=>a+b.toUpperCase());
 
+function evInvalidar(){EV.c=null}
 async function evCarregar(){
   if(EV.c) return EV.c; if(EV.carregando) return EV.carregando;
   EV.carregando=(async()=>{
     const desde=addMes(ymOf(isoHoje()),-5);
     const q=async(t,f,cols='*')=>{let out=[];for(let de=0;;de+=1000){let r=sb.from(t).select(cols);if(f)r=f(r);const {data,error}=await r.range(de,de+999);if(error){console.warn(t,error.message);break}out=out.concat(data||[]);if(!data||data.length<1000)break}return out};
-    const [res,comp,per,cont,cust,prodMd,prodCol]=await Promise.all([
-      q('everloja_resumo'), P.gestor?q('everloja_compras',r=>r.gte('mes',desde)):Promise.resolve([]),
-      q('everloja_perdas',r=>r.gte('data',iniMes(desde))),
+    const [res,comp,notas,per,central,cont,cust,prodMd,prodCol]=await Promise.all([
+      q('everloja_resumo'), P.gestor?q('everloja_compras',r=>r.gte('mes',desde).order('id')):Promise.resolve([]),
+      P.gestor?q('everloja_notas',r=>r.gte('mes',desde)):Promise.resolve([]),
+      q('everloja_perdas',r=>r.gte('data',iniMes(desde))), q('cmv_central',r=>r.gte('mes',desde)),
       sb.from('cozinha_conteudo').select('chave,dados').then(r=>r.data||[]),
       P.gestor?sb.from('cozinha_custos').select('chave,dados').then(r=>r.data||[]):Promise.resolve([]),
       q('mydash_produtos',r=>r.gte('periodo',desde).lte('periodo','9999-12').like('periodo','____-__')),
@@ -30,15 +34,17 @@ async function evCarregar(){
     // saída de produtos: Colibri dia a dia (todos os itens) somado no mês; o MyDash (só a curva principal) completa onde o Colibri não tem
     const agg={}; prodCol.forEach(r=>{const m=String(r.data).slice(0,7); (r.x||[]).forEach(([g,cod,nome,qt,v])=>{const k=r.loja_id+'|'+m+'|'+nome; const o=agg[k]||(agg[k]={loja_id:r.loja_id,periodo:m,produto:nome,grupo:g,qtd:0,valor:0,fonte:'colibri'}); o.qtd+=+qt||0; o.valor+=+v||0})});
     const temCol=new Set(Object.values(agg).map(o=>o.loja_id+'|'+o.periodo));
-    const prod=Object.values(agg).concat(prodMd.filter(p=>!temCol.has(p.loja_id+'|'+p.periodo)).map(p=>({...p,fonte:'mydash'})));
-    EV.carregando=null;
+    const prod=Object.values(agg).concat(prodMd.filter(p=>!temCol.has(p.loja_id+'|'+p.periodo)).map(p=>({...p,grupo:p.categoria||p.grupo||'',fonte:'mydash'})));
+    // data de cada compra: vem da nota recebida
+    const dNota={}; notas.forEach(n=>dNota[n.loja_id+'|'+n.numero]=n.data); comp.forEach(x=>{if(!x.data) x.data=dNota[x.loja_id+'|'+x.nota]||null});
     // de-para dos itens de compra do EverLoja para os insumos das fichas: {cd_everloja:[cod_ficha, fator para a unidade da ficha]}
     const mapa=ct.everloja_mapa||{};
-    return EV.c={res,comp,per,prod,fichas,itens,fid,porNome,mapa,custoFicha:cu.fichas||{},custoItem:cu.itens||{}};
+    EV.carregando=null;
+    return EV.c={res,comp,notas,per,central,prod,fichas,itens,fid,porNome,mapa,custoFicha:cu.fichas||{},custoItem:cu.itens||{}};
   })();
   return EV.carregando;
 }
-// abre a ficha em insumos de compra (códigos do EverLoja), atravessando as produções intermediárias
+// abre a ficha em insumos de compra, atravessando as produções intermediárias (molhos, preparos)
 function evExplode(f,mult,acc,c,prof=0){
   if(!f||prof>6) return acc;
   const add=(cod,q)=>{const it=c.itens[cod], sub=it&&it.f!=null?c.fid[it.f]:null;
@@ -52,92 +58,195 @@ function evAnalise(c,ids,mes){
   const vendas=sum(ids,id=>lojaStats(id,mes).fat||0);
   const comp=c.comp.filter(x=>ids.includes(x.loja_id)&&x.mes===mes);
   const res=c.res.filter(x=>ids.includes(x.loja_id)&&x.mes===mes);
-  const ehCmv=x=>/INSUMOS|EMBALAGENS|BEBIDAS|ALIMENTOS/.test(x.grande_grupo||'')&&!/FUNCIONARIO/.test(x.grupo||'');
+  const lojasCompra=new Set(res.map(r=>r.loja_id).concat(comp.map(x=>x.loja_id)));
   const compras=res.length?sum(res,r=>+(r.compras_cmv??r.compras)||0):sum(comp.filter(ehCmv),x=>+x.v_total||0);
   const comprasTotal=res.length?sum(res,r=>+r.compras||0):sum(comp,x=>+x.v_total||0);
-  // saída de produtos (curva do mês) × fichas
+  const cen=c.central.filter(x=>ids.includes(x.loja_id)&&x.mes===mes), central=sum(cen,x=>+x.valor||0), lojasCentral=new Set(cen.map(x=>x.loja_id));
+  // saídas × fichas
   const prod=c.prod.filter(x=>ids.includes(x.loja_id)&&x.periodo===mes);
-  let vProd=0,vFicha=0,custoTeo=0; const teo={}, semFicha={};
-  prod.forEach(p=>{const v=+p.valor||0, q=+p.qtd||0; vProd+=v; const f=evFicha(c,p.produto);
-    if(!f){semFicha[p.produto]=(semFicha[p.produto]||0)+v;return}
-    vFicha+=v; const cf=+c.custoFicha[f.id]; if(cf) custoTeo+=cf*q; evExplode(f,q,teo,c)});
+  let vProd=0,vFicha=0,custoTeo=0; const teo={}, semFicha={}, pratos={}, gruposV={};
+  prod.forEach(p=>{const v=+p.valor||0, q=+p.qtd||0; vProd+=v; const f=evFicha(c,p.produto), g=p.grupo||'Outros';
+    const go=gruposV[g]||(gruposV[g]={g,qtd:0,v:0,custo:0,vf:0}); go.qtd+=q; go.v+=v;
+    const k=f?'f'+f.id:'n'+p.produto, o=pratos[k]||(pratos[k]={nome:f?f.n:p.produto,grupo:g,f,qtd:0,v:0,custo:null}); o.qtd+=q; o.v+=v;
+    if(!f){if(v>0)semFicha[p.produto]=(semFicha[p.produto]||0)+v;return}
+    vFicha+=v; go.vf+=v; const cf=+c.custoFicha[f.id]; if(cf){custoTeo+=cf*q; go.custo+=cf*q; o.custo=(o.custo||0)+cf*q} evExplode(f,q,teo,c)});
   const lojasProd=new Set(prod.map(p=>p.loja_id)), idsP=ids.filter(i=>lojasProd.has(i));
-  const vendasP=sum(idsP,id=>lojaStats(id,mes).fat||0), comprasP=sum(idsP,id=>{const r=c.res.find(x=>x.loja_id===id&&x.mes===mes);return r?+(r.compras_cmv??r.compras)||0:sum(comp.filter(x=>x.loja_id===id&&ehCmv(x)),x=>+x.v_total||0)});
-  // compras por insumo
+  const vendasP=sum(idsP,id=>lojaStats(id,mes).fat||0);
+  const comprasP=sum(idsP,id=>{const r=c.res.find(x=>x.loja_id===id&&x.mes===mes);return (r?+(r.compras_cmv??r.compras)||0:sum(comp.filter(x=>x.loja_id===id&&ehCmv(x)),x=>+x.v_total||0))+sum(cen.filter(x=>x.loja_id===id),x=>+x.valor||0)});
+  // compras por insumo (com o de-para para os insumos das fichas)
   const porItem={}; comp.forEach(x=>{const mp=c.mapa[x.cd_item], k=mp?String(mp[0]):'ev:'+x.cd_item, fat=mp?(+mp[1]||1):1, it=mp?c.itens[k]:null;
-    const o=porItem[k]||(porItem[k]={cod:k,nome:it?it.n:x.ds_item,um:it?it.u:x.um,grupo:x.grupo,q:0,v:0,forn:new Set(),ev:new Set()}); o.q+=(+x.qtd_base||0)*fat; o.v+=+x.v_total||0; o.ev.add(x.ds_item); if(x.fornecedor)o.forn.add(x.fornecedor)});
+    const o=porItem[k]||(porItem[k]={cod:k,nome:it?it.n:x.ds_item,um:it?it.u:x.um,grupo:x.grupo,sub:x.subgrupo,q:0,v:0,forn:new Set(),ev:new Set(),n:0}); o.q+=(+x.qtd_base||0)*fat; o.v+=+x.v_total||0; o.n++; o.ev.add(x.ds_item); if(x.fornecedor)o.forn.add(x.fornecedor)});
   const porGrupo={}; res.forEach(r=>Object.entries(r.por_grupo||{}).forEach(([g,v])=>porGrupo[g]=(porGrupo[g]||0)+(+v||0)));
-  return {vendas,compras,comprasTotal,cmvCompras:vendas?compras/vendas*100:null,custoTeo,cmvTeo:vendasP&&custoTeo?custoTeo/vendasP*100:null,cmvComprasP:vendasP?comprasP/vendasP*100:null,idsP,
-    cobertura:vProd?vFicha/vProd*100:null,vProd,teo,porItem,porGrupo,semFicha,lojasProd,temCompras:!!res.length};
+  const cmvCorreto=vendas&&lojasCompra.size?(compras+central)/vendas*100:null;
+  return {vendas,compras,comprasTotal,central,lojasCentral,lojasCompra,cmvCompras:vendas&&lojasCompra.size?compras/vendas*100:null,cmvCorreto,
+    custoTeo,cmvTeo:vendasP&&custoTeo?custoTeo/vendasP*100:null,cmvComprasP:vendasP?comprasP/vendasP*100:null,idsP,
+    cobertura:vProd?vFicha/vProd*100:null,vProd,teo,porItem,porGrupo,semFicha,lojasProd,pratos,gruposV,comp,temCompras:!!lojasCompra.size};
 }
-const evPct=v=>v==null?'—':nf1.format(v)+'%';
+const evPct=v=>v==null||!isFinite(v)?'—':nf1.format(v)+'%';
 const evQ=(v,u)=>v==null?'—':(Math.abs(v)>=100?nf0.format(v):nf1.format(v))+(u?' '+String(u).toLowerCase():'');
+const evBar=(v,max,cls='')=>`<span class="ev-bar ${cls}"><i style="width:${max?Math.max(1.5,Math.min(100,v/max*100)):0}%"></i></span>`;
+const evVar=(a,b)=>a==null||!b?'':`<span class="ev-var ${a>b?'up':'dn'}">${a>b?'▲':'▼'} ${nf0.format(Math.abs(a/b-1)*100)}%</span>`;
 
 async function renderCmvEver(){
   const el=$('#cm-ever'); if(!el) return;
-  el.innerHTML='<div class="card"><div class="empty">Carregando compras do EverLoja, vendas e fichas técnicas…</div></div>';
+  if(!EV.c) el.innerHTML='<div class="card"><div class="empty">Carregando compras do EverLoja, saída de produtos e fichas técnicas…</div></div>';
   const c=await evCarregar();
   const meses=uniq(c.res.map(r=>r.mes).concat(c.comp.map(r=>r.mes))).sort().reverse();
-  if(!meses.length){el.innerHTML=`<div class="card"><h3>Compras e consumo <small>EverLoja</small></h3><div class="empty">Ainda não há compras do EverLoja no portal. A leitura é feita pelo Claude na sessão do EverLoja (Consultas › Compras Por Item e DANFEs Recebidas).</div></div>`;return}
+  if(!meses.length){el.innerHTML=`<div class="card"><h3>Painel de CMV <small>entradas e saídas</small></h3><div class="empty">Ainda não há compras do EverLoja no portal. A leitura é feita pelo Claude na sessão do EverLoja (Consultas › Compras Por Item, DANFEs Recebidas e Perdas).</div></div>`;return}
   if(!EV.mes||!meses.includes(EV.mes)) EV.mes=meses.includes(S.mes)?S.mes:meses[0];
   const lojas=OPER.filter(l=>P.veTudo||P.gestor||S.minhas.includes(l.id));
   if(EV.loja&&!lojas.some(l=>l.id===EV.loja)) EV.loja='';
   const ids=EV.loja?[EV.loja]:lojas.map(l=>l.id), M=EV.mes, M1=addMes(M,-1);
   const A=evAnalise(c,ids,M), B=evAnalise(c,ids,M1);
-  const parcial=M===ymOf(isoHoje());
-  const kp=(lbl,val,f,sub,st)=>kpi(lbl,val,f,sub).replace('class="card kpi"',`class="card kpi${st?' kpi-'+st:''}"`);
+  const hoje=isoHoje(), parcial=M===ymOf(hoje), onde=EV.loja?lojaNome(EV.loja):'rede';
   const metaCmv=+((cfg('dre')||{}).cmv)||21;
   const st=v=>v==null?'':v<=metaCmv?'ok':v<=metaCmv+2?'warn':'bad';
-  // por loja
-  const linhasLoja=lojas.map(l=>{const a=evAnalise(c,[l.id],M);return {l,a}}).filter(o=>o.a.temCompras||o.a.vendas);
-  // grupos
-  const grupos=Object.entries(A.porGrupo).sort((a,b)=>b[1]-a[1]);
-  // insumos: comprado × teórico
+  const kp=(lbl,val,f,sub,s)=>kpi(lbl,val,f,sub).replace('class="card kpi"',`class="card kpi${s?' kpi-'+s:''}"`);
+  const faltaCentral=ids.filter(i=>A.lojasCompra.has(i)&&!A.lojasCentral.has(i));
+  const quando=(cfg('everloja')||{}).atualizado_em;
+  const dif=A.cmvComprasP!=null&&A.cmvTeo!=null?A.cmvComprasP-A.cmvTeo:null;
+
+  /* ---------- ENTRADAS: árvore grande grupo › grupo › subgrupo › item ---------- */
+  const arv={}; A.comp.forEach(x=>{const gg=x.grande_grupo||'SEM GRUPO', g=x.grupo||'SEM GRUPO', sg=x.subgrupo||'—';
+    const a=arv[gg]||(arv[gg]={v:0,cmv:false,g:{}}); a.v+=+x.v_total||0; if(ehCmv(x))a.cmv=true;
+    const b=a.g[g]||(a.g[g]={v:0,s:{}}); b.v+=+x.v_total||0;
+    const s=b.s[sg]||(b.s[sg]={v:0,it:{}}); s.v+=+x.v_total||0;
+    const it=s.it[x.cd_item]||(s.it[x.cd_item]={n:x.ds_item,um:x.um,q:0,v:0,forn:new Set(),c:0}); it.q+=+x.qtd_base||0; it.v+=+x.v_total||0; it.c++; if(x.fornecedor)it.forn.add(x.fornecedor)});
+  const arvB={}; B.comp.forEach(x=>{const gg=x.grande_grupo||'SEM GRUPO', k=gg+'|'+(x.grupo||'SEM GRUPO'); arvB[k]=(arvB[k]||0)+(+x.v_total||0); arvB[gg]=(arvB[gg]||0)+(+x.v_total||0)});
+  const busca=evNorm(EV.busca);
+  const ggs=Object.entries(arv).sort((a,b)=>(b[1].cmv-a[1].cmv)||(b[1].v-a[1].v)), maxGG=Math.max(1,...ggs.map(([,a])=>a.v));
+  const arvoreHtml=ggs.map(([gg,a])=>{
+    const grupos=Object.entries(a.g).sort((x,y)=>y[1].v-x[1].v);
+    const corpo=grupos.map(([g,b])=>{const subs=Object.entries(b.s).sort((x,y)=>y[1].v-x[1].v);
+        const subHtml=subs.map(([sg,s])=>{let its=Object.values(s.it).sort((x,y)=>y.v-x.v); if(busca) its=its.filter(i=>evNorm(i.n).includes(busca)||[...i.forn].some(f=>evNorm(f).includes(busca)));
+          if(busca&&!its.length) return '';
+          return `<div class="ev-sg"><div class="ev-sgh"><span>${esc(evCap(sg))}</span><span>${brl(s.v)} · ${its.length} ${its.length===1?'item':'itens'}</span></div>
+          <div class="tbl-wrap"><table class="ev-t"><thead><tr><th>Item</th><th class="num">Comprado</th><th class="num">Preço médio</th><th class="num">Total</th><th class="hm">Fornecedor</th></tr></thead><tbody>
+          ${its.map(i=>`<tr><td>${esc(i.n)}${i.c>1?` <span class="small muted">${i.c} entregas</span>`:''}</td><td class="num">${evQ(i.q,i.um)}</td><td class="num">${i.q?'R$ '+nf2.format(i.v/i.q):'—'}</td><td class="num"><b>${brl(i.v)}</b></td><td class="small hm">${esc([...i.forn].slice(0,2).join(', '))}</td></tr>`).join('')}
+          </tbody></table></div></div>`}).join('');
+        if(busca&&!subHtml) return '';
+        return `<details class="ev-d ev-g" ${busca?'open':''}><summary><span class="ev-n">${esc(evCap(g))}</span><span class="ev-v">${brl(b.v)}</span><span class="ev-p hm">${evPct(A.vendas?b.v/A.vendas*100:null)}</span><span class="ev-b hm">${evBar(b.v,a.v)}</span><span class="ev-m hm">${evVar(b.v,arvB[gg+'|'+g])}</span></summary>${subHtml}</details>`}).join('');
+    if(busca&&!corpo) return '';
+    return `<details class="ev-d ev-gg" ${busca?'open':''}><summary><span class="ev-n"><b>${esc(evCap(gg))}</b>${a.cmv?'':' <span class="tag">fora do CMV</span>'}</span><span class="ev-v">${brl(a.v)}</span><span class="ev-p hm">${evPct(A.vendas?a.v/A.vendas*100:null)}</span><span class="ev-b hm">${evBar(a.v,maxGG,a.cmv?'':'off')}</span><span class="ev-m hm">${evVar(a.v,arvB[gg])}</span></summary>${corpo}</details>`}).join('');
+
+  /* ---------- ENTRADAS: dia a dia e fornecedores ---------- */
+  const dias=diasDoMes(M), porDia={}; A.comp.filter(ehCmv).forEach(x=>{if(x.data)porDia[x.data]=(porDia[x.data]||0)+(+x.v_total||0)});
+  const vendaDia=d=>sum(ids,id=>{const r=IDX.vd.get(id+'|'+d);return r?(+r.salao||0)+(+r.delivery||0):0});
+  const maxDia=Math.max(1,...dias.map(d=>Math.max(porDia[d]||0,vendaDia(d)*0.25)));
+  const diaHtml=dias.filter(d=>d<=hoje).map(d=>{const v=porDia[d]||0, vd=vendaDia(d);
+    return `<div class="ev-dia" title="${fmtD(d)} · compras ${brl(v)} · venda ${brl(vd)}"><div class="ev-cols"><i class="c" style="height:${v/maxDia*100}%"></i><i class="s" style="height:${vd*0.25/maxDia*100}%"></i></div><span>${+d.slice(8)}</span></div>`}).join('');
+  const forn={}; A.comp.forEach(x=>{const f=x.fornecedor||'Sem fornecedor'; const o=forn[f]||(forn[f]={f,v:0,notas:new Set(),g:{}}); o.v+=+x.v_total||0; o.notas.add(x.nota); o.g[x.grupo]=(o.g[x.grupo]||0)+(+x.v_total||0)});
+  const fornL=Object.values(forn).sort((a,b)=>b.v-a.v), maxF=Math.max(1,...fornL.map(f=>f.v));
+  const notasM=c.notas.filter(n=>ids.includes(n.loja_id)&&n.mes===M).sort((a,b)=>(b.data||'').localeCompare(a.data||''));
+
+  /* ---------- SAÍDAS: grupos do cardápio e pratos ---------- */
+  const gv=Object.values(A.gruposV).filter(g=>g.v>0).sort((a,b)=>b.v-a.v), maxGV=Math.max(1,...gv.map(g=>g.v));
+  let pr=Object.values(A.pratos).filter(p=>p.v>0).sort((a,b)=>b.v-a.v); if(busca) pr=pr.filter(p=>evNorm(p.nome).includes(busca)||evNorm(p.grupo).includes(busca));
+  const prB={}; Object.values(B.pratos).forEach(p=>prB[p.nome]=p);
+  const fichaDet=f=>{if(!f)return '';const linhas=(f.ins||[]).concat(f.emb||[]).map(([cod,q])=>{const it=c.itens[String(cod)]||{},cu=+c.custoItem[String(cod)]||(it.f!=null&&+c.custoFicha[it.f]?+c.custoFicha[it.f]/(+(c.fid[it.f]||{}).r||1):0);return {n:it.n||('Item '+cod),u:it.u||'',q:+q||0,cu:cu*(+q||0)}}).sort((a,b)=>b.cu-a.cu);
+    const tot=Math.max(...linhas.map(l=>l.cu),0.01); return `<div class="ev-ficha">${linhas.map(l=>`<div><span>${esc(l.n)}</span><span class="muted">${evQ(l.q,l.u)}</span><span>${l.cu?'R$ '+nf2.format(l.cu):'—'}</span>${evBar(l.cu,tot)}</div>`).join('')}</div>`};
+
+  /* ---------- insumo a insumo: comprado × consumo teórico ---------- */
   const itensKeys=uniq(Object.keys(A.porItem).concat(Object.keys(A.teo)));
   const ins=itensKeys.map(k=>{const p=A.porItem[k], t=A.teo[k]||0, it=c.itens[k]||{}, pm=p&&p.q?p.v/p.q:(+c.custoItem[k]||null);
-    const dq=(p?p.q:0)-t; return {cod:k,nome:p?p.nome:(it.n||'Item '+k),um:p?p.um:it.u,grupo:p?p.grupo:'',comp:p?p.q:0,vc:p?p.v:0,teo:t,dq,dv:pm!=null?dq*pm:null,pct:t?((p?p.q:0)/t-1)*100:null}})
+    const dq=(p?p.q:0)-t; return {cod:k,nome:p?p.nome:(it.n||'Item '+k),um:p?p.um:it.u,ev:p?p.ev:null,comp:p?p.q:0,teo:t,dq,dv:pm!=null?dq*pm:null,pct:t?((p?p.q:0)/t-1)*100:null}})
     .filter(o=>o.teo>0&&o.comp>0).sort((a,b)=>Math.abs(b.dv||0)-Math.abs(a.dv||0));
-  const naoComprados=itensKeys.map(k=>({k,t:A.teo[k]||0,p:A.porItem[k]})).filter(o=>o.t>0&&!o.p).length;
-  // preço médio dos principais insumos: mês × mês anterior
-  const top=Object.values(A.porItem).sort((a,b)=>b.v-a.v).slice(0,20).map(o=>{const b=B.porItem[o.cod];const pm=o.q?o.v/o.q:null,pm1=b&&b.q?b.v/b.q:null;return {...o,pm,pm1,var:pm&&pm1?(pm/pm1-1)*100:null}});
+  const nMapa=Object.keys(c.mapa).length;
+  const top=Object.values(A.porItem).sort((a,b)=>b.v-a.v).slice(0,25).map(o=>{const b=B.porItem[o.cod];const pm=o.q?o.v/o.q:null,pm1=b&&b.q?b.v/b.q:null;return {...o,pm,pm1,var:pm&&pm1?(pm/pm1-1)*100:null}});
   const perdas=c.per.filter(p=>ids.includes(p.loja_id)&&ymOf(p.data||'')===M).sort((a,b)=>(b.data||'').localeCompare(a.data||''));
-  const quando=(cfg('everloja')||{}).atualizado_em;
+  const perTipo={}; perdas.forEach(p=>{const t=p.tipo||'Sem tipo';perTipo[t]=(perTipo[t]||0)+1});
+
+  /* ---------- por loja ---------- */
+  const linhasLoja=lojas.map(l=>({l,a:evAnalise(c,[l.id],M)})).filter(o=>o.a.temCompras||o.a.vendas);
+
   el.innerHTML=`
-    <div class="card"><div class="rs-top">
-      <label class="f" style="margin:0"><span>Loja</span><select class="inp" id="evLoja"><option value="">Rede (${lojas.length} lojas)</option>${optLojas(lojas,EV.loja)}</select></label>
-      <label class="f" style="margin:0"><span>Mês</span><select class="inp" id="evMes">${meses.map(m=>`<option value="${m}" ${m===M?'selected':''}>${mesTxt(m)}${m===ymOf(isoHoje())?' (em andamento)':''}</option>`).join('')}</select></label>
-      <div class="small muted" style="margin-left:auto;max-width:520px">Fonte: EverLoja (compras por item e notas recebidas) · saída de produtos do PDV (Colibri, dia a dia; MyDash onde faltar) · fichas técnicas da Cozinha${quando?` · atualizado em ${new Date(quando).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}`:''}</div>
-    </div></div>
-    <div class="grid g4 mt" id="evKpis">
-      ${kp('Compras de mercadoria',A.compras,'brl',`insumos, embalagens e bebidas${parcial?' · mês em andamento':''}${B.compras?` · ${mesTxt(M1).toLowerCase()}: ${brlK(B.compras)}`:''}${A.comprasTotal>A.compras?` · com limpeza e manutenção: ${brlK(A.comprasTotal)}`:''}`)}
-      ${kp('CMV de compras',A.cmvCompras,'pct1',`compras ÷ venda de ${brlK(A.vendas)} · sem variação de estoque`,st(A.cmvCompras))}
-      ${kp('CMV teórico',A.cmvTeo,'pct1',A.cmvTeo!=null?`pratos vendidos × fichas · ${nf0.format(A.cobertura||0)}% da venda de produtos com ficha${A.idsP.length<ids.length?' · sem '+ids.filter(i=>!A.lojasProd.has(i)).map(lojaNome).join(', ')+' (sem saída de produtos)':''}`:(A.idsP.length?'sem fichas com custo':'sem saída de produtos da loja no mês'),st(A.cmvTeo))}
-      ${(()=>{const d=A.cmvComprasP!=null&&A.cmvTeo!=null?A.cmvComprasP-A.cmvTeo:null;return kp('Diferença compras − teórico',d,'pp','acima de zero: comprou mais do que as fichas consomem (estoque, perda ou porção maior)'+(A.idsP.length<ids.length?' · mesmas lojas do teórico':''),d==null?'':d<=1?'ok':d<=3?'warn':'bad')})()}
-    </div>
-    ${!EV.loja?`<div class="card mt"><h3>Por loja <small>${mesTxt(M)}${parcial?' até hoje':''} · meta de CMV ${nf1.format(metaCmv)}%</small></h3><div class="tbl-wrap"><table>
-      <thead><tr><th>Loja</th><th class="num">Compras de mercadoria</th><th class="num">Venda</th><th class="num">CMV de compras</th><th class="num">CMV teórico</th><th class="num">Diferença</th><th class="num">Perdas lançadas</th></tr></thead>
-      <tbody>${linhasLoja.map(({l,a})=>{const d=a.cmvCompras!=null&&a.cmvTeo!=null?a.cmvCompras-a.cmvTeo:null;const np=c.per.filter(p=>p.loja_id===l.id&&ymOf(p.data||'')===M).length;
-        return `<tr><td><b>${esc(l.nome)}</b></td><td class="num">${a.temCompras?brl(a.compras):'—'}</td><td class="num">${a.vendas?brl(a.vendas):'—'}</td><td class="num"><span class="tag ${st(a.cmvCompras)}">${evPct(a.cmvCompras)}</span></td><td class="num">${evPct(a.cmvTeo)}</td><td class="num">${d==null?'—':(d>0?'+':'')+nf1.format(d)+' p.p.'}</td><td class="num">${np||'—'}</td></tr>`}).join('')}</tbody></table></div>
-      <p class="small muted mt">O CMV de compras oscila com o ritmo de compra (uma compra grande no fim do mês sobe o número). Para o CMV real, entra a variação do estoque (contagem). O teórico usa todos os produtos vendidos no mês (Colibri, dia a dia) e o custo atual das fichas. A Butantã não está no Colibri, então fica sem teórico.</p></div>`:''}
-    <div class="grid g2 mt">
-      <div class="card"><h3>Compras por grupo <small>${mesTxt(M)} · ${EV.loja?lojaNome(EV.loja):'rede'}</small></h3>
-        ${grupos.length?`<div class="tbl-wrap"><table><thead><tr><th>Grupo</th><th class="num">Compras</th><th class="num">% das compras</th><th class="num">% da venda</th><th class="num">${mesTxt(M1)}</th></tr></thead><tbody>
-        ${grupos.map(([g,v])=>`<tr><td>${esc(g)}</td><td class="num">${brl(v)}</td><td class="num">${evPct(A.compras?v/A.compras*100:null)}</td><td class="num">${evPct(A.vendas?v/A.vendas*100:null)}</td><td class="num">${B.porGrupo[g]!=null?brl(B.porGrupo[g]):'—'}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">Sem compras no mês.</div>'}</div>
-      <div class="card"><h3>Perdas lançadas no EverLoja <small>${mesTxt(M)}</small></h3>
-        ${perdas.length?`<div class="tbl-wrap"><table><thead><tr><th>Data</th>${EV.loja?'':'<th>Loja</th>'}<th>Tipo</th><th>Observação</th><th>Nº</th></tr></thead><tbody>${perdas.slice(0,40).map(p=>`<tr><td>${p.data?fmtD(p.data).slice(0,5):'—'}</td>${EV.loja?'':`<td>${esc(lojaNome(p.loja_id))}</td>`}<td>${esc(p.tipo||'')}</td><td>${esc(p.obs||'')}</td><td>${esc(p.numero)}</td></tr>`).join('')}</tbody></table></div>
-        <p class="small muted mt">${perdas.length} lançamento(s). O EverLoja mostra a perda por lançamento; os itens e valores de cada perda ficam no detalhe de cada uma.</p>`:'<div class="empty">Nenhuma perda lançada no mês.</div>'}</div>
-    </div>
-    ${P.gestor?`
-    <div class="card mt"><h3>Insumo a insumo: comprado × consumo teórico <small>${mesTxt(M)} · ${EV.loja?lojaNome(EV.loja):'rede'} · consumo = pratos vendidos × fichas, abrindo molhos e preparos</small></h3>
-      ${ins.length?`<div class="tbl-wrap"><table><thead><tr><th>Insumo</th><th>Grupo</th><th class="num">Comprado</th><th class="num">Consumo teórico</th><th class="num">Diferença</th><th class="num">Comprado ÷ teórico</th><th class="num">Diferença em R$</th></tr></thead><tbody>
-      ${ins.slice(0,30).map(o=>`<tr><td><b>${esc(o.nome)}</b>${o.ev&&o.ev.size?`<div class="small muted">${esc([...o.ev].slice(0,2).join(' · '))}</div>`:''}</td><td class="small">${esc(o.grupo||'')}</td><td class="num">${evQ(o.comp,o.um)}</td><td class="num">${evQ(o.teo,o.um)}</td><td class="num">${(o.dq>0?'+':'')+evQ(o.dq,o.um)}</td><td class="num"><span class="tag ${o.pct==null?'':Math.abs(o.pct)<=10?'ok':Math.abs(o.pct)<=25?'warn':'bad'}">${o.pct==null?'—':(o.pct>0?'+':'')+nf0.format(o.pct)+'%'}</span></td><td class="num">${o.dv==null?'—':(o.dv>0?'+':'')+brl(o.dv)}</td></tr>`).join('')}</tbody></table></div>
-      <p class="small muted mt">Ordem: maior diferença em R$ (pelo preço médio pago no mês). Acima do teórico: estoque formado, perda, porção maior que a ficha ou venda que não passou pelo caixa. Abaixo: consumo de estoque anterior ou compra fora do EverLoja. ${naoComprados?`${naoComprados} insumo(s) das fichas não tiveram compra no mês (vieram de estoque ou da cozinha central).`:''}${parcial?' Mês em andamento: compras e vendas ainda incompletas.':''}</p>`:'<div class="empty">Sem cruzamento possível no mês: precisa das compras do EverLoja e da saída de produtos da loja.</div>'}</div>
-    <div class="card mt"><h3>Preço médio dos principais insumos <small>os 20 de maior gasto em ${mesTxt(M)} · ${EV.loja?lojaNome(EV.loja):'rede'}</small></h3>
-      ${top.length?`<div class="tbl-wrap"><table><thead><tr><th>Insumo</th><th>Fornecedor(es)</th><th class="num">Comprado</th><th class="num">Gasto</th><th class="num">Preço médio</th><th class="num">${mesTxt(M1)}</th><th class="num">Variação</th></tr></thead><tbody>
-      ${top.map(o=>`<tr><td><b>${esc(o.nome)}</b></td><td class="small">${esc([...o.forn].slice(0,2).join(', '))}</td><td class="num">${evQ(o.q,o.um)}</td><td class="num">${brl(o.v)}</td><td class="num">${o.pm!=null?'R$ '+nf2.format(o.pm):'—'}</td><td class="num">${o.pm1!=null?'R$ '+nf2.format(o.pm1):'—'}</td><td class="num">${o.var==null?'—':`<span class="tag ${o.var<=0?'ok':o.var<=5?'warn':'bad'}">${o.var>0?'+':''}${nf1.format(o.var)}%</span>`}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">Sem compras no mês.</div>'}</div>
-    ${Object.keys(A.semFicha).length?`<p class="small muted mt">Produtos vendidos sem ficha técnica (fora do CMV teórico): ${Object.entries(A.semFicha).sort((a,b)=>b[1]-a[1]).slice(0,12).map(([n,v])=>esc(n)+' ('+brlK(v)+')').join(', ')}.</p>`:''}`
-    :'<div class="card mt"><div class="small muted">O detalhe item a item (preços pagos e consumo por insumo) é visível só para a gestão.</div></div>'}`;
+  <div class="card ev-top"><div class="rs-top">
+    <label class="f" style="margin:0"><span>Loja</span><select class="inp" id="evLoja"><option value="">Rede (${lojas.length} lojas)</option>${optLojas(lojas,EV.loja)}</select></label>
+    <label class="f" style="margin:0"><span>Mês</span><select class="inp" id="evMes">${meses.map(m=>`<option value="${m}" ${m===M?'selected':''}>${mesTxt(m)}${m===ymOf(hoje)?' (em andamento)':''}</option>`).join('')}</select></label>
+    <label class="f" style="margin:0;flex:1;min-width:180px"><span>Buscar produto, insumo ou fornecedor</span><input class="inp" id="evBusca" value="${esc(EV.busca)}" placeholder="ex.: arroz, gyoza, Keishi"></label>
+  </div>
+  <div class="small muted mt">Entradas: compras da loja no EverLoja + cozinha central (lançada abaixo). Saídas: produtos vendidos no PDV (Colibri, dia a dia) × fichas técnicas.${quando?` Compras atualizadas em ${new Date(quando).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}.`:''}${parcial?' Mês em andamento.':''}</div></div>
+
+  <div class="grid ev-k mt" id="evKpis">
+    ${kp('Venda do mês',A.vendas,'brl',`${onde}${B.vendas?` · ${mesTxt(M1).toLowerCase()}: ${brlK(B.vendas)}`:''}`)}
+    ${kp('Compras de mercadoria',A.compras,'brl',`insumos, embalagens e bebidas (EverLoja)${A.comprasTotal>A.compras?` · com limpeza e manutenção: ${brlK(A.comprasTotal)}`:''}`)}
+    ${kp('Cozinha central',A.lojasCentral.size?A.central:null,'brl',faltaCentral.length?`falta lançar: ${faltaCentral.map(lojaNome).join(', ')}`:'proteínas e preparos vindos da FGLR',faltaCentral.length?'warn':'')}
+    ${kp('CMV correto',A.cmvCorreto,'pct1',faltaCentral.length?`sem a central de ${faltaCentral.length} loja(s): o número real é maior`:`(compras + central) ÷ venda · meta ${nf1.format(metaCmv)}%`,faltaCentral.length?'warn':st(A.cmvCorreto))}
+    ${kp('CMV teórico',A.cmvTeo,'pct1',A.cmvTeo!=null?`pratos vendidos × fichas · ${nf0.format(A.cobertura||0)}% da venda com ficha${A.idsP.length<ids.length?' · sem '+ids.filter(i=>!A.lojasProd.has(i)).map(lojaNome).join(', '):''}`:(A.idsP.length?'sem fichas com custo':'sem saída de produtos no mês'),'')}
+    ${kp('Real − teórico',dif,'pp',dif==null?'precisa das compras e da saída de produtos':'acima de zero: comprou mais do que as fichas consomem',dif==null?'':dif<=1?'ok':dif<=3?'warn':'bad')}
+  </div>
+
+  ${!EV.loja?`<div class="card mt"><h3>Por loja <small>${mesTxt(M)}${parcial?' até hoje':''}</small></h3><div class="tbl-wrap"><table class="ev-t">
+    <thead><tr><th>Loja</th><th class="num">Venda</th><th class="num">Compras</th><th class="num">Central</th><th class="num">CMV correto</th><th class="num hm">CMV teórico</th><th class="num hm">Real − teórico</th><th class="num hm">Perdas</th></tr></thead>
+    <tbody>${linhasLoja.map(({l,a})=>{const d=a.cmvComprasP!=null&&a.cmvTeo!=null?a.cmvComprasP-a.cmvTeo:null;const np=c.per.filter(p=>p.loja_id===l.id&&ymOf(p.data||'')===M).length;const sc=a.lojasCentral.size;
+      return `<tr class="ev-click" data-loja="${l.id}"><td><b>${esc(l.nome)}</b></td><td class="num">${a.vendas?brl(a.vendas):'—'}</td><td class="num">${a.temCompras?brl(a.compras):'—'}</td><td class="num">${sc?brl(a.central):'<span class="tag warn">lançar</span>'}</td><td class="num"><span class="tag ${sc?st(a.cmvCorreto):''}">${evPct(a.cmvCorreto)}</span></td><td class="num hm">${evPct(a.cmvTeo)}</td><td class="num hm">${d==null?'—':(d>0?'+':'')+nf1.format(d)+' p.p.'}</td><td class="num hm">${np||'—'}</td></tr>`}).join('')}</tbody></table></div>
+    <p class="small muted mt">Toque numa loja para abrir o detalhe dela. Sem a central lançada, o CMV correto mostra só as compras da loja.</p></div>`:''}
+
+  <div class="card mt"><h3>Cozinha central <small>o que a FGLR mandou para ${esc(onde)} em ${mesTxt(M).toLowerCase()} · entra no CMV correto</small></h3>
+    <p class="small muted">As proteínas (wagyu, costela, frango, pork belly) e os preparos da central não passam pelas compras da loja no EverLoja. Lance aqui o valor do mês por loja (transferência ou nota da central) para fechar o CMV.</p>
+    <div class="ev-cen">${(EV.loja?lojas.filter(l=>l.id===EV.loja):lojas).map(l=>{const r=c.central.find(x=>x.loja_id===l.id&&x.mes===M);
+      return `<div class="ev-cenl"><b>${esc(l.nome)}</b>${P.gestor?`<input class="inp" type="number" step="0.01" min="0" inputmode="decimal" data-cen="${l.id}" value="${r?r.valor:''}" placeholder="R$ do mês"><input class="inp" data-ceno="${l.id}" value="${esc(r&&r.obs||'')}" placeholder="origem (ex.: nota da central)">`:`<span>${r?brl(r.valor):'—'}</span><span class="small muted">${esc(r&&r.obs||'')}</span>`}</div>`}).join('')}</div>
+    ${P.gestor?'<div class="actions mt"><button class="btn" id="evCenSalvar">Salvar valores da central</button></div>':''}</div>
+
+  ${P.gestor?`<div class="card mt"><h3>Entradas · o que está chegando <small>${mesTxt(M)} · ${esc(onde)} · por família, grupo e item</small></h3>
+    <div class="ev-leg small muted"><span>Família</span><span>Total</span><span class="hm">% da venda</span><span class="hm">Peso</span><span class="hm">× ${mesTxt(M1).toLowerCase()}</span></div>
+    ${arvoreHtml||`<div class="empty">${busca?'Nada encontrado nas compras.':'Sem compras no mês.'}</div>`}
+    <p class="small muted mt">Toque numa família para abrir os grupos, subgrupos e cada item com quantidade, preço médio pago e fornecedor. "Fora do CMV": limpeza, manutenção, uso e consumo e refeição da equipe.</p></div>
+
+  <div class="grid g2 mt">
+    <div class="card"><h3>Compras dia a dia <small>mercadoria × venda do dia</small></h3>
+      <div class="ev-dias">${diaHtml||'<div class="empty">Sem datas.</div>'}</div>
+      <div class="small muted mt"><span class="ev-sw c"></span> compras (pela data da nota) &nbsp; <span class="ev-sw s"></span> venda do dia ÷ 4 (para caber na mesma escala)</div></div>
+    <div class="card"><h3>Fornecedores <small>${fornL.length} no mês</small></h3>
+      <div class="ev-forn">${fornL.slice(0,14).map(f=>`<div class="ev-fr"><span class="ev-fn"><b>${esc(f.f)}</b><small class="muted">${f.notas.size} nota(s) · ${esc(Object.entries(f.g).sort((a,b)=>b[1]-a[1]).slice(0,2).map(([g])=>evCap(g)).join(', '))}</small></span><span class="num">${brl(f.v)}</span>${evBar(f.v,maxF)}</div>`).join('')||'<div class="empty">Sem compras.</div>'}</div></div>
+  </div>`:''}
+
+  <div class="card mt"><h3>Saídas · o que está saindo <small>${mesTxt(M)} · ${esc(onde)} · grupos do cardápio (PDV)</small></h3>
+    ${gv.length?`<div class="tbl-wrap"><table class="ev-t"><thead><tr><th>Grupo</th><th class="num">Qtd</th><th class="num">Venda</th><th class="num hm">% da venda</th><th class="num">Custo (fichas)</th><th class="num">CMV do grupo</th><th class="hm"></th></tr></thead><tbody>
+    ${gv.map(g=>`<tr><td><b>${esc(evCap(g.g))}</b>${g.v>0&&g.vf<g.v*0.95?` <span class="small muted">${nf0.format(g.vf/g.v*100)}% com ficha</span>`:''}</td><td class="num">${nf0.format(g.qtd)}</td><td class="num">${brl(g.v)}</td><td class="num hm">${evPct(A.vProd?g.v/A.vProd*100:null)}</td><td class="num">${g.custo?brl(g.custo):'—'}</td><td class="num">${g.custo&&g.vf?`<span class="tag ${st(g.custo/(g.vf*(1-EV_IMPOSTO))*100)}">${evPct(g.custo/(g.vf*(1-EV_IMPOSTO))*100)}</span>`:'—'}</td><td class="hm" style="width:22%">${evBar(g.v,maxGV)}</td></tr>`).join('')}</tbody></table></div>
+    <p class="small muted mt">CMV do grupo e dos pratos: custo das fichas ÷ venda líquida (preço do PDV menos ${nf1.format(EV_IMPOSTO*100)}% de imposto).</p>`:'<div class="empty">Sem saída de produtos no mês para esta seleção (a Butantã não está no Colibri).</div>'}</div>
+
+  ${pr.length?`<div class="card mt"><h3>Pratos e produtos <small>${pr.length} vendidos · toque para ver a ficha</small></h3>
+    <div class="ev-leg ev-legp small muted"><span>Produto</span><span>Qtd</span><span>Venda</span><span class="hm">Preço médio</span><span>CMV</span></div>
+    <div class="ev-pr">${pr.slice(0,80).map(p=>{const pu=p.qtd?p.v/p.qtd:0, cmv=p.custo&&p.v?p.custo/(p.v*(1-EV_IMPOSTO))*100:null, b=prB[p.nome];
+      return `<details class="ev-d ev-prd"><summary><span class="ev-n"><b>${esc(p.nome)}</b><small class="muted">${esc(evCap(p.grupo))}${p.f?'':' · sem ficha'}</small></span><span class="num">${nf0.format(p.qtd)}${b&&b.qtd?` ${evVar(p.qtd,b.qtd)}`:''}</span><span class="num">${brl(p.v)}</span><span class="num hm">${pu?'R$ '+nf2.format(pu):'—'}</span><span class="num">${cmv!=null?`<span class="tag ${st(cmv)}">${evPct(cmv)}</span>`:'—'}</span></summary>
+        ${p.f?`<div class="ev-pd"><div class="small muted">Custo por unidade: ${p.custo&&p.qtd?'R$ '+nf2.format(p.custo/p.qtd):'—'} · preço médio líquido: ${pu?'R$ '+nf2.format(pu*(1-EV_IMPOSTO)):'—'} · custo no mês: ${p.custo?brl(p.custo):'—'}</div>${P.gestor?fichaDet(p.f):''}</div>`:'<div class="ev-pd small muted">Sem ficha técnica cadastrada na Cozinha: fica fora do CMV teórico.</div>'}</details>`}).join('')}</div></div>`:''}
+
+  ${P.gestor?`
+  <div class="card mt"><h3>Insumo a insumo · comprado × consumo teórico <small>${mesTxt(M)} · ${esc(onde)}</small></h3>
+    ${ins.length?`<div class="tbl-wrap"><table class="ev-t"><thead><tr><th>Insumo</th><th class="num">Comprado</th><th class="num">Consumo teórico</th><th class="num hm">Diferença</th><th class="num">Comprado ÷ teórico</th><th class="num">Diferença em R$</th></tr></thead><tbody>
+    ${ins.slice(0,40).map(o=>`<tr><td><b>${esc(o.nome)}</b>${o.ev&&o.ev.size?`<div class="small muted">${esc([...o.ev].slice(0,2).join(' · '))}</div>`:''}</td><td class="num">${evQ(o.comp,o.um)}</td><td class="num">${evQ(o.teo,o.um)}</td><td class="num hm">${(o.dq>0?'+':'')+evQ(o.dq,o.um)}</td><td class="num"><span class="tag ${o.pct==null?'':Math.abs(o.pct)<=10?'ok':Math.abs(o.pct)<=25?'warn':'bad'}">${o.pct==null?'—':(o.pct>0?'+':'')+nf0.format(o.pct)+'%'}</span></td><td class="num">${o.dv==null?'—':(o.dv>0?'+':'')+brl(o.dv)}</td></tr>`).join('')}</tbody></table></div>
+    <p class="small muted mt">Consumo teórico = pratos vendidos × fichas, abrindo molhos e preparos. Acima do teórico: estoque formado, perda, porção maior que a ficha ou venda fora do caixa. Abaixo: consumo de estoque anterior ou item vindo da central.${parcial?' Mês em andamento: compras e vendas ainda incompletas.':''}</p>`
+    :`<div class="empty">${nMapa?'Sem cruzamento no mês para esta seleção.':'Falta ligar os itens de compra do EverLoja aos insumos das fichas (os códigos dos dois sistemas são diferentes). Assim que o de-para estiver cadastrado, esta tabela mostra item a item o comprado contra o consumo das fichas.'}</div>`}</div>
+
+  <div class="card mt"><h3>Preço médio pago <small>os 25 itens de maior gasto em ${mesTxt(M).toLowerCase()} · ${esc(onde)} · × ${mesTxt(M1).toLowerCase()}</small></h3>
+    ${top.length?`<div class="tbl-wrap"><table class="ev-t"><thead><tr><th>Item</th><th class="hm">Fornecedor</th><th class="num">Comprado</th><th class="num">Gasto</th><th class="num">Preço médio</th><th class="num hm">${mesTxt(M1)}</th><th class="num">Variação</th></tr></thead><tbody>
+    ${top.map(o=>`<tr><td><b>${esc(o.nome)}</b><div class="small muted">${esc(evCap(o.sub||o.grupo||''))}</div></td><td class="small hm">${esc([...o.forn].slice(0,2).join(', '))}</td><td class="num">${evQ(o.q,o.um)}</td><td class="num">${brl(o.v)}</td><td class="num">${o.pm!=null?'R$ '+nf2.format(o.pm):'—'}</td><td class="num hm">${o.pm1!=null?'R$ '+nf2.format(o.pm1):'—'}</td><td class="num">${o.var==null?'—':`<span class="tag ${o.var<=0?'ok':o.var<=5?'warn':'bad'}">${o.var>0?'+':''}${nf1.format(o.var)}%</span>`}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">Sem compras no mês.</div>'}</div>
+
+  <div class="grid g2 mt">
+    <div class="card"><h3>Notas recebidas <small>${notasM.length} no mês</small></h3>
+      ${notasM.length?`<div class="tbl-wrap ev-scroll"><table class="ev-t"><thead><tr><th>Data</th>${EV.loja?'':'<th class="hm">Loja</th>'}<th>Fornecedor</th><th class="num">Valor</th></tr></thead><tbody>${notasM.map(n=>`<tr><td>${n.data?fmtD(n.data).slice(0,5):'—'}</td>${EV.loja?'':`<td class="hm">${esc(lojaNome(n.loja_id))}</td>`}<td>${esc(n.fornecedor||n.razao||'')}<div class="small muted">nº ${esc(n.numero)}</div></td><td class="num">${n.valor!=null?brl(n.valor):'—'}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">Sem notas no mês.</div>'}</div>
+    <div class="card"><h3>Perdas lançadas no EverLoja <small>${perdas.length} no mês</small></h3>
+      ${perdas.length?`<div class="ev-pt">${Object.entries(perTipo).sort((a,b)=>b[1]-a[1]).map(([t,n])=>`<span class="tag">${esc(t)} · ${n}</span>`).join(' ')}</div>
+      <div class="tbl-wrap ev-scroll mt"><table class="ev-t"><thead><tr><th>Data</th>${EV.loja?'':'<th>Loja</th>'}<th class="hm">Tipo</th><th>Observação</th></tr></thead><tbody>${perdas.slice(0,200).map(p=>`<tr><td>${p.data?fmtD(p.data).slice(0,5):'—'}</td>${EV.loja?'':`<td>${esc(lojaNome(p.loja_id))}</td>`}<td class="hm">${esc(p.tipo||'')}</td><td>${esc(p.obs||'')}<div class="small muted">nº ${esc(p.numero)}</div></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">Nenhuma perda lançada no mês.</div>'}</div>
+  </div>
+  ${Object.keys(A.semFicha).length?`<p class="small muted mt">Vendidos sem ficha técnica (fora do CMV teórico): ${Object.entries(A.semFicha).sort((a,b)=>b[1]-a[1]).slice(0,14).map(([n,v])=>esc(n)+' ('+brlK(v)+')').join(', ')}.</p>`:''}`
+  :'<div class="card mt"><div class="small muted">O detalhe item a item (preços pagos, notas e consumo por insumo) é visível só para a gestão.</div></div>'}`;
+
   animateKpis($('#evKpis'));
   $('#evLoja').onchange=e=>{EV.loja=e.target.value;renderCmvEver()};
   $('#evMes').onchange=e=>{EV.mes=e.target.value;renderCmvEver()};
+  let tb; $('#evBusca').oninput=e=>{clearTimeout(tb);tb=setTimeout(()=>{EV.busca=e.target.value;renderCmvEver().then(()=>{const i=$('#evBusca');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}})},350)};
+  el.querySelectorAll('tr.ev-click').forEach(tr=>tr.onclick=()=>{EV.loja=tr.dataset.loja;renderCmvEver();el.scrollIntoView({behavior:'smooth',block:'start'})});
+  const bs=$('#evCenSalvar'); if(bs) bs.onclick=async()=>{
+    const rows=[...el.querySelectorAll('[data-cen]')].map(i=>({loja_id:i.dataset.cen,v:i.value.trim(),obs:(el.querySelector(`[data-ceno="${i.dataset.cen}"]`)||{}).value||null}));
+    const up=rows.filter(r=>r.v!=='').map(r=>({loja_id:r.loja_id,mes:M,valor:+r.v.replace(',','.')||0,obs:r.obs,atualizado_em:new Date().toISOString()}));
+    const del=rows.filter(r=>r.v===''&&c.central.some(x=>x.loja_id===r.loja_id&&x.mes===M)).map(r=>r.loja_id);
+    bs.disabled=true;
+    let err=null; if(up.length){const {error}=await sb.from('cmv_central').upsert(up,{onConflict:'loja_id,mes'}); err=error}
+    if(!err&&del.length){const {error}=await sb.from('cmv_central').delete().eq('mes',M).in('loja_id',del); err=error}
+    bs.disabled=false;
+    if(err){toast('Não foi possível salvar: '+err.message);return}
+    toast('Valores da central salvos'); evInvalidar(); renderCmvEver();
+  };
 }

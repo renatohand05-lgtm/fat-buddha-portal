@@ -78,7 +78,8 @@ begin
     if b ? 'notas' then
       delete from everloja_notas where loja_id = b->>'l' and mes = b->>'mes';
       insert into everloja_notas(loja_id, mes, numero, serie, fornecedor, razao, data, valor)
-      select b->>'l', b->>'mes', n->>'numero', coalesce(n->>'serie',''), coalesce(n->>'fornecedor',''), n->>'razao', nullif(n->>'data','')::date, nullif(n->>'valor','')::numeric
+      select distinct on (n->>'numero', coalesce(n->>'serie',''), coalesce(n->>'fornecedor',''))
+             b->>'l', b->>'mes', n->>'numero', coalesce(n->>'serie',''), coalesce(n->>'fornecedor',''), n->>'razao', nullif(n->>'data','')::date, nullif(n->>'valor','')::numeric
       from jsonb_array_elements(b->'notas') n
       on conflict (loja_id, numero, serie, fornecedor) do update set mes = excluded.mes, razao = excluded.razao, data = excluded.data, valor = excluded.valor, atualizado_em = now();
       get diagnostics k = row_count; n_n := n_n + k;
@@ -105,12 +106,12 @@ begin
     end if;
   end loop;
   insert into everloja_perdas(loja_id, numero, data, movimento, tipo, obs, deposito)
-  select x->>'l', x->>'numero', nullif(x->>'data','')::date, x->>'movimento', x->>'tipo', x->>'obs', x->>'deposito'
-  from jsonb_array_elements(coalesce(p->'perdas','[]'::jsonb)) x
+  select distinct on (x->>'l', x->>'numero') x->>'l', x->>'numero', nullif(x->>'data','')::date, x->>'movimento', x->>'tipo', x->>'obs', x->>'deposito'
+  from jsonb_array_elements(coalesce(p->'perdas','[]'::jsonb)) x where coalesce(x->>'numero','') <> ''
   on conflict (loja_id, numero) do update set data = excluded.data, movimento = excluded.movimento, tipo = excluded.tipo, obs = excluded.obs, deposito = excluded.deposito, atualizado_em = now();
   get diagnostics n_p = row_count;
   insert into everloja_estoque(loja_id, data, cd_item, ds_item, um, qtd, valor)
-  select x->>'l', (x->>'data')::date, x->>'cd_item', x->>'ds_item', x->>'um', nullif(x->>'qtd','')::numeric, nullif(x->>'valor','')::numeric
+  select distinct on (x->>'l', x->>'data', x->>'cd_item') x->>'l', (x->>'data')::date, x->>'cd_item', x->>'ds_item', x->>'um', nullif(x->>'qtd','')::numeric, nullif(x->>'valor','')::numeric
   from jsonb_array_elements(coalesce(p->'estoque','[]'::jsonb)) x
   on conflict (loja_id, data, cd_item) do update set ds_item = excluded.ds_item, um = excluded.um, qtd = excluded.qtd, valor = excluded.valor;
   get diagnostics n_e = row_count;
@@ -120,3 +121,24 @@ begin
 end $$;
 revoke all on function public.everloja_importar(jsonb) from public, anon;
 grant execute on function public.everloja_importar(jsonb) to authenticated;
+
+-- proteínas e preparos que chegam da cozinha central (FGLR), fora das compras da loja no EverLoja.
+-- Lançado pela gestão por loja e mês (valor da transferência/nota da central) para fechar o CMV correto.
+create table if not exists public.cmv_central (
+  loja_id text not null references public.lojas(id) on delete cascade,
+  mes text not null,
+  valor numeric not null default 0,
+  obs text,
+  por uuid default auth.uid(),
+  atualizado_em timestamptz not null default now(),
+  primary key (loja_id, mes)
+);
+alter table public.cmv_central enable row level security;
+drop policy if exists cmc_sel on public.cmv_central;
+create policy cmc_sel on public.cmv_central for select to authenticated using (public.pode_ver(loja_id));
+drop policy if exists cmc_ins on public.cmv_central;
+create policy cmc_ins on public.cmv_central for insert to authenticated with check (public.gestor());
+drop policy if exists cmc_upd on public.cmv_central;
+create policy cmc_upd on public.cmv_central for update to authenticated using (public.gestor()) with check (public.gestor());
+drop policy if exists cmc_del on public.cmv_central;
+create policy cmc_del on public.cmv_central for delete to authenticated using (public.gestor());
