@@ -65,14 +65,17 @@ F.estoque=async(lojas=LOJAS)=>{const hoje=new Date(Date.now()-3*3600e3).toISOStr
     }catch(e){F.log.push(`${l} estoque: erro ${e.message}`)} }
   F.estado='pronto'; return F.log};
 
-F.pacote=()=>({fonte:'everloja',p:{blocos:Object.values(F.dados.blocos),perdas:F.dados.perdas,estoque:F.dados.estoque}});
+// contagens lançadas no EverLoja (Lançamentos › Contagem): F.cdet = {'loja|nr': {loja,nr,data:'dd/mm/aaaa',nome,itens:[[cd,ds,um,qtd_convertido,qtd_contada]]}}
+const isoBR=s=>{const m=String(s||'').match(/(\d{2})\/(\d{2})\/(\d{4})/);return m?m[3]+'-'+m[2]+'-'+m[1]:null};
+F.pacote=(so)=>({fonte:'everloja',p:{blocos:so==='contagens'?[]:Object.values(F.dados.blocos),perdas:so==='contagens'?[]:F.dados.perdas,estoque:so==='contagens'?[]:F.dados.estoque,
+  contagens:Object.values(F.cdet||{}).map(c=>({l:c.loja,nr:c.nr,data:isoBR(c.data),nome:c.nome,itens:c.itens.map(i=>[i[0],i[1],i[2],num(i[3])])}))}});
 // envio: o pacote vai compactado no endereço da aba do portal, que pede a confirmação ("Gravar no portal")
 F.botao=function(){
   let b=document.getElementById('fbEnviar'); if(b) b.remove();
   b=document.createElement('button'); b.id='fbEnviar'; b.textContent='Enviar ao Portal Fat Buddha';
   b.style.cssText='position:fixed;top:90px;right:28px;z-index:2147483647;padding:16px 22px;background:#e5303f;color:#fff;font:600 16px system-ui;border:0;border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.35);cursor:pointer';
   b.onclick=async()=>{
-    const gz=new Uint8Array(await new Response(new Blob([JSON.stringify(F.pacote())]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
+    const gz=new Uint8Array(await new Response(new Blob([JSON.stringify(F.pacote(F.enviarSo))]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
     let s='';for(let i=0;i<gz.length;i+=8192)s+=String.fromCharCode.apply(null,gz.subarray(i,i+8192));
     const enc=btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
     if(enc.length>1800000){b.textContent='Pacote grande demais: envie menos meses por vez';return}

@@ -59,7 +59,10 @@
     }
     if(fonte==='ifood'){const {data,error}=await sb.rpc('delivery_importar',{p}); if(error) throw new Error(error.message); return data}
     if(fonte==='financeiro'){const {data,error}=await sb.rpc('financeiro_importar',{p}); if(error) throw new Error(error.message); return data}
-    if(fonte==='everloja'){const {data,error}=await sb.rpc('everloja_importar',{p}); if(error) throw new Error(error.message); return data}
+    if(fonte==='everloja'){let out={};
+      if((p.blocos&&p.blocos.length)||(p.perdas&&p.perdas.length)||(p.estoque&&p.estoque.length)){const {data,error}=await sb.rpc('everloja_importar',{p}); if(error) throw new Error(error.message); out=data||{}}
+      if(p.contagens&&p.contagens.length){const {data,error}=await sb.rpc('everloja_contagens_importar',{p:{contagens:p.contagens}}); if(error) throw new Error(error.message); out={...out,...(data||{})}}
+      return out}
     if(fonte==='cardapio'){const {data,error}=await sb.rpc('cardapio_importar',{p}); if(error) throw new Error(error.message); return data}
     if(fonte==='delivery_upd'){const {data,error}=await sb.rpc('delivery_atualizar',{p}); if(error) throw new Error(error.message); return data}
     throw new Error('fonte desconhecida');
