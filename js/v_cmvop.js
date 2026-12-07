@@ -18,7 +18,7 @@ function renderCmvTab(){
   $$('#cmNav button').forEach(b=>{b.classList.toggle('on',b.dataset.s===cmSub);if(b.dataset.s==='sem'||b.dataset.s==='cont')b.classList.toggle('hidden',P.papel==='colaborador')});
   $$('#tab-cmv > .ccs').forEach(s=>s.classList.toggle('on',s.id==='cm-'+cmSub));
   if(cmSub!=='cont'&&typeof ctgSalvarJa==='function') ctgSalvarJa();
-  ({sem:renderCMV,cont:renderContLoja,ctl:renderControle,per:renderPerdas,prod:renderProducao})[cmSub]();
+  ({sem:renderCMV,cont:renderContLoja,ctl:renderControle,per:renderPerdas,prod:renderProducao,ever:renderCmvEver})[cmSub]();
 }
 
 /* ---------------- controle diário ---------------- */

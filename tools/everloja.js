@@ -23,17 +23,21 @@ const vis=t=>[...document.querySelectorAll('button,a,span,div,p')].filter(e=>e.c
 async function abreMenu(){ if(!vis('Início')){const h=document.querySelector('header button, button[aria-label*=menu i]');if(h){h.click();await sl(800)}} }
 F.menu=async(grupo,nome)=>{await abreMenu(); let it=vis(nome); if(!it&&grupo){const g=vis(grupo); if(g){(g.closest('button,a')||g).click(); await sl(900); it=vis(nome)}} if(!it) throw new Error('menu '+nome+' não encontrado'); (it.closest('button,a')||it).click(); await sl(3500)};
 const main=()=>document.querySelector('main')||document.body;
-F.campo=rotulo=>[...main().querySelectorAll('input')].filter(i=>i.getBoundingClientRect().width>0).find(i=>{let p=i;for(let k=0;k<7;k++){p=p.parentElement;if(!p)break;const t=(p.innerText||'').replace(/​/g,'').split('\n').map(x=>x.trim()).filter(Boolean);if(t.length&&t.length<=4&&t[0].replace('*','').trim()===rotulo)return true;if(t.length>4)break}return false});
-F.sel=async(rotulo,opcao)=>{const cb=F.campo(rotulo); if(!cb) throw new Error('campo '+rotulo+' não encontrado'); const btn=[...cb.parentElement.querySelectorAll('button')].pop(); (btn||cb).click(); cb.focus(); await sl(900);
+const visivel=el=>{if(!el||el.getBoundingClientRect().width===0)return false;let p=el;while(p&&p!==document.body){const cs=getComputedStyle(p);if(cs.display==='none'||cs.visibility==='hidden')return false;p=p.parentElement}return true};
+F.campo=rotulo=>[...main().querySelectorAll('input')].filter(visivel).find(i=>{let p=i;for(let k=0;k<7;k++){p=p.parentElement;if(!p)break;const t=(p.innerText||'').replace(/​/g,'').split('\n').map(x=>x.trim()).filter(Boolean);if(t.length&&t.length<=4&&t[0].replace('*','').trim()===rotulo)return true;if(t.length>4)break}return false});
+// o filtro (Busca Avançada) recolhe depois de cada consulta: reabre com um clique só e espera
+F.abreFiltro=async()=>{if(F.campo('Empresa'))return true; const h=[...main().querySelectorAll('.MuiAccordionSummary-root,[role=button],button')].find(e=>/Busca Avançada/.test(e.innerText||'')&&visivel(e)); if(!h)return false; h.click(); for(let i=0;i<15;i++){await sl(300); if(F.campo('Empresa'))return true} return false};
+F.sel=async(rotulo,opcao)=>{let cb=F.campo(rotulo); if(!cb){await F.abreFiltro(); cb=F.campo(rotulo)} if(!cb) throw new Error('campo '+rotulo+' não encontrado'); const btn=[...cb.parentElement.querySelectorAll('button')].pop(); (btn||cb).click(); cb.focus(); await sl(900);
   const op=[...document.querySelectorAll('[role=option]')].find(o=>o.innerText.trim().toUpperCase().includes(opcao.toUpperCase())); if(!op){document.body.click(); throw new Error('opção '+opcao+' não encontrada em '+rotulo)} op.click(); await sl(700); return cb.value};
-F.consultar=async()=>{const b=[...main().querySelectorAll('button')].filter(b=>/^(Buscar|Consultar|Pesquisar)$/.test((b.innerText||'').trim())&&b.getBoundingClientRect().width>0).pop(); if(!b) throw new Error('botão Consultar não encontrado'); b.click(); await sl(1500);
-  for(let i=0;i<60;i++){const busy=main().querySelector('.MuiCircularProgress-root,.MuiLinearProgress-root,.MuiDataGrid-overlay [role=progressbar]'); if(!busy) break; await sl(1000)} await sl(1000)};
-F.grid=async()=>{const g=[...main().querySelectorAll('.MuiDataGrid-root')].find(g=>g.getBoundingClientRect().height>0); if(!g) return []; const sc=g.querySelector('.MuiDataGrid-virtualScroller'); const out=new Map(); sc.scrollTop=0; await sl(400);
-  for(let k=0;k<600;k++){ g.querySelectorAll('.MuiDataGrid-row[data-id]').forEach(r=>{const id=r.getAttribute('data-id'); if(out.has(id))return; const o={}; r.querySelectorAll('[data-field]').forEach(c=>{const f=c.getAttribute('data-field'); if(f&&!/__check__|actions/.test(f)) o[f]=c.innerText.trim()}); out.set(id,o)});
-    if(sc.scrollTop+sc.clientHeight>=sc.scrollHeight-2) break; sc.scrollTop+=Math.max(200,sc.clientHeight-60); await sl(150)}
-  const rc=+(g.querySelector('[role=grid]')||{getAttribute:()=>0}).getAttribute('aria-rowcount')||0;
-  return {linhas:[...out.values()], esperado:rc?rc-1:null}};
-
+F.consultar=async()=>{const b=[...main().querySelectorAll('button')].filter(b=>/^(Buscar|Consultar|Pesquisar)$/.test((b.innerText||'').trim())&&visivel(b)).pop(); if(!b) throw new Error('botão Consultar não encontrado'); b.click(); await sl(1500);
+  for(let i=0;i<60;i++){const busy=[...main().querySelectorAll('.MuiCircularProgress-root,.MuiLinearProgress-root,.MuiDataGrid-overlay [role=progressbar]')].some(visivel); if(!busy) break; await sl(1000)} await sl(1000)};
+// a tabela só desenha as linhas visíveis: rola meia tela por vez, espera desenhar e repete até ler todas
+F.grid=async()=>{const g=[...main().querySelectorAll('.MuiDataGrid-root')].find(visivel); if(!g) return {linhas:[],esperado:0}; const sc=g.querySelector('.MuiDataGrid-virtualScroller');
+  const rc=+(g.querySelector('[role=grid]')||{getAttribute:()=>0}).getAttribute('aria-rowcount')||0, esperado=rc?rc-1:null; const out=new Map();
+  const le=()=>g.querySelectorAll('.MuiDataGrid-row[data-id]').forEach(r=>{const id=r.getAttribute('data-id'); if(out.has(id))return; const o={}; r.querySelectorAll('[data-field]').forEach(c=>{const f=c.getAttribute('data-field'); if(f&&!/__check__|actions/.test(f)) o[f]=c.innerText.trim()}); if(Object.values(o).some(v=>v)) out.set(id,o)});
+  for(let pass=0;pass<3&&(esperado==null||out.size<esperado);pass++){ sc.scrollTop=0; await sl(500);
+    for(let k=0;k<2000;k++){ le(); if(sc.scrollTop+sc.clientHeight>=sc.scrollHeight-2){await sl(400); le(); break} sc.scrollTop+=Math.max(120,Math.floor(sc.clientHeight/2)); await sl(250)} }
+  return {linhas:[...out.values()], esperado}};
 // ---------- leituras ----------
 async function filtros(emp,per){ await F.sel('Empresa',emp); if(per&&F.campo('Período')) await F.sel('Período',per); }
 F.compras=async(emp,per)=>{await F.menu('Consultas','Compras Por Item'); await filtros(emp,per); await F.consultar(); const g=await F.grid();
