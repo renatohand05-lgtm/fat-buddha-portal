@@ -57,7 +57,7 @@ create policy ele_sel on public.everloja_estoque for select to authenticated usi
 create table if not exists public.everloja_resumo (
   loja_id text not null references public.lojas(id) on delete cascade,
   mes text not null,
-  compras numeric, notas int, itens int, por_grupo jsonb,
+  compras numeric, compras_cmv numeric, notas int, itens int, por_grupo jsonb,
   atualizado_em timestamptz not null default now(),
   primary key (loja_id, mes)
 );
@@ -95,11 +95,13 @@ begin
              c->>'familia', c->>'grande_grupo', c->>'grupo', c->>'subgrupo'
       from jsonb_array_elements(b->'compras') c;
       get diagnostics k = row_count; n_c := n_c + k;
-      insert into everloja_resumo(loja_id, mes, compras, notas, itens, por_grupo)
-      select b->>'l', b->>'mes', coalesce(sum(v_total),0), count(distinct nota), count(*),
-             (select coalesce(jsonb_object_agg(g, v), '{}'::jsonb) from (select coalesce(grupo,'SEM GRUPO') g, round(sum(v_total),2) v from everloja_compras where loja_id = b->>'l' and mes = b->>'mes' group by 1) x)
+      insert into everloja_resumo(loja_id, mes, compras, compras_cmv, notas, itens, por_grupo)
+      select b->>'l', b->>'mes', coalesce(sum(v_total),0),
+             coalesce(sum(v_total) filter (where grande_grupo ~ '(INSUMOS|EMBALAGENS|BEBIDAS|ALIMENTOS)' and coalesce(grupo,'') !~ 'FUNCIONARIO'),0),
+             count(distinct nota), count(*),
+             (select coalesce(jsonb_object_agg(g, v), '{}'::jsonb) from (select coalesce(grande_grupo,'SEM GRUPO')||' · '||coalesce(grupo,'SEM GRUPO') g, round(sum(v_total),2) v from everloja_compras where loja_id = b->>'l' and mes = b->>'mes' group by 1) x)
       from everloja_compras where loja_id = b->>'l' and mes = b->>'mes'
-      on conflict (loja_id, mes) do update set compras = excluded.compras, notas = excluded.notas, itens = excluded.itens, por_grupo = excluded.por_grupo, atualizado_em = now();
+      on conflict (loja_id, mes) do update set compras = excluded.compras, compras_cmv = excluded.compras_cmv, notas = excluded.notas, itens = excluded.itens, por_grupo = excluded.por_grupo, atualizado_em = now();
     end if;
   end loop;
   insert into everloja_perdas(loja_id, numero, data, movimento, tipo, obs, deposito)
