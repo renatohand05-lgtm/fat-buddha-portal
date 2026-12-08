@@ -23,7 +23,7 @@ async function renderCmvPlan(){
   const ids=EVP.loja?[EVP.loja]:lojas.map(l=>l.id), M=EVP.mes, onde=EVP.loja?lojaNome(EVP.loja):'rede';
   const metaCmv=+((cfg('dre')||{}).cmv)||21, st=v=>v==null?'':v<=metaCmv?'ok':v<=metaCmv+2?'warn':'bad';
   const tagP=v=>v==null?'—':`<span class="tag ${st(v)}">${evPct(v)}</span>`;
-  const dpp=(a,b)=>a==null||b==null?'—':`<span class="ev-var ${a-b>0?'up':'dn'}">${a-b>0?'+':'−'}${nf1.format(Math.abs(a-b))} p.p.</span>`;
+  const dpp=(a,b)=>a==null||b==null?'—':Math.abs(a-b)<0.05?'<span class="small muted">igual</span>':`<span class="ev-var ${a-b>0?'up':'dn'}">${a-b>0?'+':'−'}${nf1.format(Math.abs(a-b))} p.p.</span>`;
   const AP=evAnalise(cP,ids,M), AE=evAnalise(c,ids,M);
   const kp=(lbl,val,f,sub,s)=>kpi(lbl,val,f,sub).replace('class="card kpi"',`class="card kpi${s?' kpi-'+s:''}"`);
   const parcial=M===ymOf(isoHoje());
@@ -63,8 +63,8 @@ async function renderCmvPlan(){
     ${kp('CMV com a contagem ajustada',AE.cmvCorreto,'pct1','o do Painel de CMV: planilha conferida com o EverLoja e erros de digitação corrigidos')}
     ${kp('Planilha − ajustado',AP.cmvCorreto!=null&&AE.cmvCorreto!=null?AP.cmvCorreto-AE.cmvCorreto:null,'pp',`efeito dos ajustes no estoque: ${impTot>=0?'+':'−'}${brl(Math.abs(impTot))} em ${div.length} itens`)}
     ${kp('CMV teórico',AP.cmvTeo,'pct1','pratos vendidos × fichas técnicas')}
-    ${kp('Estoque inicial (planilha)',AP.est.ok?AP.est.ei.loja+AP.est.ei.central:null,'brl',AP.est.ok?`contagens de ${esc(uniq(AP.est.det.map(d=>fmtD(d.dI).slice(0,5))).join('/'))}`:'sem inventário no início do mês')}
-    ${kp('Estoque final (planilha)',AP.est.ok?AP.est.ef.loja+AP.est.ef.central:null,'brl',AP.est.ok?`contagens de ${esc(uniq(AP.est.det.map(d=>fmtD(d.dF).slice(0,5))).join('/'))}`:'sem contagem no fim do período')}
+    ${kp('Estoque inicial (planilha)',AP.est.ok?AP.est.ei.loja+AP.est.ei.central:null,'brl',AP.est.ok?`contagens de ${esc(uniq(AP.est.det.map(d=>fmtD(d.dI).slice(0,5))).join(', '))}`:'sem inventário no início do mês')}
+    ${kp('Estoque final (planilha)',AP.est.ok?AP.est.ef.loja+AP.est.ef.central:null,'brl',AP.est.ok?`contagens de ${esc(uniq(AP.est.det.map(d=>fmtD(d.dF).slice(0,5))).join(', '))}`:'sem contagem no fim do período')}
   </div>
 
   ${!EVP.loja?`<div class="card mt"><h3>Por loja <small>${mesTxt(M)}${parcial?' até a última contagem':''} · planilha × ajustado</small></h3><div class="tbl-wrap"><table class="ev-t">
