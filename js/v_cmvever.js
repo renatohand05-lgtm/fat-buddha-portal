@@ -49,8 +49,8 @@ async function evCarregar(){
     const cont2=contg.map(x=>{const cu=custoDe(x.cod), f=+x.fator||1, v=cu!=null?(+x.qtd||0)*f*cu:null, qp=x.qtd_planilha!=null?+x.qtd_planilha:+x.qtd||0; return {...x,custo:cu,valor:v,valorPlan:cu!=null?qp*f*cu:null,ajustado:x.ajuste==='ajustado pelo EverLoja',corrigido:x.ajuste==='corrigido pelo padrão das contagens',central:!!x.cod&&(x.cod.length<=3||x.cod==='200129')}});
     // envios da cozinha central (Requerimento Lojas): quantidade enviada × embalagem → unidade da Cozinha × custo atual
     const env=envios.map(x0=>{const aj=EV_ENV_AJUSTE.find(a=>a.aba===x0.aba&&a.re.test(x0.produto)&&x0.enviado==null), x=aj?{...x0,enviado:aj.enviado,estimado:aj.obs}:x0;
-      const m=evCentralMap(x.produto), it=m&&m.cod?itens[m.cod]:null, u=it?it.u:(m&&m.u)||'', q=m&&(m.cod||m.u)?evEmbalagem(x.embalagem,u,m.pad):null;
-      let cu=m&&m.cod?custoDe(m.cod):null, prov=null;
+      const m=evCentralMap(x.produto), it=m&&m.cod?itens[m.cod]:null, u=it?it.u:(m&&m.u)||'', q=m&&m.q!=null?m.q:m&&(m.cod||m.u)?evEmbalagem(x.embalagem,u,m.pad):null;
+      let cu=m&&m.cod?custoDe(m.cod):null, prov=m&&m.nota&&cu!=null?`${m.nota} (R$ ${nf2.format(cu)}/${u})`:null;
       if(m&&m.prov&&(cu==null||m.forca)){const pv=m.prov({comp,custoDe,itens}); if(pv&&pv.v){cu=pv.v; prov=pv.fonte}}
       const qb=q!=null&&x.enviado!=null?q*(+x.enviado):null; return {...x,mes:String(x.data).slice(0,7),cod:m?m.cod||null:null,fora:!!(m&&m.fora),u,qb,custo:cu,prov,valor:qb!=null&&cu!=null?qb*cu:null}});
     // central por loja e mês: soma dos envios valorizados; sem envios, vale o valor lançado à mão (cmv_central)
@@ -179,17 +179,31 @@ const evPrecoComp=(re,rot)=>({comp})=>{const L=comp.filter(x=>re.test(String(x.d
   return {v,fonte:`${rot}: preço médio pago por ${ls} loja(s) no EverLoja${ds.length?` de ${fmtD(ds[0]).slice(0,5)} a ${fmtD(ds[ds.length-1]).slice(0,5)}`:''} (R$ ${nf2.format(v)})`}};
 const evMediaCod=(cods,mult,rot)=>({custoDe})=>{const vs=cods.map(k=>custoDe(k)).filter(v=>v>0); if(!vs.length) return null; const v=sum(vs,x=>x)/vs.length*mult; return {v,fonte:`${rot} (R$ ${nf2.format(v)})`}};
 const EV_CENTRAL2=[
-  [/FUNCION|^CAIXA (DE )?\d|CAIXA (BRANCA )?VAZADA|ETIQUETA VALIDADE|ETIQUETA QUICK|FITA ADESIVA|PAPEL TOALHA|FILTRO DE CAF|^CAFE\b|^SUCO\b|MARGARINA|^PAO\b|MERLUZA|COXAO MOLE|LINGUICA|PALETA|COXA S|PASSARINHO|HAMBURGUER|CARNE MOIDA|COPA LOMBO|^ACEM|FRANGO EMPANADO|KIBE|SASSAMI|PERNIL|ALMONDEGA|TORRESMO|MOLHO DE TOMATE/,{fora:true}],
-  [/PRE ?MISTURA TEMPURA|^MISTURA TEMPURA/,{cod:'517',pad:30}],
-  [/ACUCAR/,{cod:'200022',pad:1}],[/^SAL\b/,{cod:'200058',pad:1}],[/VINAGRE DE ARROZ/,{cod:'200066'}],[/ARROZ JAPON/,{cod:'200020'}],
-  [/PIMENTA COREANA/,{cod:'200055',pad:1}],[/FURIKAKE/,{cod:'200045'}],
-  [/KRAFT BOWL MOLHO/,{cod:'400007',pad:1}],[/TAMPA BOWL MOLHO/,{cod:'400012',pad:1}],[/KRAFT BOWL GRANDE/,{cod:'400005',pad:1}],[/KRAFT BOWL MEDIO/,{cod:'400006',pad:1}],[/KRAFT BOWL PEQUENO/,{cod:'400008',pad:1}],
-  [/TAMPA BOWL GRANDE/,{cod:'400010',pad:1}],[/TAMPA BOWL MEDIO/,{cod:'400011',pad:1}],[/TAMPA BOWL PEQUENO/,{cod:'400013',pad:1}],
-  [/ADESIVO TAMPA LOGO/,{cod:'400016',pad:1000}],[/ADESIVO LACRE|^LACRE/,{cod:'400009',pad:1000}],[/PAPEL MANTEIGA/,{cod:'400023'}],
+  // fora do CMV: comida e café da equipe, caixas plásticas reutilizáveis, limpeza, EPI e material de escritório
+  [/FUNCION|^CAI[XC]AS? ?(DE )?\d|CAIXAS? (BRANCAS? )?VAZADAS?|ETIQUETA (VALIDADE|QUICK|MANUAL)|FITA ADESIVA|PAPEL TO[LA]+HA|PAPEL HIGIEN|FILTRO DE CAF|^CAFE\b|^SUCO\b|MARGARINA|^PAO\b|LEITE|LUVA|MASCARA|STRE?TCH|MARMITA|ISOPOR|MERLUZA|TILAPIA|COXAO MOLE|LINGUICA|PALETA|COXA S|PASSARINHO|HAMB|CARNE MOIDA|COPA LOMBO|^ACEM|EMPANADO|KIBE|SASSAMI|PERNIL|ALMO[MN]DEGA|TORRESMO|MOLHO DE TOMATE/,{fora:true}],
+  // embalagens e adesivos (antes dos insumos: "ADESIVO MAYO CURRY" não é curry)
+  [/EMBALAGEM (DE )?COOKIE/,{cod:'400004'}],
+  [/ADESIVO.*GEMA/,{cod:'400032',pad:1000}],[/ADESIVO.*AJITAMA/,{cod:'400033',pad:1000}],[/ADESIVO.*ORANGE/,{cod:'400035',pad:1000}],[/ADESIVO.*GYOZA/,{cod:'400037',pad:1000}],
+  [/ADESIVO TAMPA LOGO/,{cod:'400016',pad:1000}],[/ADESIVO LACRE|^LACRE/,{cod:'400009',pad:1000}],
+  [/^ADESIVO/,{u:'un',pad:1000,prov:evMediaCod(['400016','400026','400031','400032','400033','400035'],1,'Adesivo pelo custo médio dos adesivos de tampa da Cozinha, rolo de 1.000')}],
+  [/KRAFT BOWL? MOLHO/,{cod:'400007',pad:1}],[/TAMPA BOWL? MOLHO/,{cod:'400012',pad:1}],[/KRAFT BOWL? GRANDE/,{cod:'400005',pad:1}],[/KRAFT BOWL? MEDIO/,{cod:'400006',pad:1}],[/KRAFT BOWL? PEQUENO/,{cod:'400008',pad:1}],
+  [/TAMPA BOWL? GRANDE/,{cod:'400010',pad:1}],[/TAMPA BOWL? MEDIO/,{cod:'400011',pad:1}],[/TAMPA BOWL? PEQUENO/,{cod:'400013',pad:1}],
+  [/CAIXA (DE )?CHI?C?K?EN SANDO/,{cod:'400000',pad:100}],[/CAIXA (DE )?KATSU SANDO/,{cod:'400001',pad:100}],[/CAIXA (DE )?VEGGIE SANDO/,{cod:'400002',pad:100}],
+  [/GUARDANAPO/,{cod:'400021',pad:2000}],[/PAPEL MANTEIGA/,{cod:'400023'}],
+  [/CAIXA POTE/,{u:'un',pad:2000,prov:evPrecoComp(/POTE (PAPEL )?KRAFT.*(80|90) ?ML/,'Pote 80 ml')}],[/TAMPA POTE/,{u:'un',pad:2000,prov:evPrecoComp(/TAMPA (PT 080|PET 67)/,'Tampa do pote 80 ml')}],
+  [/SACO KRAFT/,{u:'un',pad:100,prov:evPrecoComp(/SACO DE PAPEL KRAFT/,'Saco kraft')}],
+  [/GARFO|FACA DESC|COLHER/,{u:'un',pad:1,prov:evPrecoComp(/GARFO REF|TALHER|COLHER DESC/,'Talher descartável')}],
+  // insumos com custo na Cozinha
+  [/PRE ?MIST[UO]?[RT]A (DE )?TEMPURA|^MISTURA (DE )?TEMPURA/,{cod:'517',pad:30}],
+  [/ACUCAR/,{cod:'200022',pad:1}],[/^SAL\b/,{cod:'200058',pad:1}],[/VINAGRE DE ARROZ/,{cod:'200066',pad:1}],[/ARROZ JAPON/,{cod:'200020'}],
+  [/PIMENTA COREANA/,{cod:'200055',pad:1}],[/PIMENTA S[IR]+ACHA/,{cod:'200057'}],[/FURIKAKE/,{cod:'200045',pad:20}],[/CURRY/,{cod:'200044',pad:1}],
+  [/MOLHO (DE )?OSTRA/,{cod:'200050'}],[/CEBOLA CRISPY/,{cod:'200032'}],[/MACARRAO/,{cod:'200038',pad:0.5}],
+  [/OLEO DE GERGELIM/,{cod:'200064',pad:1}],[/^OLEO\b/,{cod:'200065',q:0.9}],
+  [/MAIONESE BASE CHIL/,{cod:'200119',pad:1}],
+  [/SAKE SECO/,{cod:'200001'}],[/SAKE|SEKE|SAQUE/,{cod:'200001',q:0.18,nota:'Saquê para o cliente (180 ml) pelo custo por litro do saquê seco da Cozinha'}],
   [/CERVEJA TEMPURA/,{cod:'200097',pad:0.35}],[/^COSTELA$/,{cod:'506',pad:10}],
   [/GYOZA SUIN/,{cod:'200103',pad:1,forca:true,prov:evPrecoComp(/GYOZA.*SUIN/,'Gyoza suína')}],
   [/CERVEJA ASAHI/,{u:'un',pad:1,prov:evPrecoComp(/CERVEJA.*(LONG NECK|330)/,'Referência: cerveja long neck 330 ml')}],
-  [/GARFO|FACA DESC|COLHER DE SOBREMESA/,{u:'un',pad:1,prov:evPrecoComp(/GARFO REF|TALHER|COLHER DESC/,'Talher descartável')}],
   [/BROWNIE/,{u:'un',pad:1,prov:evMediaCod(['504','505'],0.06,'Brownie 60 g pelo custo médio por kg dos cookies da central')}],
   [/MOLHO BARRIGA/,{u:'kg',prov:evMediaCod(['518','519','520','521','522','523','524'],1,'Molho barriga pelo custo médio por kg dos molhos da central')}]];
 // envio com a quantidade ilegível na planilha: estimado pelo mesmo lote mandado à loja no período
