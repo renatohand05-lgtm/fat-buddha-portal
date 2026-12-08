@@ -267,10 +267,10 @@ function evPerdasPane(){
   const pctAcima=(a,b)=>b>0?Math.round((a-b)/b*100):null;
   const linha=(o,i)=>{const p=pctAcima(o.real,o.teo);
     return `<div class="ev-ir"><span class="ev-irk">${i+1}</span><span class="ev-irn"><b>${esc(o.nome)}</b><small>${ft==='semficha'?`saíram ${evQ(o.real,o.u)}${o.teo?` · fichas explicam ${evQ(o.teo,o.u)}`:' · nenhuma ficha usa'}`:`ficha ${evQ(o.teo,o.u)} → real ${evQ(o.real,o.u)}${p!=null?` <span class="ev-var ${p>0?'up':'dn'}">${p>0?'+':'−'}${nf0.format(Math.abs(p))}%</span>`:''}`}${sel?'':` · ${esc(o.grupo)}`}</small>
-      ${multi?`<span class="ev-irl">${o.lojas.map(l=>`<i>${esc(lojaNome(l.id))} ${brlK(l.v).replace(' mil','k')}</i>`).join('')}</span>`:''}</span><span class="ev-irv">${brl(o.v)}</span>${evBar(o.v,mxI)}</div>`};
+      ${multi?`<span class="ev-irl">${o.lojas.map(l=>`<i>${esc(lojaNome(l.id))} ${l.v>=1000?brlK(l.v).replace(' mil','k'):brl(l.v)}</i>`).join('')}</span>`:''}</span><span class="ev-irv">${brl(o.v)}</span>${evBar(o.v,mxI)}</div>`};
   return `<div class="ev-seg mt">${Object.entries(EV_FT).map(([k,o])=>`<button class="${k===ft?'on':''}" data-ft="${k}">${o.t} <b>${brlK(sum(F.itens.filter(r=>r.tipo===k&&o.v(r)>0),o.v))}</b></button>`).join('')}<span class="small muted">${T.d}</span></div>
   ${grupos.length?`<div class="ev-pg mt">
-    <div class="ev-gl">${tile('','Todos os grupos',total,`${its.length&&!sel?its.length:sum(grupos,g=>g.n)} itens`,!sel)}${grupos.map(g=>tile(g.g,g.g,g.v,`${g.n} ${g.n>1?'itens':'item'}${ft==='falta'&&g.teo?` · real ${(g.real>=g.teo?'+':'−')+nf0.format(Math.abs((g.real-g.teo)/g.teo*100))}% × ficha`:''}`,sel===g.g)).join('')}</div>
+    <div class="ev-gl">${tile('','Todos os grupos',total,`${its.length&&!sel?its.length:sum(grupos,g=>g.n)} itens`,!sel)}${grupos.map(g=>tile(g.g,g.g,g.v,`${g.n} ${g.n>1?'itens':'item'}${ft==='falta'?(t=>t>0?` · +${nf0.format((sum(g.it,o=>o.real)-t)/t*100)}% acima da ficha`:'')(sum(g.it,o=>o.teo)):''}`,sel===g.g)).join('')}</div>
     <div class="ev-il"><div class="ev-ih"><b>Itens que mais perdem · ${esc(sel||'todos os grupos')}</b><span class="small muted">${its.length} itens · ${brl(sum(its,o=>o.v))}</span></div>
       ${its.slice(0,lim).map(linha).join('')}
       ${its.length>12?`<button class="btn sm mt" data-fall="1">${EV.fall?'Mostrar só os 12 maiores':`Mostrar todos os ${its.length}`}</button>`:''}</div>
