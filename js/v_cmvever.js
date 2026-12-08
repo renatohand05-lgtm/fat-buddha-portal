@@ -180,7 +180,7 @@ const evPrecoComp=(re,rot)=>({comp})=>{const L=comp.filter(x=>re.test(String(x.d
 const evMediaCod=(cods,mult,rot)=>({custoDe})=>{const vs=cods.map(k=>custoDe(k)).filter(v=>v>0); if(!vs.length) return null; const v=sum(vs,x=>x)/vs.length*mult; return {v,fonte:`${rot} (R$ ${nf2.format(v)})`}};
 const EV_CENTRAL2=[
   // fora do CMV: comida e café da equipe, caixas plásticas reutilizáveis, limpeza, EPI e material de escritório
-  [/FUNCION|^CAI[XC]AS? ?(DE )?\d|CAIXAS? (BRANCAS? )?VAZADAS?|ETIQUETA (VALIDADE|QUICK|MANUAL)|FITA ADESIVA|PAPEL TO[LA]+HA|PAPEL HIGIEN|FILTRO DE CAF|^CAFE\b|^SUCO\b|MARGARINA|^PAO\b|LEITE|LUVA|MASCARA|STRE?TCH|MARMITA|ISOPOR|MERLUZA|TILAPIA|COXAO MOLE|LINGUICA|PALETA|COXA S|PASSARINHO|HAMB|CARNE MOIDA|COPA LOMBO|^ACEM|EMPANADO|KIBE|SASSAMI|PERNIL|ALMO[MN]DEGA|TORRESMO|MOLHO DE TOMATE/,{fora:true}],
+  [/FUNCION|^CAI[XC]AS? ?(DE )?\d|CAIXAS? (BRANCAS? )?VAZADAS?|ETIQUETA (VALIDADE|QUICK|MANUAL)|FITA ADESIVA|PAPEL TO[LA]+HA|PAPEL HIGIEN|FILTRO DE CAF|^CAFE\b|^SUCO\b|MARGARINA|^PAO\b|LEITE|LUVA|MASCARA|STRE?TCH|MARMITA|ISOPOR|MERLUZA|TILAPIA|COXAO MOLE|LINGUICA|PALETA|COXA S|PASSARINHO|HAMB|CARNE MOIDA|COPA LOMBO|^ACEM|EMPANADO|KIBE|SASSAMI|PERNIL|ALMO[MN]DEGA|TORRESMO|MOLHO DE TOMATE|SASS?MI|VAZDA|DUREX|BOBINA/,{fora:true}],
   // embalagens e adesivos (antes dos insumos: "ADESIVO MAYO CURRY" não é curry)
   [/EMBALAGEM (DE )?COOKIE/,{cod:'400004'}],
   [/ADESIVO.*GEMA/,{cod:'400032',pad:1000}],[/ADESIVO.*AJITAMA/,{cod:'400033',pad:1000}],[/ADESIVO.*ORANGE/,{cod:'400035',pad:1000}],[/ADESIVO.*GYOZA/,{cod:'400037',pad:1000}],
@@ -200,8 +200,8 @@ const EV_CENTRAL2=[
   [/MOLHO (DE )?OSTRA/,{cod:'200050'}],[/CEBOLA CRISPY/,{cod:'200032'}],[/MACARRAO/,{cod:'200038',pad:0.5}],
   [/OLEO DE GERGELIM/,{cod:'200064',pad:1}],[/^OLEO\b/,{cod:'200065',q:0.9}],
   [/MAIONESE BASE CHIL/,{cod:'200119',pad:1}],
-  [/SAKE SECO/,{cod:'200001'}],[/SAKE|SEKE|SAQUE/,{cod:'200001',q:0.18,nota:'Saquê para o cliente (180 ml) pelo custo por litro do saquê seco da Cozinha'}],
-  [/CERVEJA TEMPURA/,{cod:'200097',pad:0.35}],[/^COSTELA$/,{cod:'506',pad:10}],
+  [/SAKE SECO/,{cod:'200001',pad:5}],[/SAKE|SEKE|SAQUE/,{cod:'200001',q:0.18,nota:'Saquê para o cliente (180 ml) pelo custo por litro do saquê seco da Cozinha'}],
+  [/CERVEJA [RT]EMPURA/,{cod:'200097',pad:0.35}],[/CAIXA (DE )?FRITURA/,{cod:'400003',pad:1}],[/PIMENTA DO REINO/,{cod:'200056',pad:1}],[/^CO+C?KIE PRETO/,{cod:'505'}],[/^CO+C?KIE BRANCO/,{cod:'504'}],[/^COSTELA$/,{cod:'506',pad:10}],
   [/GYOZA SUIN/,{cod:'200103',pad:1,forca:true,prov:evPrecoComp(/GYOZA.*SUIN/,'Gyoza suína')}],
   [/CERVEJA ASAHI/,{u:'un',pad:1,prov:evPrecoComp(/CERVEJA.*(LONG NECK|330)/,'Referência: cerveja long neck 330 ml')}],
   [/BROWNIE/,{u:'un',pad:1,prov:evMediaCod(['504','505'],0.06,'Brownie 60 g pelo custo médio por kg dos cookies da central')}],
