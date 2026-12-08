@@ -276,6 +276,13 @@ function evPerdasPane(){
       ${its.length>12?`<button class="btn sm mt" data-fall="1">${EV.fall?'Mostrar só os 12 maiores':`Mostrar todos os ${its.length}`}</button>`:''}</div>
   </div>`:`<div class="empty mt">Nada nesta categoria no período.</div>`}`;
 }
+function evFaltasBind(onMes){
+  const pf=$('#evFaltas'); if(!pf) return;
+  pf.addEventListener('click',e=>{const b=e.target.closest('[data-fg],[data-ft],[data-fall],[data-fmes]'); if(!b) return;
+    if(b.dataset.fmes){onMes(b.dataset.fmes);return}
+    if(b.dataset.fg!=null){EV.fg=b.dataset.fg;EV.fall=false} if(b.dataset.ft){EV.ft=b.dataset.ft;EV.fall=false} if(b.dataset.fall) EV.fall=!EV.fall;
+    const pg=$('#evPg'); if(pg) pg.innerHTML=evPerdasPane()});
+}
 function evFaltasHtml(c,ids,M,onde,vendas){
   if(!P.gestor) return '';
   const F=evFaltas(c,ids,M); EV._F={F,ids};
@@ -346,6 +353,7 @@ function evEstoqueHtml(c,A,ids,M,onde){
 }
 async function renderCmvEver(){
   const el=$('#cm-ever'); if(!el) return;
+  const pl=$('#cm-plan'); if(pl) pl.innerHTML='';
   if(!EV.c) el.innerHTML='<div class="card"><div class="empty">Carregando compras do EverLoja, saída de produtos e fichas técnicas…</div></div>';
   const c=await evCarregar();
   const meses=uniq(c.res.map(r=>r.mes).concat(c.comp.map(r=>r.mes)).concat(c.env.map(r=>r.mes))).sort().reverse();
@@ -493,10 +501,7 @@ async function renderCmvEver(){
   :'<div class="card mt"><div class="small muted">O detalhe item a item (preços pagos, notas e consumo por insumo) é visível só para a gestão.</div></div>'}`;
 
   animateKpis(el);
-  const pf=$('#evFaltas'); if(pf) pf.addEventListener('click',e=>{const b=e.target.closest('[data-fg],[data-ft],[data-fall],[data-fmes]'); if(!b) return;
-    if(b.dataset.fmes){EV.mes=b.dataset.fmes;renderCmvEver();return}
-    if(b.dataset.fg!=null){EV.fg=b.dataset.fg;EV.fall=false} if(b.dataset.ft){EV.ft=b.dataset.ft;EV.fall=false} if(b.dataset.fall) EV.fall=!EV.fall;
-    const pg=$('#evPg'); if(pg) pg.innerHTML=evPerdasPane()});
+  evFaltasBind(m=>{EV.mes=m;renderCmvEver()});
   $('#evLoja').onchange=e=>{EV.loja=e.target.value;renderCmvEver()};
   $('#evMes').onchange=e=>{EV.mes=e.target.value;renderCmvEver()};
   let tb; $('#evBusca').oninput=e=>{clearTimeout(tb);tb=setTimeout(()=>{EV.busca=e.target.value;renderCmvEver().then(()=>{const i=$('#evBusca');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}})},350)};
