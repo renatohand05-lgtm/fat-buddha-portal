@@ -251,9 +251,34 @@ function evFaltas(c,ids,mes){
   return {semProd,lojas,itens,grupos,...tot(conta),porLoja:lojas.map(l=>({...l,...tot(conta.filter(r=>r.loja_id===l.id))})),
     conferir:itens.filter(r=>r.tipo==='conferir'),naoContados:itens.filter(r=>!r.ok&&r.custo!=null&&(r.teo>0||r.entra>0))};
 }
+/* Perdas por grupo → itens: escolhe o grupo à esquerda e vê os itens que mais perdem à direita (rede soma as lojas) */
+const EV_FT={falta:{t:'Sumiu',d:'saiu mais do que as fichas explicam',v:r=>r.valor},sobra:{t:'Sem entrada',d:'vendido sem entrada registrada (central/EverLoja)',v:r=>-r.valor},semficha:{t:'Fora da ficha',d:'usado sem ficha (falta ficha ou uso operacional)',v:r=>r.vReal}};
+function evPerdasPane(){
+  const X=EV._F; if(!X) return ''; const {F,ids}=X, ft=EV.ft||'falta', T=EV_FT[ft], multi=ids.length>1;
+  const doTipo=F.itens.filter(r=>r.tipo===ft&&T.v(r)>0);
+  const agrega=xs=>{const m={}; xs.forEach(r=>{const o=m[r.cod]||(m[r.cod]={cod:r.cod,nome:r.nome,u:r.u,grupo:r.grupo,teo:0,real:0,v:0,lojas:[]}); o.teo+=r.teo; o.real+=Math.max(r.real,0); o.v+=T.v(r); o.lojas.push({id:r.loja_id,v:T.v(r)})});
+    return Object.values(m).map(o=>({...o,lojas:o.lojas.sort((a,b)=>b.v-a.v)})).sort((a,b)=>b.v-a.v)};
+  const grupos=EV_GRUPOS_EST.map(g=>{const xs=doTipo.filter(r=>r.grupo===g), it=agrega(xs), base=F.grupos.find(x=>x.g===g)||{};
+    return {g,v:sum(xs,T.v),n:it.length,teo:base.teo||0,real:base.real||0,it}}).filter(g=>g.n).sort((a,b)=>b.v-a.v);
+  const total=sum(grupos,g=>g.v), mxG=Math.max(1,...grupos.map(g=>g.v));
+  let sel=EV.fg&&grupos.some(g=>g.g===EV.fg)?EV.fg:''; const its=sel?grupos.find(g=>g.g===sel).it:agrega(doTipo);
+  const lim=EV.fall?its.length:12, mxI=its.length?its[0].v:1;
+  const tile=(g,nome,v,sub,on)=>`<button class="ev-gt${on?' on':''}" data-fg="${esc(g)}"><span class="ev-gtn"><b>${esc(nome)}</b><small>${sub}</small></span><span class="ev-gtv">${brl(v)}</span>${evBar(v,g?mxG:Math.max(1,total))}</button>`;
+  const pctAcima=(a,b)=>b>0?Math.round((a-b)/b*100):null;
+  const linha=(o,i)=>{const p=pctAcima(o.real,o.teo);
+    return `<div class="ev-ir"><span class="ev-irk">${i+1}</span><span class="ev-irn"><b>${esc(o.nome)}</b><small>${ft==='semficha'?`saíram ${evQ(o.real,o.u)}${o.teo?` · fichas explicam ${evQ(o.teo,o.u)}`:' · nenhuma ficha usa'}`:`ficha ${evQ(o.teo,o.u)} → real ${evQ(o.real,o.u)}${p!=null?` <span class="ev-var ${p>0?'up':'dn'}">${p>0?'+':'−'}${nf0.format(Math.abs(p))}%</span>`:''}`}${sel?'':` · ${esc(o.grupo)}`}</small>
+      ${multi?`<span class="ev-irl">${o.lojas.map(l=>`<i>${esc(lojaNome(l.id))} ${brlK(l.v).replace(' mil','k')}</i>`).join('')}</span>`:''}</span><span class="ev-irv">${brl(o.v)}</span>${evBar(o.v,mxI)}</div>`};
+  return `<div class="ev-seg mt">${Object.entries(EV_FT).map(([k,o])=>`<button class="${k===ft?'on':''}" data-ft="${k}">${o.t} <b>${brlK(sum(F.itens.filter(r=>r.tipo===k&&o.v(r)>0),o.v))}</b></button>`).join('')}<span class="small muted">${T.d}</span></div>
+  ${grupos.length?`<div class="ev-pg mt">
+    <div class="ev-gl">${tile('','Todos os grupos',total,`${its.length&&!sel?its.length:sum(grupos,g=>g.n)} itens`,!sel)}${grupos.map(g=>tile(g.g,g.g,g.v,`${g.n} ${g.n>1?'itens':'item'}${ft==='falta'&&g.teo?` · real ${(g.real>=g.teo?'+':'−')+nf0.format(Math.abs((g.real-g.teo)/g.teo*100))}% × ficha`:''}`,sel===g.g)).join('')}</div>
+    <div class="ev-il"><div class="ev-ih"><b>Itens que mais perdem · ${esc(sel||'todos os grupos')}</b><span class="small muted">${its.length} itens · ${brl(sum(its,o=>o.v))}</span></div>
+      ${its.slice(0,lim).map(linha).join('')}
+      ${its.length>12?`<button class="btn sm mt" data-fall="1">${EV.fall?'Mostrar só os 12 maiores':`Mostrar todos os ${its.length}`}</button>`:''}</div>
+  </div>`:`<div class="empty mt">Nada nesta categoria no período.</div>`}`;
+}
 function evFaltasHtml(c,ids,M,onde,vendas){
   if(!P.gestor) return '';
-  const F=evFaltas(c,ids,M);
+  const F=evFaltas(c,ids,M); EV._F={F,ids};
   if(!F.lojas.length) return `<div class="card mt"><h3>Onde o estoque está sumindo <small>${esc(onde)}</small></h3><div class="empty">${F.semProd.length?`${esc(F.semProd.map(lojaNome).join(', '))} ainda não tem a saída de produtos do PDV, então não dá para comparar o consumo com as fichas.`:`Precisa do inventário do dia 1 e de uma contagem no fim do mês das lojas de ${esc(onde)}.`}</div></div>`;
   const vL=sum(F.lojas,l=>lojaStats(l.id,M).fat||0)||vendas, pv=v=>vL?` · ${evPct(v/vL*100)} da venda`:'';
   const disp=x=>x.teo?(x.real-x.teo)/x.teo*100:null, dTxt=v=>v==null?'—':`<span class="ev-var ${v>0?'up':'dn'}">${v>0?'+':'−'}${nf0.format(Math.abs(v))}%</span>`;
@@ -261,15 +286,11 @@ function evFaltasHtml(c,ids,M,onde,vendas){
   const frase=r=>r.tipo==='falta'?`pela ficha saíam ${qq(r.teo,r.u)}, saíram ${qq(r.real,r.u)}: ${qq(r.dif,r.u)} a mais (${nf0.format(r.teo?r.dif/r.teo*100:0)}% acima da ficha)`
     :r.tipo==='sobra'?`a ficha pede ${qq(r.teo,r.u)}, mas só entraram e saíram do estoque ${qq(r.real,r.u)}: faltam ${qq(-r.dif,r.u)} de entrada registrada`
     :r.tipo==='semficha'?`saíram ${qq(r.real,r.u)}${r.teo?` e as fichas explicam só ${qq(r.teo,r.u)}`:', nenhuma ficha usa'}`:'dentro da ficha';
-  const emb=sum(F.itens.filter(r=>r.tipo==='falta'&&r.grupo==='Embalagens'),r=>r.valor), top=F.itens.filter(r=>r.tipo==='falta'&&r.grupo!=='Embalagens').sort((a,b)=>b.valor-a.valor).slice(0,8), mxTop=top.length?top[0].valor:1;
+  const emb=sum(F.itens.filter(r=>r.tipo==='falta'&&r.grupo==='Embalagens'),r=>r.valor);
   const semReg=F.itens.filter(r=>r.tipo==='sobra').sort((a,b)=>a.valor-b.valor).slice(0,8), semF=F.itens.filter(r=>r.tipo==='semficha').sort((a,b)=>b.vReal-a.vReal).slice(0,6);
-  const mxG=Math.max(1,...F.grupos.map(g=>g.sumiu));
   const linhaIt=r=>`<tr><td>${esc(r.nome)}${nomeL(r.loja_id)?` <span class="small muted">· ${esc(nomeL(r.loja_id))}</span>`:''}<div class="small muted">${esc(frase(r))}</div></td>
     <td class="num">${qq(r.teo,r.u)}</td><td class="num">${qq(r.real,r.u)}</td><td class="num hm">${dTxt(r.teo?r.dif/r.teo*100:null)}</td>
     <td class="num"><b>${r.tipo==='semficha'?brl(r.vReal):brl(Math.abs(r.valor))}</b><div>${r.tipo==='falta'?'<span class="tag bad">sumiu</span>':r.tipo==='sobra'?'<span class="tag warn">sem entrada</span>':r.tipo==='semficha'?'<span class="tag">fora da ficha</span>':'<span class="tag ok">ok</span>'}</div></td></tr>`;
-  const grupoHtml=g=>{const its=g.itens.slice().sort((a,b)=>Math.abs(b.tipo==='semficha'?b.vReal:b.valor)-Math.abs(a.tipo==='semficha'?a.vReal:a.valor));
-    return `<details class="ev-d"><summary><span class="ev-n"><b>${esc(g.g)}</b><span class="small muted">pela ficha ${brlK(g.teo)} · real ${brlK(g.real)}${g.semFicha?` · fora da ficha ${brlK(g.semFicha)}`:''}</span></span><span class="ev-v" style="color:${g.sumiu>0?'#ff9aa3':'inherit'}">${brl(g.sumiu)}</span><span class="ev-p hm">${dTxt(disp(g))}</span><span class="ev-b hm">${evBar(g.sumiu,mxG)}</span><span class="ev-m hm">${g.semRegistro?brlK(g.semRegistro):'—'}</span></summary>
-      <div class="tbl-wrap ev-scroll" style="padding:0 10px 10px"><table class="ev-t"><thead><tr><th>Item</th><th class="num">Pela ficha</th><th class="num">Real</th><th class="num hm">Dispersão</th><th class="num">R$</th></tr></thead><tbody>${its.map(linhaIt).join('')}</tbody></table></div></details>`};
   const porLoja=F.porLoja.length>1?`<div class="tbl-wrap mt"><table class="ev-t"><thead><tr><th>Loja</th><th class="num">Sumiu</th><th class="num">% da venda</th><th class="num hm">Fora da ficha</th><th class="num hm">Sem entrada registrada</th><th class="num hm">Real × ficha</th></tr></thead><tbody>${F.porLoja.map(l=>{const v=lojaStats(l.id,M).fat||0;
     return `<tr><td><b>${esc(lojaNome(l.id))}</b><div class="small muted">${fmtD(l.dI).slice(0,5)} → ${fmtD(l.dF).slice(0,5)}${l.parcial?' (última contagem)':''} · ${l.cobertura!=null?nf0.format(l.cobertura*100)+'% da venda com ficha':''}</div></td><td class="num"><b>${brl(l.sumiu)}</b></td><td class="num">${v?evPct(l.sumiu/v*100):'—'}</td><td class="num hm">${brl(l.semFicha)}</td><td class="num hm">${brl(l.semRegistro)}</td><td class="num hm">${dTxt(disp(l))}</td></tr>`}).join('')}</tbody></table></div>`:'';
   return `<div class="card mt" id="evFaltas"><h3>Onde o estoque está sumindo <small>${mesTxt(M)} · ${esc(onde)} · consumo real (estoque inicial + entradas − estoque final) × consumo pelas fichas dos pratos vendidos</small></h3>
@@ -278,10 +299,8 @@ function evFaltasHtml(c,ids,M,onde,vendas){
       ${kpi('Usado fora da ficha',F.semFicha,'brl',semF.length?esc(uniq(semF.map(r=>r.nome.toLowerCase())).slice(0,3).join(', '))+': falta ficha ou é uso operacional':'tudo o que saiu tem ficha')}
       ${kpi('Vendido sem entrada registrada',F.semRegistro,'brl','mercadoria que chegou fora da planilha da central e do EverLoja · deixa o CMV correto menor do que é').replace('class="card kpi"','class="card kpi kpi-warn"')}
     </div>
-    ${top.length?`<h4 class="mt">Onde está o dinheiro <small class="muted">maiores faltas sobre a ficha (sem embalagens)</small></h4><div class="ev-forn mt">${top.map(r=>`<div class="ev-fr"><span class="ev-fn"><b>${esc(r.nome)}${nomeL(r.loja_id)?' · '+esc(nomeL(r.loja_id)):''}</b><small>${esc(frase(r))}</small></span><b>${brl(r.valor)}</b>${evBar(r.valor,mxTop)}</div>`).join('')}</div>`:''}
-    <h4 class="mt">Por grupo <small class="muted">toque no grupo para ver item a item</small></h4>
-    <div class="ev-leg small muted"><span>Grupo</span><span>Sumiu</span><span class="hm">Real × ficha</span><span class="hm">Peso</span><span class="hm">Sem entrada</span></div>
-    ${F.grupos.map(grupoHtml).join('')}
+    ${F.lojas.some(l=>l.parcial)&&M===ymOf(isoHoje())?`<div class="ev-aviso mt"><span>Mês em andamento: contagens de ${esc(uniq(F.lojas.map(l=>fmtD(l.dI).slice(0,5))).join('/'))} até ${esc(uniq(F.lojas.map(l=>fmtD(l.dF).slice(0,5))).join('/'))}. Os valores ainda são de poucos dias.</span><button class="btn sm" data-fmes="${addMes(M,-1)}">Ver ${mesTxt(addMes(M,-1))} fechado</button></div>`:''}
+    <div id="evPg">${evPerdasPane()}</div>
     ${porLoja}
     ${semReg.length?`<details class="ev-d mt"><summary><span class="ev-n"><b>Vendido sem entrada registrada</b> <span class="small muted">${semReg.length} itens · onde a entrada não está na planilha da central nem no EverLoja</span></span><span class="ev-v">${brl(F.semRegistro)}</span></summary><div class="tbl-wrap" style="padding:0 10px 10px"><table class="ev-t"><thead><tr><th>Item</th><th class="num">Pela ficha</th><th class="num">Real</th><th class="num hm">Dispersão</th><th class="num">R$</th></tr></thead><tbody>${semReg.map(linhaIt).join('')}</tbody></table></div></details>`:''}
     <p class="small muted mt">Sumiu = porção acima da ficha, desperdício, perda sem lançamento, refeição de funcionário ou desvio. Só entram itens contados no início e no fim do período e com custo na Cozinha${F.naoContados.length?`; ${F.naoContados.length} itens com venda ou entrada ficaram de fora por não estarem nas duas contagens`:''}${F.conferir.length?`; ${F.conferir.length} com unidade ou contagem a conferir (${esc(F.conferir.slice(0,4).map(r=>r.nome).join(', '))})`:''}. As compras do EverLoja entram pelo de-para com os insumos da Cozinha; caixas de sando e bebidas ainda não têm de-para.${F.semProd.length?` ${esc(F.semProd.map(lojaNome).join(', '))} fica de fora: sem saída de produtos do PDV para comparar com as fichas.`:''}</p></div>`;
@@ -473,7 +492,11 @@ async function renderCmvEver(){
   ${Object.keys(A.semFicha).length?`<p class="small muted mt">Vendidos sem ficha técnica (fora do CMV teórico): ${Object.entries(A.semFicha).sort((a,b)=>b[1]-a[1]).slice(0,14).map(([n,v])=>esc(n)+' ('+brlK(v)+')').join(', ')}.</p>`:''}`
   :'<div class="card mt"><div class="small muted">O detalhe item a item (preços pagos, notas e consumo por insumo) é visível só para a gestão.</div></div>'}`;
 
-  animateKpis($('#evKpis'));
+  animateKpis(el);
+  const pf=$('#evFaltas'); if(pf) pf.addEventListener('click',e=>{const b=e.target.closest('[data-fg],[data-ft],[data-fall],[data-fmes]'); if(!b) return;
+    if(b.dataset.fmes){EV.mes=b.dataset.fmes;renderCmvEver();return}
+    if(b.dataset.fg!=null){EV.fg=b.dataset.fg;EV.fall=false} if(b.dataset.ft){EV.ft=b.dataset.ft;EV.fall=false} if(b.dataset.fall) EV.fall=!EV.fall;
+    const pg=$('#evPg'); if(pg) pg.innerHTML=evPerdasPane()});
   $('#evLoja').onchange=e=>{EV.loja=e.target.value;renderCmvEver()};
   $('#evMes').onchange=e=>{EV.mes=e.target.value;renderCmvEver()};
   let tb; $('#evBusca').oninput=e=>{clearTimeout(tb);tb=setTimeout(()=>{EV.busca=e.target.value;renderCmvEver().then(()=>{const i=$('#evBusca');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}})},350)};
