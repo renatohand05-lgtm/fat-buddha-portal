@@ -13,12 +13,24 @@ F.lojaDe=n=>{for(const [re,l] of LOJA) if(re.test(n)) return l; return null};
 F.dataDe=n=>{const m=String(n).match(/(\d{1,2})\s*\/\s*(\d{1,2})(?:\s*\/?\s*(\d{4}|\d{2}))?/); if(!m) return null; let [,d,mo,y]=m; y=y?(y.length===2?'20'+y:y):'2026'; return `${y}-${String(mo).padStart(2,'0')}-${String(d).padStart(2,'0')}`};
 F.nomesAbas=()=>[...new Set([...document.querySelectorAll('.docs-sheet-tab-name')].map(e=>e.textContent))];
 function csv(t){const out=[];let row=[],c='',q=false;for(let i=0;i<t.length;i++){const ch=t[i];if(q){if(ch==='"'){if(t[i+1]==='"'){c+='"';i++}else q=false}else c+=ch}else if(ch==='"')q=true;else if(ch===','){row.push(c);c=''}else if(ch==='\n'){row.push(c);out.push(row);row=[];c=''}else if(ch!=='\r')c+=ch}if(c||row.length){row.push(c);out.push(row)}return out}
+// quantidade da coluna "Enviado": "3", "1,5", "9 + 6 + 2" (lotes diferentes somados), "3,5 kilos" (→ caixas pelo peso da
+// embalagem), "19 unidades" numa caixa com N pacotes (→ 19/N caixas). Texto sem número (ex.: um lote digitado no lugar) fica sem quantidade.
+F.qtd=(raw,emb)=>{const r=String(raw||'').trim().toLowerCase(), e=String(emb||'').toLowerCase().replace(',','.'), nb=x=>+String(x).replace(',','.');
+  if(!r) return null;
+  if(/^\d+(?:[.,]\d+)?$/.test(r)) return nb(r);
+  if(/^\d+(?:[.,]\d+)?(\s*\+\s*\d+(?:[.,]\d+)?)+$/.test(r)) return r.match(/\d+(?:[.,]\d+)?/g).reduce((a,x)=>a+nb(x),0);
+  const ns=[...e.matchAll(/c\/\s*(\d+)/g)].map(m=>+m[1]);
+  let m=r.match(/^(\d+(?:[.,]\d+)?)\s*(kilos?|kg)$/);
+  if(m){const w=e.match(/(\d+(?:\.\d+)?)\s*(kg|kilo|g|gr)\b/); if(!w) return null; let kg=+w[1]/(/^(g|gr)$/.test(w[2])?1000:1); if(ns.length>=2) kg*=ns[0]; return Math.round(nb(m[1])/kg*1e4)/1e4}
+  m=r.match(/^(\d+(?:[.,]\d+)?)\s*(unidades?|un|und)$/);
+  if(m){const v=nb(m[1]); return ns[0]>1&&/caixa|pct|pacote/.test(e)?Math.round(v/ns[0]*1e4)/1e4:v}
+  return null};
 F.lerAba=async nome=>{const r=await fetch(`/spreadsheets/d/${id}/gviz/tq?tqx=out:csv&headers=0&sheet=${encodeURIComponent(nome)}`,{credentials:'include'}); if(!r.ok) throw new Error('HTTP '+r.status); const L=csv(await r.text());
   let sec='', itens=[];
   for(const x of L){const v=x.map(s=>String(s||'').trim()); if(!v.some(Boolean)) continue; if(/^produto$/i.test(v[0])) continue; if(/^unidade$/i.test(v[0])) break;
     if(v[0]&&!v.slice(1).some(Boolean)){sec=v[0];continue}
-    const env=v[2]?+v[2].replace(/\./g,'').replace(',','.'):null; if(!(env>0)&&!v[4]) continue;
-    itens.push([sec,v[0],v[1],isNaN(env)?null:env,v[3]||'',v[4]||''])}
+    const env=F.qtd(v[2],v[1]); if(!(env>0)&&!v[4]) continue;
+    itens.push([sec,v[0],v[1],env,v[3]||'',v[4]||''])}
   return itens};
 F.coletar=async(desde='2026-08-01',nomes)=>{F.estado='coletando'; F.log=[]; F.abas=[];
   nomes=nomes||F.nomesAbas();
