@@ -20,6 +20,13 @@ function evEverC(c){
   const custo=(cod,nome)=>{
     if(c.itens[cod]){const cu=c.custoDe(cod); if(cu!=null) return cu} const pn=prN[nd(nome)]; if(pn&&pn.q&&pn.v>0) return pn.v/pn.q;
     if(cod.length<=3){const f=evFicha(c,nome); if(f&&+c.custoFicha[f.id]) return +c.custoFicha[f.id]} return null};
+  // unidade: algumas lojas contam no EverLoja na unidade da planilha (ex.: pão de forma em fatias, fator 1/18).
+  // Compara com a planilha da mesma loja (até 3 dias de distância) e, se a contagem bate com a planilha sem o fator, converte.
+  const plq={}; (c.cont||[]).forEach(x=>{if(!x.cod||!(+x.fator>0)||+x.fator===1) return; const k=x.loja_id+'|'+x.cod; (plq[k]=plq[k]||[]).push({d:x.data,q:+(x.qtd_planilha??x.qtd)||0,f:+x.fator})});
+  const conv=x=>{const L=(plq[x.loja_id+'|'+x.cod]||[]).filter(r=>r.q>0&&Math.abs(new Date(r.d)-new Date(x.data))<=3*864e5); if(!L.length||!(x.qtd>0)) return 1;
+    const r=L.sort((a,b)=>Math.abs(new Date(a.d)-new Date(x.data))-Math.abs(new Date(b.d)-new Date(x.data)))[0]; const base=r.q*r.f;
+    return Math.abs(Math.log(x.qtd/r.q))<Math.abs(Math.log(x.qtd/base))?r.f:1};
+  Object.values(ag).forEach(x=>{const f=conv(x); if(f!==1){x.qtd_lida=x.qtd; x.qtd=x.qtd*f; x.convertido=f}});
   const cont=Object.values(ag).map(x=>{const cu=custo(x.cod,x.item), v=cu!=null?x.qtd*cu:null; return {...x,qtd_planilha:x.qtd,custo:cu,valor:v,valorPlan:v,ajustado:false,corrigido:false,qtd_everloja:x.qtd,central:x.cod.length<=3||x.cod==='200129'}});
   return c._evl={...c,cont};
 }
