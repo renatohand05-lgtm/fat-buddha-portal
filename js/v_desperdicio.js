@@ -4,12 +4,14 @@
 const DP={mes:null,loja:''};
 function dpValorar(c){
   if(c._dp) return c._dp;
-  const pr={}; (c.comp||[]).forEach(x=>{if(!x.cd_item||!(+x.qtd_base>0)) return; const o=pr[x.cd_item]||(pr[x.cd_item]={q:0,v:0}); o.q+=+x.qtd_base; o.v+=+x.v_total||0});
+  // preço pago no EverLoja pela descrição do item (o código da perda é do PDV ou da Cozinha, não o do cadastro de compras)
+  const nd=t=>String(t||'').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Z0-9]+/g,' ').trim();
+  const pr={}; (c.comp||[]).forEach(x=>{const k=nd(x.ds_item); const qq=+x.qtd_base>0?+x.qtd_base:+x.qtd; if(!k||!(qq>0)) return; const o=pr[k]||(pr[k]={q:0,v:0}); o.q+=qq; o.v+=+x.v_total||0});
   const cab={}; (c.per||[]).forEach(p=>cab[p.loja_id+'|'+p.numero]=p);
   const out=(c.perIt||[]).map(i=>{const p=cab[i.loja_id+'|'+i.numero]||{}, q=+i.qtd||0; let cu=null, base='';
-    const f=evFicha(c,i.descricao); if(f&&+c.custoFicha[f.id]){cu=+c.custoFicha[f.id]; base='ficha'}
+    const f=evFicha(c,i.descricao); if(f&&+c.custoFicha[f.id]&&!(i.codigo&&i.codigo.length>=6&&c.itens[i.codigo])){cu=+c.custoFicha[f.id]; base='ficha'}
     if(cu==null&&i.codigo&&c.itens[i.codigo]&&c.custoDe(i.codigo)!=null){cu=c.custoDe(i.codigo); base='cozinha'}
-    if(cu==null&&i.codigo&&pr[i.codigo]&&pr[i.codigo].q){cu=pr[i.codigo].v/pr[i.codigo].q; base='compra'}
+    const kd=nd(i.descricao); if(cu==null&&pr[kd]&&pr[kd].q){cu=pr[kd].v/pr[kd].q; base='compra'}
     return {...i,data:p.data,tipo:p.tipo||'SEM TIPO',obs:p.obs||'',q,custo:cu,base,valor:cu!=null?q*cu:null}}).filter(x=>x.data&&x.q>0);
   return c._dp=out;
 }
