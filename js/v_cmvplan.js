@@ -93,7 +93,7 @@ async function renderCmvFonte(fonte){
     <thead><tr><th>Loja</th><th class="num">Venda</th><th class="num hm">Compras + central</th><th class="num">Estoque inicial</th><th class="num">Estoque final</th><th class="num">CMV ${NM}</th><th class="num">CMV ajustado</th><th class="num hm">Diferença</th><th class="num hm">Teórico</th></tr></thead>
     <tbody>${porLoja.map(({l,p,e})=>`<tr class="ev-click" data-lojap="${l.id}"><td><b>${esc(l.nome)}</b>${p.est.ok?`<div class="small muted">${fmtD(p.est.det[0].dI).slice(0,5)} → ${fmtD(p.est.det[0].dF).slice(0,5)}</div>`:'<div class="small muted">sem contagens no período</div>'}</td>
       <td class="num">${p.vendas?brl(p.vendas):'—'}</td><td class="num hm">${brl(p.compras+p.central)}</td><td class="num">${p.est.ok?brl(p.est.ei.loja+p.est.ei.central):'—'}</td><td class="num">${p.est.ok?brl(p.est.ef.loja+p.est.ef.central):'—'}</td>
-      <td class="num">${tagP(p.cmvCorreto)}</td><td class="num">${evPct(e.cmvCorreto)}</td><td class="num hm">${dpp(p.cmvCorreto,e.cmvCorreto)}</td><td class="num hm">${evPct(p.cmvTeo)}</td></tr>`).join('')}</tbody></table></div>
+      <td class="num">${EVL&&!p.est.ok?'<span class="small muted">sem contagem</span>':tagP(p.cmvCorreto)}</td><td class="num">${evPct(e.cmvCorreto)}</td><td class="num hm">${EVL&&!p.est.ok?'—':dpp(p.cmvCorreto,e.cmvCorreto)}</td><td class="num hm">${evPct(p.cmvTeo)}</td></tr>`).join('')}</tbody></table></div>
     <p class="small muted mt">Toque numa loja para abrir só ela. Sem a central lançada, o CMV fica só com as compras da loja.</p></div>`:''}
 
   <div class="card mt"><h3>CMV semanal ${EVL?'pelo EverLoja':'pela planilha'} <small>últimas ${semanas.length||''} semanas fechadas · ${esc(onde)}</small></h3>${semHtml}</div>
