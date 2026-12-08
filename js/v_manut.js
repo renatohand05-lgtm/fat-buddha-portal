@@ -21,7 +21,7 @@ function mnCatItem(n){n=String(n||'').toUpperCase();
   return 'Outros'}
 async function mnCarregar(forca){
   if(!forca&&MN.cham) return; if(MN.carregando) return MN.carregando;
-  MN.carregando=(async()=>{
+  MN.carregando=(async()=>{try{
     const desde=iniMes(addMes(ymOf(isoHoje()),-5));
     const [c,g]=await Promise.all([
       pagTudo(opt=>sb.from('manutencao_chamados').select('*',opt).order('aberto_em',{ascending:false}).order('id',{ascending:false})),
@@ -30,7 +30,7 @@ async function mnCarregar(forca){
     // por loja e mês, para o DRE (linha Manutenção) quando não há valor lançado no fechamento
     IDX.manEv=new Map(); MN.gastos.forEach(x=>{const k=x.loja_id+'|'+x.mes; IDX.manEv.set(k,(IDX.manEv.get(k)||0)+(+x.v_total||0))}); IDX.manEvMeses=new Set(MN.gastos.map(x=>x.mes));
     CACHE={}; if(['dre','geral','loja','orc'].includes(S.tab)&&RENDER[S.tab]){const y=scrollY; Promise.resolve(RENDER[S.tab]()).then(()=>scrollTo(0,y)).catch(()=>{})}
-    MN.carregando=null})();
+    }finally{MN.carregando=null}})();
   return MN.carregando;
 }
 // dias parados de um chamado dentro de [a,b] (datas inclusivas)

@@ -70,6 +70,7 @@ function grupoBarra(t){
 }
 function go(t){
   const ok=abasPermitidas(); if(!ok.includes(t)) t=ok[0];
+  if(P.gestor&&!IDX.manEvMeses&&['dre','geral','orc','loja','painel'].includes(t)&&typeof mnCarregar==='function') mnCarregar().catch(e=>console.warn('manutenção',e));
   // Painel operacional com uma loja escolhida: o resultado é a visão da loja (antiga Minha loja)
   if(t==='painel'||t==='loja'){if(!PO.lojaSel){const ls=poLojas();PO.lojaSel=ls.length===1?ls[0].id:'rede'}
     if(t==='painel'&&PO.sub==='res'&&PO.lojaSel!=='rede'&&ok.includes('loja')){mlSel=PO.lojaSel;t='loja'}}
