@@ -20,7 +20,7 @@ function renderCmvTab(){
   $$('#tab-cmv > .ccs').forEach(s=>s.classList.toggle('on',s.id==='cm-'+cmSub));
   if(cmSub!=='cont'&&typeof ctgSalvarJa==='function') ctgSalvarJa();
   ({sem:renderCMV,cont:renderContLoja,ctl:renderControle,per:renderPerdas,prod:renderProducao,ever:renderCmvEver,plan:renderCmvPlan,res:renderCmvRes})[cmSub]();
-  if((cmSub==='sem'||cmSub==='ever'||cmSub==='plan')&&typeof evSincSemanas==='function') evSincSemanas();
+  if((cmSub==='sem'||cmSub==='ever'||cmSub==='plan'||cmSub==='res')&&typeof evSincSemanas==='function') evSincSemanas();
 }
 
 /* ---------------- controle diário ---------------- */

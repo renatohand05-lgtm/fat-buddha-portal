@@ -115,7 +115,7 @@ function evSemanas(c){
       const s=segs[i], s2=segs[i+1]; if(s2!==addDia(s,7)) continue;
       // a semana só fecha quando já existe a contagem da segunda seguinte: assim a contagem final já foi conferida pelas vizinhas
       // e as compras e envios da central da semana já entraram
-      if(!seg[addDia(s2,7)]) continue;
+      const prov=!seg[addDia(s2,7)];   // sem a contagem da segunda seguinte: semana provisória (aparece marcada e se atualiza sozinha)
       const dI=seg[s], dF=seg[s2], fim=addDia(dF,-1), dentro=d=>d&&d>=dI&&d<=fim;
       const vendas=(lojaStatsPer(id,dI,fim)||{}).fat||0; if(!vendas) continue;
       const compras=sum(c.comp.filter(x=>x.loja_id===id&&dentro(x.data)&&ehCmv(x)),x=>+x.v_total||0);
@@ -127,7 +127,7 @@ function evSemanas(c){
       out.push({loja_id:id,semana:s,vendas:Math.round(vendas*100)/100,cmv_teorico:vProd?Math.round(custoTeo/vendas*1e4)/100:null,
         estoque_inicial:Math.round(val(dI)*100)/100,compras:Math.round((compras+central)*100)/100,transf_entrada:0,transf_saida:0,devolucoes:0,
         estoque_final:Math.round(val(dF)*100)/100,responsavel:'Automático · EverLoja + central + contagens',demo:false,
-        obs:`Contagens ${fmtD(dI).slice(0,5)} → ${fmtD(dF).slice(0,5)} · compras EverLoja ${brl(compras)} · cozinha central ${brl(central)}`});
+        obs:`${prov?'Provisória · ':''}Contagens ${fmtD(dI).slice(0,5)} → ${fmtD(dF).slice(0,5)} · compras EverLoja ${brl(compras)} · cozinha central ${brl(central)}`});
     }
   });
   // loja sem saída de produtos do PDV (Butantã, só iFood): teórico = média das outras lojas na mesma semana (a coluna é obrigatória)
@@ -139,7 +139,7 @@ async function evSincSemanas(){
   if(!P.gestor) return; if(EV_SINC) return EV_SINC;
   EV_SINC=(async()=>{try{
     const c=await evCarregar(), novas=evSemanas(c), atual=S.db.cmv_contagens||[];
-    const mudou=novas.filter(n=>{const a=atual.find(x=>x.loja_id===n.loja_id&&x.semana===n.semana); return !a||a.demo||a.responsavel!==n.responsavel||['vendas','cmv_teorico','estoque_inicial','compras','estoque_final'].some(k=>Math.abs((+a[k]||0)-(+n[k]||0))>0.5)});
+    const mudou=novas.filter(n=>{const a=atual.find(x=>x.loja_id===n.loja_id&&x.semana===n.semana); return !a||a.demo||a.responsavel!==n.responsavel||/^Provis/.test(a.obs||'')!==/^Provis/.test(n.obs||'')||['vendas','cmv_teorico','estoque_inicial','compras','estoque_final'].some(k=>Math.abs((+a[k]||0)-(+n[k]||0))>0.5)});
     // semana lançada à mão por alguém continua valendo: só atualiza as automáticas ou as de demonstração
     const up=mudou.filter(n=>{const a=atual.find(x=>x.loja_id===n.loja_id&&x.semana===n.semana); return !a||a.demo||a.responsavel===n.responsavel});
     // semanas automáticas que deixaram de fechar (ex.: contagem corrigida) saem da lista

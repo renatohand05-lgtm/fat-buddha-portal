@@ -31,7 +31,8 @@ let CMG_EXTRA={ref:null,perdas:{},ctl:{}};
 function renderCmvGrupo(reg,sems,lojas,metaCmv){
   const last=sems.at(-1), prev=sems.at(-2), mesRef=last?last.slice(0,7):S.mes;
   const w=s=>reg.filter(r=>r.semana===s), rede=s=>{const x=w(s),v=sum(x,r=>r.vendas);return v?{v,real:sum(x,cmvRealR)/v*100,teo:sum(x,r=>r.vendas*r.cmv_teorico/100)/v*100,perda:sum(x,r=>cmvRealR(r)-r.vendas*r.cmv_teorico/100)}:null};
-  const R=last?rede(last):null, Rp=prev?rede(prev):null, labs=sems.map(semTxt);
+  const provS=x=>reg.some(r=>r.semana===x&&/^Provis/.test(r.obs||''));
+  const R=last?rede(last):null, Rp=prev?rede(prev):null, labs=sems.map(x=>semTxt(x)+(provS(x)?'*':''));
   const semMes=sems.filter(s=>s.slice(0,7)===mesRef), perdaMes=sum(semMes,s=>(rede(s)||{}).perda), perda12=sum(sems,s=>(rede(s)||{}).perda);
   const st=R?(R.real<=metaCmv?'ok':R.real<=metaCmv+1?'warn':'bad'):'neu';
   const stTxt={ok:'Na meta',warn:'Perto da meta',bad:'Acima da meta',neu:'Sem contagem'}[st];
@@ -39,13 +40,13 @@ function renderCmvGrupo(reg,sems,lojas,metaCmv){
   const mAc=serie.filter(v=>v!=null&&v>metaCmv).length;
   $('#cmgHero').innerHTML=!R?'<div class="empty">Nenhuma contagem semanal lançada até este mês.</div>':`
     <div class="cmg-hero-l">
-      <div class="cmg-eyebrow">${lojas.length===1?"CMV real · "+esc(lojaNome(lojas[0])):"CMV real do grupo"} · semana de ${semTxt(last)}</div>
+      <div class="cmg-eyebrow">${lojas.length===1?"CMV real · "+esc(lojaNome(lojas[0])):"CMV real do grupo"} · semana de ${semTxt(last)}${provS(last)?' · <span title="Já tem a contagem final; pode mudar quando entrarem as notas e os envios da central da semana">provisória*</span>':''}</div>
       <div class="cmg-big">${nf1.format(R.real)}<small>%</small> <span class="sem s-${st}">${stTxt}</span></div>
       <div class="cmg-sub">${cmgDelta(Rp?R.real-Rp.real:null)} vs semana anterior · teórico ${nf1.format(R.teo)}% · dispersão <b>${R.real-R.teo>0?'+':''}${nf1.format(R.real-R.teo)} p.p.</b></div>
       ${cmgBullet(R.real,R.teo,metaCmv)}
     </div>
     <div class="cmg-hero-c">${cmgSpark(serie,serieT,metaCmv,'#f7eee6',labs,420,96)}
-      <div class="cmg-legend"><span><i style="background:#f7eee6"></i>Real</span><span><i class="dash"></i>Teórico</span><span><i class="dot"></i>Meta ${nf1.format(metaCmv).replace(',0','')}%</span><span class="muted">${sems.length} semanas · ${mAc} acima da meta</span></div></div>
+      <div class="cmg-legend"><span><i style="background:#f7eee6"></i>Real</span><span><i class="dash"></i>Teórico</span><span><i class="dot"></i>Meta ${nf1.format(metaCmv).replace(',0','')}%</span><span class="muted">${sems.length} semanas${sems.some(provS)?' · * provisória':''} · ${mAc} acima da meta</span></div></div>
     <div class="cmg-hero-r">
       <div class="cmg-stat"><span>Acima do teórico na semana</span><b class="${R.perda>0?'neg':'pos'}">${brl(R.perda)}</b></div>
       <div class="cmg-stat"><span>No mês (${mesTxt(mesRef)})</span><b class="${perdaMes>0?'neg':'pos'}">${brl(perdaMes)}</b></div>
