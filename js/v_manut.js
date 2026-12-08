@@ -99,13 +99,13 @@ async function renderManut(){
     const rep=(()=>{const m={}; G.filter(x=>x.mes>=addMes(mes,-2)&&x.tipo==='Peças e serviços').forEach(x=>{const k=x.loja_id+'|'+String(x.ds_item).slice(0,28); (m[k]=m[k]||[]).push(x)}); return Object.values(m).filter(v=>uniq(v.map(x=>x.nota)).length>=2).sort((a,b)=>sum(b,x=>x.v_total)-sum(a,x=>x.v_total)).slice(0,6)})();
     /* quanto pesa: 6 meses, % da venda, projeção do mês, meta do DRE */
     const meta=+dreBase().manutencao||1.5, m6=[]; for(let i=5;i>=0;i--) m6.push(addMes(mes,-i));
-    const dPass=Math.max(1,+hoje.slice(8)-1), dMes=diasDoMes(mes).length, proj=v=>v/dPass*dMes;
+    const dPass=Math.max(1,+hoje.slice(8)-1), dMes=diasDoMes(mes).length, comDado=new Set(MN.gastos.map(x=>x.mes));
     const lin=lojas.filter(l=>ids.includes(l.id)).map(l=>{const g=m6.map(m=>sum(G.filter(x=>x.loja_id===l.id&&x.mes===m),x=>+x.v_total||0)), v=m6.map(m=>lojaStats(l.id,m).fat||0);
-      const fech=m6.slice(0,5).map((m,i)=>i).filter(i=>v[i]>0), med=fech.length?sum(fech,i=>g[i])/fech.length:0, medP=fech.length&&sum(fech,i=>v[i])?sum(fech,i=>g[i])/sum(fech,i=>v[i])*100:null;
-      const pAt=v[5]?g[5]/v[5]*100:null; return {l,g,v,med,medP,pAt,proj:proj(g[5]),ch:MN.cham.filter(c=>c.loja_id===l.id&&c.aberto_em>=iniMes(addMes(mes,-2))).length}}).sort((a,b)=>b.g[5]+b.med-(a.g[5]+a.med));
+      const fech=m6.slice(0,5).map((m,i)=>i).filter(i=>v[i]>0&&comDado.has(m6[i])), med=fech.length?sum(fech,i=>g[i])/fech.length:0, medP=fech.length&&sum(fech,i=>v[i])?sum(fech,i=>g[i])/sum(fech,i=>v[i])*100:null;
+      const pAt=v[5]?g[5]/v[5]*100:null; return {l,g,v,med,medP,pAt,proj:g[5]+med/30.4*(dMes-dPass),ch:MN.cham.filter(c=>c.loja_id===l.id&&c.aberto_em>=iniMes(addMes(mes,-2))).length}}).sort((a,b)=>b.g[5]+b.med-(a.g[5]+a.med));
     const rede=m6.map((m,i)=>({g:sum(lin,o=>o.g[i]),v:sum(lin,o=>o.v[i])})), pR=r=>r.v?r.g/r.v*100:null;
-    const fechR=rede.slice(0,5).filter(r=>r.v), medR=fechR.length?sum(fechR,r=>r.g)/fechR.length:0, medRP=fechR.length?sum(fechR,r=>r.g)/sum(fechR,r=>r.v)*100:null;
-    const projR=proj(rede[5].g), projRP=rede[5].v?projR/(rede[5].v/dPass*dMes)*100:null, mxL=Math.max(1,...lin.map(o=>o.med));
+    const fechR=rede.slice(0,5).filter((r,i)=>r.v&&comDado.has(m6[i])), medR=fechR.length?sum(fechR,r=>r.g)/fechR.length:0, medRP=fechR.length?sum(fechR,r=>r.g)/sum(fechR,r=>r.v)*100:null;
+    const projR=rede[5].g+medR/30.4*(dMes-dPass), projRP=rede[5].v?projR/(rede[5].v/dPass*dMes)*100:null, mxL=Math.max(1,...lin.map(o=>o.med));
     const tg=p=>p==null?'—':`<span class="tag ${p<=meta?'ok':p<=meta*1.3?'warn':'bad'}">${evPct(p)}</span>`;
     const ch3=MN.cham.filter(c=>ids.includes(c.loja_id)&&c.aberto_em>=iniMes(addMes(mes,-2))).length, ps3=sum(G.filter(x=>x.mes>=addMes(mes,-2)&&x.tipo==='Peças e serviços'),x=>+x.v_total||0);
     const forn=(()=>{const m={}; G.filter(x=>x.mes>=addMes(mes,-2)).forEach(x=>{const k=(x.fornecedor||'Sem fornecedor').trim(); const o=m[k]||(m[k]={k,v:0,n:new Set(),ls:new Set()}); o.v+=+x.v_total||0; o.n.add(x.nota); o.ls.add(lojaNome(x.loja_id))}); return Object.values(m).sort((a,b)=>b.v-a.v).slice(0,10)})(), mxF=Math.max(1,...forn.map(o=>o.v));
@@ -113,7 +113,7 @@ async function renderManut(){
     const pesoHtml=`<div class="card mt"><h3>Quanto a manutenção pesa no faturamento <small>${esc(onde)} · meta do DRE: até ${evPct(meta)} da venda</small></h3>
       <div class="grid g4 mt">
         ${kp(`% da venda em ${mesTxt(mes).toLowerCase()}`,pR(rede[5]),'pct1',`${brl(rede[5].g)} sobre ${brlK(rede[5].v)} de venda`,pR(rede[5])==null?'':pR(rede[5])<=meta?'ok':pR(rede[5])<=meta*1.3?'warn':'bad')}
-        ${kp('Projeção do mês',projR,'brl',`no ritmo de ${brl(rede[5].g/dPass)} por dia${projRP!=null?' · '+evPct(projRP)+' da venda':''}`)}
+        ${kp('Projeção do mês',projR,'brl',`gasto até hoje + média diária dos meses fechados no resto do mês${projRP!=null?' · '+evPct(projRP)+' da venda':''}`)}
         ${kp('Média por mês',medR,'brl',`últimos ${fechR.length} meses fechados${medRP!=null?' · '+evPct(medRP)+' da venda':''}`)}
         ${kp('Média por loja/mês',lin.length?medR/lin.length:null,'brl',ch3?`${ch3} chamado(s) em 3 meses · ${brl(ps3/ch3)} de peça e serviço por chamado`:'peças, serviços, equipamentos e utensílios')}
       </div>
