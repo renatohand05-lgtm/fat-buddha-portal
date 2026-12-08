@@ -118,6 +118,8 @@ function evSemanas(c){
       const compras=sum(c.comp.filter(x=>x.loja_id===id&&dentro(x.data)&&ehCmv(x)),x=>+x.v_total||0);
       const central=sum(c.env.filter(x=>x.loja_id===id&&dentro(String(x.data))&&!x.fora),x=>x.valor||0);
       if(!compras) continue; // semana sem compras do EverLoja carregadas: não dá para fechar o CMV
+      // compras do EverLoja só valem a partir da primeira nota carregada da loja: semana que começa antes fica de fora
+      const iniComp=c.comp.filter(x=>x.loja_id===id&&x.data).reduce((m,x)=>!m||x.data<m?x.data:m,null); if(!iniComp||dI<iniComp) continue;
       let custoTeo=0, vProd=0; c.prodDia.filter(r=>r.loja_id===id&&dentro(String(r.data))).forEach(r=>(r.x||[]).forEach(([g,cod,nome,qt,v])=>{vProd+=+v||0; const f=evFicha(c,nome), cf=f?+c.custoFicha[f.id]:0; if(cf) custoTeo+=cf*(+qt||0)}));
       out.push({loja_id:id,semana:s,vendas:Math.round(vendas*100)/100,cmv_teorico:vProd?Math.round(custoTeo/vendas*1e4)/100:null,
         estoque_inicial:Math.round(val(dI)*100)/100,compras:Math.round((compras+central)*100)/100,transf_entrada:0,transf_saida:0,devolucoes:0,
