@@ -97,7 +97,35 @@ async function renderManut(){
     const porLoja=lojas.filter(l=>ids.includes(l.id)).map(l=>({l,ms:meses.map(m=>sum(G.filter(x=>x.loja_id===l.id&&x.mes===m),x=>+x.v_total||0)),vs:meses.map(m=>lojaStats(l.id,m).fat||0)}));
     const top=G.filter(x=>x.mes>=addMes(mes,-2)).slice().sort((a,b)=>b.v_total-a.v_total).slice(0,15);
     const rep=(()=>{const m={}; G.filter(x=>x.mes>=addMes(mes,-2)&&x.tipo==='Peças e serviços').forEach(x=>{const k=x.loja_id+'|'+String(x.ds_item).slice(0,28); (m[k]=m[k]||[]).push(x)}); return Object.values(m).filter(v=>uniq(v.map(x=>x.nota)).length>=2).sort((a,b)=>sum(b,x=>x.v_total)-sum(a,x=>x.v_total)).slice(0,6)})();
-    gastosHtml=`<div class="card mt"><h3>Gasto com manutenção <small>compras do EverLoja · ${esc(onde)} · fora do CMV</small></h3>
+    /* quanto pesa: 6 meses, % da venda, projeção do mês, meta do DRE */
+    const meta=+dreBase().manutencao||1.5, m6=[]; for(let i=5;i>=0;i--) m6.push(addMes(mes,-i));
+    const dPass=Math.max(1,+hoje.slice(8)-1), dMes=diasDoMes(mes).length, proj=v=>v/dPass*dMes;
+    const lin=lojas.filter(l=>ids.includes(l.id)).map(l=>{const g=m6.map(m=>sum(G.filter(x=>x.loja_id===l.id&&x.mes===m),x=>+x.v_total||0)), v=m6.map(m=>lojaStats(l.id,m).fat||0);
+      const fech=m6.slice(0,5).map((m,i)=>i).filter(i=>v[i]>0), med=fech.length?sum(fech,i=>g[i])/fech.length:0, medP=fech.length&&sum(fech,i=>v[i])?sum(fech,i=>g[i])/sum(fech,i=>v[i])*100:null;
+      const pAt=v[5]?g[5]/v[5]*100:null; return {l,g,v,med,medP,pAt,proj:proj(g[5]),ch:MN.cham.filter(c=>c.loja_id===l.id&&c.aberto_em>=iniMes(addMes(mes,-2))).length}}).sort((a,b)=>b.g[5]+b.med-(a.g[5]+a.med));
+    const rede=m6.map((m,i)=>({g:sum(lin,o=>o.g[i]),v:sum(lin,o=>o.v[i])})), pR=r=>r.v?r.g/r.v*100:null;
+    const fechR=rede.slice(0,5).filter(r=>r.v), medR=fechR.length?sum(fechR,r=>r.g)/fechR.length:0, medRP=fechR.length?sum(fechR,r=>r.g)/sum(fechR,r=>r.v)*100:null;
+    const projR=proj(rede[5].g), projRP=rede[5].v?projR/(rede[5].v/dPass*dMes)*100:null, mxL=Math.max(1,...lin.map(o=>o.med));
+    const tg=p=>p==null?'—':`<span class="tag ${p<=meta?'ok':p<=meta*1.3?'warn':'bad'}">${evPct(p)}</span>`;
+    const ch3=MN.cham.filter(c=>ids.includes(c.loja_id)&&c.aberto_em>=iniMes(addMes(mes,-2))).length, ps3=sum(G.filter(x=>x.mes>=addMes(mes,-2)&&x.tipo==='Peças e serviços'),x=>+x.v_total||0);
+    const forn=(()=>{const m={}; G.filter(x=>x.mes>=addMes(mes,-2)).forEach(x=>{const k=(x.fornecedor||'Sem fornecedor').trim(); const o=m[k]||(m[k]={k,v:0,n:new Set(),ls:new Set()}); o.v+=+x.v_total||0; o.n.add(x.nota); o.ls.add(lojaNome(x.loja_id))}); return Object.values(m).sort((a,b)=>b.v-a.v).slice(0,10)})(), mxF=Math.max(1,...forn.map(o=>o.v));
+    const cats=uniq(G.filter(x=>x.mes>=addMes(mes,-2)).map(x=>x.cat)).map(k=>({k,v:sum(G.filter(x=>x.cat===k&&x.mes>=addMes(mes,-2)),x=>+x.v_total||0)})).sort((a,b)=>b.v-a.v).slice(0,7);
+    const pesoHtml=`<div class="card mt"><h3>Quanto a manutenção pesa no faturamento <small>${esc(onde)} · meta do DRE: até ${evPct(meta)} da venda</small></h3>
+      <div class="grid g4 mt">
+        ${kp(`% da venda em ${mesTxt(mes).toLowerCase()}`,pR(rede[5]),'pct1',`${brl(rede[5].g)} sobre ${brlK(rede[5].v)} de venda`,pR(rede[5])==null?'':pR(rede[5])<=meta?'ok':pR(rede[5])<=meta*1.3?'warn':'bad')}
+        ${kp('Projeção do mês',projR,'brl',`no ritmo de ${brl(rede[5].g/dPass)} por dia${projRP!=null?' · '+evPct(projRP)+' da venda':''}`)}
+        ${kp('Média por mês',medR,'brl',`últimos ${fechR.length} meses fechados${medRP!=null?' · '+evPct(medRP)+' da venda':''}`)}
+        ${kp('Média por loja/mês',lin.length?medR/lin.length:null,'brl',ch3?`${ch3} chamado(s) em 3 meses · ${brl(ps3/ch3)} de peça e serviço por chamado`:'peças, serviços, equipamentos e utensílios')}
+      </div>
+      <h4 class="mt">Gasto por loja <small class="muted">do maior para o menor · % da venda de cada loja · etiqueta verde dentro da meta</small></h4>
+      <div class="tbl-wrap"><table class="ev-t"><thead><tr><th>Loja</th>${m6.map(m=>`<th class="num">${mesTxt(m).slice(0,3)}${m===mes?' (até hoje)':''}</th>`).join('')}<th class="num">Média/mês</th><th class="num">Projeção ${mesTxt(mes).slice(0,3).toLowerCase()}</th></tr></thead><tbody>
+      ${lin.map(o=>`<tr><td><b>${esc(o.l.nome)}</b>${evBar(o.med,mxL)}</td>${o.g.map((g,i)=>`<td class="num">${g?brl(g):'—'}<div class="small">${g&&o.v[i]?tg(g/o.v[i]*100):''}</div></td>`).join('')}<td class="num"><b>${o.med?brl(o.med):'—'}</b><div class="small">${tg(o.medP)}</div></td><td class="num">${o.g[5]?brl(o.proj):'—'}</td></tr>`).join('')}
+      <tr><td><b>Rede</b></td>${rede.map(r=>`<td class="num"><b>${r.g?brl(r.g):'—'}</b><div class="small">${r.g&&r.v?tg(pR(r)):''}</div></td>`).join('')}<td class="num"><b>${brl(medR)}</b><div class="small">${tg(medRP)}</div></td><td class="num"><b>${brl(projR)}</b></td></tr></tbody></table></div>
+      ${cats.length?`<h4 class="mt">Tipo de peça × loja <small class="muted">últimos 3 meses</small></h4><div class="tbl-wrap"><table class="ev-t"><thead><tr><th>Loja</th>${cats.map(c=>`<th class="num">${esc(c.k)}</th>`).join('')}</tr></thead><tbody>
+        ${lin.map(o=>`<tr><td><b>${esc(o.l.nome)}</b></td>${cats.map(c=>{const v=sum(G.filter(x=>x.loja_id===o.l.id&&x.cat===c.k&&x.mes>=addMes(mes,-2)),x=>+x.v_total||0); return `<td class="num">${v?brl(v):'<span class="small muted">—</span>'}</td>`}).join('')}</tr>`).join('')}</tbody></table></div>`:''}
+      ${forn.length?`<h4 class="mt">Fornecedores de manutenção <small class="muted">últimos 3 meses</small></h4><div class="ev-forn mt">${forn.map(o=>`<div class="ev-fr"><span class="ev-fn"><b>${esc(o.k)}</b><small class="muted">${o.n.size} nota(s) · ${esc([...o.ls].join(', '))}</small></span><b>${brl(o.v)}</b>${evBar(o.v,mxF)}</div>`).join('')}</div>`:''}
+    </div>`;
+    gastosHtml=pesoHtml+`<div class="card mt"><h3>Gasto com manutenção <small>compras do EverLoja · ${esc(onde)} · fora do CMV</small></h3>
       <div class="tbl-wrap"><table class="ev-t"><thead><tr><th>Loja</th>${meses.map(m=>`<th class="num">${mesTxt(m)}${m===mes?' (até hoje)':''}</th>`).join('')}</tr></thead><tbody>
       ${porLoja.map(o=>`<tr><td><b>${esc(o.l.nome)}</b></td>${o.ms.map((v,i)=>`<td class="num">${v?brl(v):'—'}${v&&o.vs[i]?`<div class="small muted">${evPct(v/o.vs[i]*100)} da venda</div>`:''}</td>`).join('')}</tr>`).join('')}
       ${porTipo.map(o=>`<tr><td class="small muted">${esc(o.t)}</td>${o.ms.map(v=>`<td class="num small muted">${v?brl(v):'—'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
@@ -111,6 +139,7 @@ async function renderManut(){
   if(velhos.length) add('warn',`${velhos.length} chamado(s) aberto(s) há mais de 7 dias`,'Cobrar o técnico ou o fornecedor da peça e registrar a previsão na situação "aguardando peça".');
   reinc.forEach(v=>add('warn',`${v[0].equipamento} da ${lojaNome(v[0].loja_id)} parou ${v.length} vezes em 90 dias`,'Defeito que volta: avaliar manutenção preventiva ou troca do equipamento.'));
   if(P.gestor&&gMes&&vendaMes&&gAnt&&vendaAnt&&gMes/vendaMes>gAnt/vendaAnt*1.5&&gMes>1000) add('warn',`Gasto com manutenção em ${mesTxt(mes).toLowerCase()} acima do mês anterior`,`${brl(gMes)} (${evPct(gMes/vendaMes*100)} da venda) contra ${brl(gAnt)} (${evPct(gAnt/vendaAnt*100)}) em ${mesTxt(mesAnt).toLowerCase()}.`);
+  if(P.gestor&&typeof dreBase==='function'){const mt=+dreBase().manutencao||1.5; lojas.filter(l=>ids.includes(l.id)).forEach(l=>{const m3=[addMes(mes,-3),addMes(mes,-2),mesAnt], g=sum(MN.gastos.filter(x=>x.loja_id===l.id&&m3.includes(x.mes)),x=>+x.v_total||0), v=sum(m3,m=>lojaStats(l.id,m).fat||0); if(v&&g/v*100>mt*1.3&&g>1500) add('warn',`${l.nome}: manutenção em ${evPct(g/v*100)} da venda nos últimos 3 meses`,`${brl(g)} no período, acima da meta de ${evPct(mt)}. Ver as maiores compras e as peças repetidas da loja.`)})}
   if(!MN.cham.length) add('info','Comece registrando cada equipamento que parar','Com os chamados abertos pelas lojas, a aba calcula os dias de equipamento parado, o tempo médio de conserto e os equipamentos que mais quebram, semana a semana. O gasto com peças e serviços já vem do EverLoja.');
 
   el.innerHTML=`

@@ -19,8 +19,8 @@ function renderCmvTab(){
   $$('#cmNav button').forEach(b=>{b.classList.toggle('on',b.dataset.s===cmSub);if(b.dataset.s==='sem'||b.dataset.s==='cont')b.classList.toggle('hidden',P.papel==='colaborador')});
   $$('#tab-cmv > .ccs').forEach(s=>s.classList.toggle('on',s.id==='cm-'+cmSub));
   if(cmSub!=='cont'&&typeof ctgSalvarJa==='function') ctgSalvarJa();
-  ({sem:renderCMV,cont:renderContLoja,ctl:renderControle,per:renderPerdas,prod:renderProducao,ever:renderCmvEver,plan:renderCmvPlan,res:renderCmvRes})[cmSub]();
-  if((cmSub==='sem'||cmSub==='ever'||cmSub==='plan'||cmSub==='res')&&typeof evSincSemanas==='function') evSincSemanas();
+  ({sem:renderCMV,cont:renderContLoja,ctl:renderControle,per:renderPerdas,prod:renderProducao,ever:renderCmvEver,plan:renderCmvPlan,evl:renderCmvEvl,res:renderCmvRes})[cmSub]();
+  if((cmSub==='sem'||cmSub==='ever'||cmSub==='plan'||cmSub==='evl'||cmSub==='res')&&typeof evSincSemanas==='function') evSincSemanas();
 }
 
 /* ---------------- controle diário ---------------- */
@@ -163,6 +163,7 @@ async function perdasMes(m,force){
   PER_MES=data||[]; PER_MES_REF=m; return PER_MES;
 }
 async function renderPerdas(){
+  renderDesperdicio().catch(e=>{const el=$('#perEver'); if(el) el.innerHTML=`<div class="card"><div class="empty">Não consegui carregar as perdas do EverLoja: ${esc(e.message||e)}</div></div>`});
   const rs=(await perdasMes(S.mes)).filter(p=>P.veTudo||S.minhas.includes(p.loja_id));
   const lojasOp=lojasOperaveis().filter(l=>l.status!=='fechada');
   if(!$('#perLoja').options.length){$('#perLoja').innerHTML=optLojas(lojasOp);$('#perData').value=isoHoje();$('#perMot').innerHTML=MOTIVOS.map(m=>`<option>${m}</option>`).join('')}

@@ -132,3 +132,22 @@ function resAnalises({c,lojas,mesL,semMap,semanas,mesAnt,mesAtual,metaCmv,datasL
   return `<div class="card mt"><h3>Análises e recomendações <small>leitura automática dos números · atualiza junto com os dados</small></h3>
     <div class="rs-an">${A.map(a=>`<div class="rs-ai ${a.nivel}"><b>${esc(a.titulo)}</b><p>${esc(a.texto)}</p>${a.acao?`<p class="rs-ac">→ ${esc(a.acao)}</p>`:''}</div>`).join('')}</div></div>`;
 }
+
+/* CMV do mês por loja gravado em cmv_mes: o Painel operacional, as metas e o DRE leem daqui (o portal se alimenta sozinho).
+   Mês fechado = inventário do dia 1 ao inventário do dia 1 seguinte; mês em andamento = até a última contagem. */
+async function evSincMes(c){
+  if(!P.gestor||typeof resPeriodo!=='function') return 0;
+  const cP=evPlanC(c), hoje=isoHoje(), meses=[addMes(ymOf(hoje),-2),addMes(ymOf(hoje),-1),ymOf(hoje)], out=[];
+  uniq(c.cont.map(x=>x.loja_id)).forEach(id=>{const ds=uniq(c.cont.filter(x=>x.loja_id===id).map(x=>x.data)).sort();
+    meses.forEach(m=>{const dI=evDataPerto(ds,iniMes(m)); let dF=evDataPerto(ds,iniMes(addMes(m,1))), parcial=false;
+      if(!dF){dF=ds.filter(d=>d>(dI||'')&&d<iniMes(addMes(m,1))).pop(); parcial=true} if(!dI||!dF||dF<=dI) return;
+      const r=resPeriodo(c,id,dI,dF); if(r.cmv==null||r.semCompras) return; const rp=resPeriodo(cP,id,dI,dF);
+      const rd=v=>v==null?null:Math.round(v*100)/100;
+      out.push({loja_id:id,mes:m,cmv:rd(r.cmv),cmv_planilha:rd(rp.cmv),cmv_teorico:rd(r.teo),vendas:rd(r.vendas),compras:rd(r.compras),central:rd(r.central),estoque_inicial:rd(r.ei),estoque_final:rd(r.ef),data_ini:dI,data_fim:dF,parcial,atualizado_em:new Date().toISOString()})})});
+  const atual=S.db.cmv_mes||[], mud=out.filter(n=>{const a=atual.find(x=>x.loja_id===n.loja_id&&x.mes===n.mes); return !a||a.data_fim!==n.data_fim||a.parcial!==n.parcial||Math.abs((+a.cmv||0)-n.cmv)>0.05||Math.abs((+a.cmv_teorico||0)-(n.cmv_teorico||0))>0.05});
+  if(!mud.length) return 0;
+  const {error}=await sb.from('cmv_mes').upsert(mud,{onConflict:'loja_id,mes'}); if(error){console.warn('cmv_mes',error.message);return 0}
+  await load(['cmv_mes']); if(typeof CACHE!=='undefined'){try{CACHE={}}catch(e){}}
+  if(['painel','loja','metas','geral','dre'].includes(S.tab)){try{const y=scrollY; RENDER[S.tab](); scrollTo(0,y)}catch(e){}}
+  return mud.length;
+}

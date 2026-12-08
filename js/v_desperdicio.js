@@ -1,0 +1,84 @@
+/* ================= Desperdício (perdas lançadas no EverLoja) =================
+   Cada perda do EverLoja (Consultas › Perdas) traz os itens descartados: pratos prontos ou insumos, com a quantidade.
+   Valor: prato pela ficha técnica; insumo pelo custo da Cozinha; o resto pelo preço médio pago no EverLoja. */
+const DP={mes:null,loja:''};
+function dpValorar(c){
+  if(c._dp) return c._dp;
+  const pr={}; (c.comp||[]).forEach(x=>{if(!x.cd_item||!(+x.qtd_base>0)) return; const o=pr[x.cd_item]||(pr[x.cd_item]={q:0,v:0}); o.q+=+x.qtd_base; o.v+=+x.v_total||0});
+  const cab={}; (c.per||[]).forEach(p=>cab[p.loja_id+'|'+p.numero]=p);
+  const out=(c.perIt||[]).map(i=>{const p=cab[i.loja_id+'|'+i.numero]||{}, q=+i.qtd||0; let cu=null, base='';
+    const f=evFicha(c,i.descricao); if(f&&+c.custoFicha[f.id]){cu=+c.custoFicha[f.id]; base='ficha'}
+    if(cu==null&&i.codigo&&c.itens[i.codigo]&&c.custoDe(i.codigo)!=null){cu=c.custoDe(i.codigo); base='cozinha'}
+    if(cu==null&&i.codigo&&pr[i.codigo]&&pr[i.codigo].q){cu=pr[i.codigo].v/pr[i.codigo].q; base='compra'}
+    return {...i,data:p.data,tipo:p.tipo||'SEM TIPO',obs:p.obs||'',q,custo:cu,base,valor:cu!=null?q*cu:null}}).filter(x=>x.data&&x.q>0);
+  return c._dp=out;
+}
+const dpCap=s=>evCap(String(s||'').toLowerCase());
+async function renderDesperdicio(){
+  const el=$('#perEver'); if(!el) return;
+  if(!EV.c) el.innerHTML='<div class="card"><div class="empty">Carregando as perdas lançadas no EverLoja…</div></div>';
+  const c=await evCarregar(), L=dpValorar(c);
+  const lojas=OPER.filter(l=>P.veTudo||P.gestor||S.minhas.includes(l.id)); if(DP.loja&&!lojas.some(l=>l.id===DP.loja)) DP.loja='';
+  const meses=uniq(L.map(x=>String(x.data).slice(0,7))).sort().reverse();
+  if(!meses.length){el.innerHTML='<div class="card"><h3>Desperdício</h3><div class="empty">Ainda não há perdas do EverLoja com os itens no portal.</div></div>';return}
+  if(!DP.mes||!meses.includes(DP.mes)) DP.mes=meses.includes(S.mes)?S.mes:meses[0];
+  const ids=DP.loja?[DP.loja]:lojas.map(l=>l.id), M=DP.mes, M1=addMes(M,-1), hoje=isoHoje(), onde=DP.loja?lojaNome(DP.loja):'rede';
+  const X=L.filter(x=>ids.includes(x.loja_id)&&String(x.data).slice(0,7)===M), X1=L.filter(x=>ids.includes(x.loja_id)&&String(x.data).slice(0,7)===M1);
+  const vX=sum(X,x=>x.valor||0), vX1=sum(X1,x=>x.valor||0), venda=sum(ids,id=>lojaStats(id,M).fat||0), venda1=sum(ids,id=>lojaStats(id,M1).fat||0);
+  const semV=X.filter(x=>x.valor==null), regs=uniq(X.map(x=>x.loja_id+'|'+x.numero)).length;
+  const diasM=M===ymOf(hoje)?Math.max(1,+hoje.slice(8)-1):diasDoMes(M).length;
+  const pct=v=>venda?evPct(v/venda*100):'—';
+  const kp=(l,v,f,s,cl)=>kpi(l,v,f,s).replace('class="card kpi"',`class="card kpi${cl?' kpi-'+cl:''}"`);
+  // sumiu sem registro (estoque × fichas) no mesmo mês, para comparar com o que foi lançado
+  let sumiu=null; try{const F=evFaltas(c,ids,M); if(F.lojas.length) sumiu=F.sumiu}catch(e){}
+  // por tipo
+  const tipos=uniq(X.map(x=>x.tipo)).map(t=>({t,v:sum(X.filter(x=>x.tipo===t),x=>x.valor||0),n:uniq(X.filter(x=>x.tipo===t).map(x=>x.loja_id+'|'+x.numero)).length})).sort((a,b)=>b.v-a.v), mxT=Math.max(1,...tipos.map(o=>o.v));
+  // por loja
+  const porLoja=lojas.filter(l=>ids.includes(l.id)).map(l=>{const Y=X.filter(x=>x.loja_id===l.id), Y1=X1.filter(x=>x.loja_id===l.id), v=sum(Y,x=>x.valor||0), v1=sum(Y1,x=>x.valor||0), vd=lojaStats(l.id,M).fat||0, vd1=lojaStats(l.id,M1).fat||0;
+    return {l,v,v1,vd,p:vd?v/vd*100:null,p1:vd1?v1/vd1*100:null,n:uniq(Y.map(x=>x.numero)).length}}).sort((a,b)=>b.v-a.v);
+  // itens
+  const it={}; X.forEach(x=>{const k=x.descricao.trim().toUpperCase(); const o=it[k]||(it[k]={n:x.descricao,q:0,v:0,ls:new Set(),tipos:{},base:x.base}); o.q+=x.q; o.v+=x.valor||0; o.ls.add(lojaNome(x.loja_id)); o.tipos[x.tipo]=(o.tipos[x.tipo]||0)+1});
+  const itens=Object.values(it).sort((a,b)=>b.v-a.v||b.q-a.q), mxI=Math.max(1,...itens.map(o=>o.v));
+  // semanas (8)
+  const seg=d=>{const x=new Date(d+'T12:00');x.setDate(x.getDate()-((x.getDay()+6)%7));return x.toISOString().slice(0,10)};
+  const segs=[]; for(let s=seg(addDia(hoje,-7*7));s<=hoje;s=addDia(s,7)) segs.push(s);
+  const semRow=(id,s)=>{const f=addDia(s,6); return {v:sum(L.filter(x=>x.loja_id===id&&x.data>=s&&x.data<=f),x=>x.valor||0),vd:(lojaStatsPer(id,s,f<hoje?f:addDia(hoje,-1))||{}).fat||0}};
+  const semHtml=`<div class="tbl-wrap"><table class="ev-t"><thead><tr><th>Loja</th>${segs.map(s=>`<th class="num">${fmtD(s).slice(0,5)}</th>`).join('')}</tr></thead><tbody>
+    ${lojas.filter(l=>ids.includes(l.id)).map(l=>`<tr><td><b>${esc(l.nome)}</b></td>${segs.map(s=>{const r=semRow(l.id,s); return `<td class="num">${r.v?`${brl(r.v)}<div class="small muted">${r.vd?evPct(r.v/r.vd*100):''}</div>`:'<span class="small muted">—</span>'}</td>`}).join('')}</tr>`).join('')}
+    <tr><td><b>Rede</b></td>${segs.map(s=>{const rs=ids.map(id=>semRow(id,s)), v=sum(rs,r=>r.v), vd=sum(rs,r=>r.vd); return `<td class="num"><b>${v?brl(v):'—'}</b>${v&&vd?`<div class="small muted">${evPct(v/vd*100)}</div>`:''}</td>`}).join('')}</tr></tbody></table></div>`;
+  // análises
+  const an=[]; const add=(n,t,x)=>an.push({n,t,x});
+  if(venda&&vX/venda>0.01) add('bad',`Desperdício de ${pct(vX)} da venda em ${mesTxt(M).toLowerCase()}`,`${brl(vX)} em ${regs} registros. Referência de mercado para restaurante: até 1% da venda.`);
+  if(vX1&&venda1&&venda&&vX/venda>vX1/venda1*1.3) add('warn','Desperdício subindo',`${pct(vX)} contra ${evPct(vX1/venda1*100)} em ${mesTxt(M1).toLowerCase()}.`);
+  if(tipos[0]&&vX) add('warn',`Principal motivo: ${dpCap(tipos[0].t)} (${nf0.format(tipos[0].v/vX*100)}% do valor)`,`${brl(tipos[0].v)} em ${tipos[0].n} registros. ${/QUEIM|ERRO|PADR/.test(tipos[0].t)?'É falha de execução: treinar a praça e conferir tempo e temperatura.':/ESTRAG|VENC|VALID/.test(tipos[0].t)?'É compra ou produção acima do giro: ajustar o pedido e o padrão de produção do dia.':''}`);
+  if(itens[0]&&itens[0].v) add('warn',`Item que mais desperdiça: ${itens[0].n}`,`${nf1.format(itens[0].q).replace(',0','')} unidade(s) · ${brl(itens[0].v)} · ${[...itens[0].ls].join(', ')}.`);
+  if(sumiu!=null&&sumiu>vX*2&&sumiu>2000) add('bad','O que some do estoque é muito maior do que o lançado como perda',`Lançado como perda: ${brl(vX)}. Sumiu do estoque além das fichas: ${brl(sumiu)}. A diferença é perda sem registro (porcionamento, descarte não lançado ou desvio).`);
+  const semReg=lojas.filter(l=>ids.includes(l.id)&&!X.some(x=>x.loja_id===l.id));
+  if(semReg.length) add('info',`Sem perda lançada no mês: ${semReg.map(l=>l.nome).join(', ')}`,'Loja sem nenhum descarte lançado quase sempre é perda que não está sendo registrada.');
+  if(semV.length) add('info',`${semV.length} item(ns) sem valor`,`Sem ficha, sem custo na Cozinha e sem compra no EverLoja: ${uniq(semV.map(x=>x.descricao)).slice(0,6).join(', ')}.`);
+
+  el.innerHTML=`<div class="card ev-top"><div class="rs-top">
+      <label class="f" style="margin:0"><span>Loja</span><select class="inp" id="dpLoja"><option value="">Rede (${lojas.length} lojas)</option>${optLojas(lojas,DP.loja)}</select></label>
+      <label class="f" style="margin:0"><span>Mês</span><select class="inp" id="dpMes">${meses.map(m=>`<option value="${m}" ${m===M?'selected':''}>${mesTxt(m)}${m===ymOf(hoje)?' (em andamento)':''}</option>`).join('')}</select></label></div>
+    <div class="small muted mt">Desperdício = perdas lançadas no EverLoja (Consultas › Perdas), item a item. Prato pelo custo da ficha técnica, insumo pelo custo da Cozinha e o resto pelo preço pago no EverLoja.</div></div>
+  <div class="grid dp-k mt">
+    ${kp('Desperdício no mês',vX,'brl',`${esc(onde)} · ${regs} registro(s) · ${brl(vX/diasM)} por dia`,venda&&vX/venda>0.01?'bad':'')}
+    ${kp('% da venda',venda?vX/venda*100:null,'pct1',`venda de ${brlK(venda)}${vX1&&venda1?` · ${mesTxt(M1).toLowerCase()}: ${evPct(vX1/venda1*100)}`:''}`,venda&&vX/venda>0.01?'bad':venda&&vX/venda>0.006?'warn':'')}
+    ${kp(`${mesTxt(M1)}`,vX1,'brl',venda1?`${evPct(vX1/venda1*100)} da venda`:'')}
+    ${kp('Sumiu sem registro',sumiu,'brl',sumiu!=null?'estoque × fichas no mesmo mês, além do lançado':'precisa de contagem no início e no fim do mês',sumiu>vX?'warn':'')}
+  </div>
+  ${an.length?`<div class="card mt"><h3>Leitura do desperdício</h3><div class="rs-an">${an.map(a=>`<div class="rs-ai ${a.n}"><b>${esc(a.t)}</b><p>${esc(a.x)}</p></div>`).join('')}</div></div>`:''}
+  <div class="grid g2 mt">
+    <div class="card"><h3>Por motivo <small>${mesTxt(M)}</small></h3><div class="ev-forn">${tipos.map(o=>`<div class="ev-fr"><span class="ev-fn"><b>${esc(dpCap(o.t))}</b><small class="muted">${o.n} registro(s) · ${vX?nf0.format(o.v/vX*100):0}% do valor · ${pct(o.v)} da venda</small></span><b>${brl(o.v)}</b>${evBar(o.v,mxT)}</div>`).join('')||'<div class="empty">Sem perdas no mês.</div>'}</div></div>
+    <div class="card"><h3>Por loja <small>${mesTxt(M)} × ${mesTxt(M1).toLowerCase()}</small></h3><div class="tbl-wrap"><table class="ev-t"><thead><tr><th>Loja</th><th class="num">Desperdício</th><th class="num">% venda</th><th class="num hm">${mesTxt(M1)}</th><th class="num hm">Registros</th></tr></thead><tbody>
+      ${porLoja.map(o=>`<tr><td><b>${esc(o.l.nome)}</b></td><td class="num"><b>${o.v?brl(o.v):'—'}</b></td><td class="num">${o.p!=null&&o.v?`<span class="tag ${o.p>1?'bad':o.p>0.6?'warn':'ok'}">${evPct(o.p)}</span>`:'—'}</td><td class="num hm">${o.v1?brl(o.v1)+(o.p1!=null?` · ${evPct(o.p1)}`:''):'—'}</td><td class="num hm">${o.n||'—'}</td></tr>`).join('')}</tbody></table></div></div>
+  </div>
+  <div class="card mt"><h3>Itens desperdiçados <small>${mesTxt(M)} · ${itens.length} itens · do maior valor para o menor</small></h3>
+    <div class="ev-forn">${itens.slice(0,DP.todos?itens.length:15).map(o=>`<div class="ev-fr"><span class="ev-fn"><b>${esc(o.n)}</b><small class="muted">${nf1.format(o.q).replace(',0','')} un. · ${esc([...o.ls].join(', '))} · ${esc(Object.entries(o.tipos).sort((a,b)=>b[1]-a[1]).map(([t])=>dpCap(t)).slice(0,2).join(', '))}${o.base==='ficha'?' · custo da ficha':o.base==='compra'?' · preço do EverLoja':''}</small></span><b>${o.v?brl(o.v):'sem valor'}</b>${evBar(o.v,mxI)}</div>`).join('')}</div>
+    ${itens.length>15?`<button class="btn sm mt" id="dpTodos">${DP.todos?'Mostrar só os 15 maiores':`Mostrar os ${itens.length}`}</button>`:''}</div>
+  <div class="card mt"><h3>Semana a semana <small>últimas 8 semanas · valor e % da venda da semana</small></h3>${semHtml}</div>`;
+  animateKpis(el);
+  $('#dpLoja').onchange=e=>{DP.loja=e.target.value;renderDesperdicio()};
+  $('#dpMes').onchange=e=>{DP.mes=e.target.value;renderDesperdicio()};
+  const bt=$('#dpTodos'); if(bt) bt.onclick=()=>{DP.todos=!DP.todos;renderDesperdicio()};
+}

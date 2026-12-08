@@ -53,7 +53,9 @@ function poLinha(id,mes=S.mes){
     if(ifd.length&&typeof ifResumo==='function'){const R=ifResumo(ifd),t=`iFood · ${ifd.length} dia${ifd.length>1?'s':''} até ${poDM(dSel)}`;
       [['preparo',R.preparo],['cancel',R.cancel],['ifood',R.nota],['online',R.online]].forEach(([k,x])=>{if(x!=null){vv[k]=x;sr[k]=t}})}
     const cm=(S.db.cmv_contagens||[]).filter(r=>r.loja_id===id&&ymOf(r.semana)===mes&&r.semana<=dSel);
-    if(cm.length&&typeof cmvRealR==='function'){const vs=sum(cm,r=>r.vendas);if(vs>0){vv.cmv=sum(cm,cmvRealR)/vs*100;sr.cmv=`${cm.length} contage${cm.length>1?'ns':'m'} até ${poDM(dSel)}`}}
+    const cmM=(S.db.cmv_mes||[]).find(r=>r.loja_id===id&&r.mes===mes&&r.cmv!=null&&(!r.data_fim||r.data_fim<=addDia(dSel,1)));
+    if(cmM){vv.cmv=+cmM.cmv;sr.cmv=`CMV do mês pelas contagens · ${poDM(cmM.data_ini)} → ${poDM(cmM.data_fim)}${cmM.parcial?' (em andamento)':''}`}
+    else if(cm.length&&typeof cmvRealR==='function'){const vs=sum(cm,r=>r.vendas);if(vs>0){vv.cmv=sum(cm,cmvRealR)/vs*100;sr.cmv=`${cm.length} contage${cm.length>1?'ns':'m'} até ${poDM(dSel)}`}}
     ind=k=>({v:vv[k]??null,st:ms[k]&&vv[k]!=null?status(ms[k],vv[k]):'neu',src:sr[k]||`sem dado até ${poDM(dSel)}`})}
   // Google: posição no fim do mês (ou hoje); com filtro de dia, a nota daquele dia
   const gRef=dSel||(fimMes(mes)<isoHoje()?fimMes(mes):isoHoje());

@@ -22,7 +22,7 @@ async function evCarregar(){
   EV.carregando=(async()=>{
     const desde=addMes(ymOf(isoHoje()),-5);
     const q=(t,f,cols='*')=>pagTudo(opt=>{let r=sb.from(t).select(cols,opt); return f?f(r):r});
-    const [res,comp,notas,per,centralMan,cont,cust,prodMd,prodCol,contg,envios]=await Promise.all([
+    const [res,comp,notas,per,centralMan,cont,cust,prodMd,prodCol,contg,envios,evcont,perIt]=await Promise.all([
       q('everloja_resumo'), P.gestor?q('everloja_compras',r=>r.gte('mes',desde).order('id')):Promise.resolve([]),
       P.gestor?q('everloja_notas',r=>r.gte('mes',desde).order('loja_id').order('numero').order('serie').order('fornecedor')):Promise.resolve([]),
       q('everloja_perdas',r=>r.gte('data',iniMes(desde)).order('loja_id').order('numero')), q('cmv_central',r=>r.gte('mes',desde)),
@@ -31,7 +31,9 @@ async function evCarregar(){
       q('mydash_produtos',r=>r.gte('periodo',desde).lte('periodo','9999-12').like('periodo','____-__').order('loja_id').order('periodo').order('produto')),
       q('colibri_dado',r=>r.eq('rel','prod').gte('data',iniMes(desde)).order('data').order('loja_id'),'loja_id,data,x'),
       P.gestor?q('estoque_contagens',r=>r.gte('data',iniMes(addMes(desde,-1))).order('data').order('loja_id').order('item')):Promise.resolve([]),
-      q('central_envios',r=>r.gte('data',iniMes(addMes(ymOf(isoHoje()),-8))).order('loja_id').order('aba').order('produto'),'loja_id,data,aba,secao,produto,embalagem,enviado,lote,recebido')]);
+      q('central_envios',r=>r.gte('data',iniMes(addMes(ymOf(isoHoje()),-8))).order('loja_id').order('aba').order('produto'),'loja_id,data,aba,secao,produto,embalagem,enviado,lote,recebido'),
+      P.gestor?q('everloja_contagens',r=>r.gte('data',iniMes(addMes(desde,-1))).order('loja_id').order('nr').order('cd_item'),'loja_id,nr,data,nome,cd_item,ds_item,um,qtd'):Promise.resolve([]),
+      q('everloja_perdas_itens',r=>r.order('loja_id').order('numero').order('linha'),'loja_id,numero,linha,codigo,descricao,qtd')]);
     const ct={}; cont.forEach(r=>ct[r.chave]=r.dados); const cu={}; cust.forEach(r=>cu[r.chave]=r.dados);
     const fichas=ct.fichas||[], itens=ct.itens||{}, fid={}; fichas.forEach(f=>fid[f.id]=f);
     const porNome={}; fichas.filter(f=>f.t==='a').forEach(f=>porNome[evNorm(f.n)]=f);
@@ -58,7 +60,7 @@ async function evCarregar(){
     // central por loja e mês: soma dos envios valorizados; sem envios, vale o valor lançado à mão (cmv_central)
     const cenAgg={}; env.filter(x=>!x.fora&&x.valor!=null).forEach(x=>{const k=x.loja_id+'|'+x.mes; cenAgg[k]=(cenAgg[k]||0)+x.valor});
     const central=Object.entries(cenAgg).map(([k,v])=>{const [loja_id,mes]=k.split('|');return {loja_id,mes,valor:v,fonte:'envios'}}).concat(centralMan.filter(m=>!cenAgg[m.loja_id+'|'+m.mes]).map(m=>({...m,fonte:'manual'})));
-    return EV.c={res,comp,notas,per,central,centralMan,env,prod,prodDia:prodCol,fichas,itens,fid,porNome,mapa,custoFicha,custoItem,custoDe,cont:cont2};
+    return EV.c={evcont,perIt,res,comp,notas,per,central,centralMan,env,prod,prodDia:prodCol,fichas,itens,fid,porNome,mapa,custoFicha,custoItem,custoDe,cont:cont2};
   })();
   return EV.carregando;
 }
@@ -146,6 +148,7 @@ async function evSincSemanas(){
     const up=mudou.filter(n=>{const a=atual.find(x=>x.loja_id===n.loja_id&&x.semana===n.semana); return !a||a.demo||a.responsavel===n.responsavel});
     // semanas automáticas que deixaram de fechar (ex.: contagem corrigida) saem da lista
     const sobra=atual.filter(a=>a.responsavel==='Automático · EverLoja + central + contagens'&&!novas.some(n=>n.loja_id===a.loja_id&&n.semana===a.semana));
+    try{if(typeof evSincMes==='function') await evSincMes(c)}catch(e){console.warn('cmv_mes',e)}
     if(!up.length&&!sobra.length) return 0;
     if(up.length){const {error}=await sb.from('cmv_contagens').upsert(up,{onConflict:'loja_id,semana'}); if(error){console.warn('cmv semanal',error.message);return 0}}
     for(const a of sobra){const {error}=await sb.from('cmv_contagens').delete().eq('id',a.id); if(error) console.warn('cmv semanal',error.message)}
@@ -398,7 +401,7 @@ function evEstoqueHtml(c,A,ids,M,onde){
 }
 async function renderCmvEver(){
   const el=$('#cm-ever'); if(!el) return;
-  const pl=$('#cm-plan'); if(pl) pl.innerHTML='';
+  ['#cm-plan','#cm-evl'].forEach(id=>{const pl=$(id); if(pl) pl.innerHTML=''});
   if(!EV.c) el.innerHTML='<div class="card"><div class="empty">Carregando compras do EverLoja, saída de produtos e fichas técnicas…</div></div>';
   const c=await evCarregar();
   const meses=uniq(c.res.map(r=>r.mes).concat(c.comp.map(r=>r.mes)).concat(c.env.map(r=>r.mes))).sort().reverse();

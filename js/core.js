@@ -146,7 +146,7 @@ const tipPct = {callbacks:{label:c=>' '+c.dataset.label+': '+nf1.format(c.parsed
 const S = { user:null, perfil:null, minhas:[], mes:ymOf(isoHoje()), db:{}, tab:'geral' };
 const TABLES = {
   lojas:{order:'ordem'}, config:{}, metas:{order:'vigente_desde'}, metas_vendas:{}, dre_premissas_loja:{},
-  vendas_diarias:{order:'data',ord2:['loja_id']}, vendas_hora:{order:'data',lazy:true}, vendas_hora_mes:{order:'hora'}, indicadores_mensais:{}, cmv_contagens:{order:'semana'}, cmv_itens:{order:'semana'},
+  vendas_diarias:{order:'data',ord2:['loja_id']}, vendas_hora:{order:'data',lazy:true}, vendas_hora_mes:{order:'hora'}, indicadores_mensais:{}, cmv_contagens:{order:'semana'}, cmv_mes:{order:'mes',ord2:['loja_id']}, cmv_itens:{order:'semana'},
   estoque_cc:{order:'item'}, rupturas:{order:'data'}, dre_lancamentos:{}, orc_cenarios:{order:'created_at'}, expansao:{order:'ordem'},
   colaboradores:{order:'nome'}, colaboradores_folha:{}, quadro_previsto:{}, vagas:{order:'created_at'}, lideranca:{}, rh_movimentos:{order:'mes'}, ocorrencias:{order:'data'},
   avaliacoes_gerentes:{order:'periodo'}, visitas_qualidade:{order:'data'}, vistorias_operacao:{order:'data'}, delivery_checklists:{order:'data'}, planos_acao:{order:'created_at'},
@@ -366,7 +366,9 @@ function lojaStats(id,mes=S.mes){
   const cm=(S.db.cmv_contagens||[]).filter(r=>r.loja_id===id&&ymOf(r.semana)===mes);
   // fechamento oficial do DRE (faturamento) vale como base quando existe
   const fOf=IDX.dl.get(id+'|'+mes+'|fat'), baseFat=fOf&&+fOf.valor>0?+fOf.valor:fat, baseTxt=fOf?'faturamento do fechamento oficial':'vendas lançadas';
-  if(cm.length){ind.cmv=sum(cm,cmvRealR)/sum(cm,r=>r.vendas)*100;src.cmv=`${cm.length} contage${cm.length>1?'ns':'m'} semanais`}
+  const cmM=(S.db.cmv_mes||[]).find(r=>r.loja_id===id&&r.mes===mes&&r.cmv!=null);
+  if(cmM){ind.cmv=+cmM.cmv;src.cmv=`CMV do mês pelas contagens (${fmtD(cmM.data_ini).slice(0,5)} → ${fmtD(cmM.data_fim).slice(0,5)}${cmM.parcial?', mês em andamento':''})`}
+  else if(cm.length){ind.cmv=sum(cm,cmvRealR)/sum(cm,r=>r.vendas)*100;src.cmv=`${cm.length} contage${cm.length>1?'ns':'m'} semanais`}
   else{const dc=IDX.dl.get(id+'|'+mes+'|cmv');if(dc&&baseFat>0){ind.cmv=+dc.valor/baseFat*100;src.cmv=`CMV do DRE ÷ ${baseTxt}`}}
   // pessoal: folha lançada no DRE ou nos indicadores ÷ faturamento
   const fl=IDX.dl.get(id+'|'+mes+'|folha');

@@ -263,7 +263,7 @@
 
     <!-- ============ CMV POR LOJA ============ -->
     <section class="tab" id="tab-cmv">
-      <div class="grp-old"><div class="subnav" id="cmNav"><button data-s="res" class="only-gestor">Resumo</button><button data-s="sem">CMV semanal</button><button data-s="ever" class="only-gestor">Painel de CMV · entradas e saídas</button><button data-s="plan" class="only-gestor">CMV pela contagem da planilha</button><button data-s="cont">Contagem semanal e mensal</button><button data-s="ctl">Controle diário</button><button data-s="per">Perdas e desperdício</button><button data-s="prod">Produção do dia</button></div></div>
+      <div class="grp-old"><div class="subnav" id="cmNav"><button data-s="res" class="only-gestor">Resumo</button><button data-s="sem">CMV semanal</button><button data-s="ever" class="only-gestor">Painel de CMV · entradas e saídas</button><button data-s="plan" class="only-gestor">CMV pela contagem da planilha</button><button data-s="evl" class="only-gestor">CMV pela contagem do EverLoja</button><button data-s="cont">Contagem semanal e mensal</button><button data-s="ctl">Controle diário</button><button data-s="per">Perdas e desperdício</button><button data-s="prod">Produção do dia</button></div></div>
       <div class="ccs" id="cm-res"></div>
       <div class="ccs on" id="cm-sem">
       <div class="card cmg-hero" id="cmgHero"></div>
@@ -347,6 +347,8 @@
 
       <!-- perdas e desperdício -->
       <div class="ccs" id="cm-per">
+        <div id="perEver"></div>
+        <h3 class="mt" style="margin-left:2px">Perdas registradas no portal</h3>
         <div class="grid g4" id="perKpis"></div>
         <div class="card mt only-op"><h3>Registrar perda <small>tudo que sair do padrão e for descartado</small></h3>
           <div class="form-row" style="grid-template-columns:1fr 1fr 1.6fr .8fr .8fr 1.3fr">
@@ -372,6 +374,7 @@
       <!-- produção do dia -->
       <div class="ccs" id="cm-ever"></div>
       <div class="ccs" id="cm-plan"></div>
+      <div class="ccs" id="cm-evl"></div>
       <div class="ccs" id="cm-prod">
         <div class="card" style="display:flex;gap:10px;align-items:end;flex-wrap:wrap;padding:12px 14px">
           <label class="f">Loja<select class="inp" id="prLoja" style="min-width:170px"></select></label>
@@ -997,6 +1000,7 @@
 <script src="js/v_agenda.js"></script>
 <script src="js/v_cmvever.js"></script>
 <script src="js/v_cmvplan.js"></script>
+<script src="js/v_desperdicio.js"></script>
 <script src="js/v_cmvres.js"></script>
 <script src="js/v_manut.js"></script>
 <script src="js/main.js"></script>
