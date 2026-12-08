@@ -146,27 +146,30 @@ const tipPct = {callbacks:{label:c=>' '+c.dataset.label+': '+nf1.format(c.parsed
 const S = { user:null, perfil:null, minhas:[], mes:ymOf(isoHoje()), db:{}, tab:'geral' };
 const TABLES = {
   lojas:{order:'ordem'}, config:{}, metas:{order:'vigente_desde'}, metas_vendas:{}, dre_premissas_loja:{},
-  vendas_diarias:{order:'data'}, vendas_hora:{order:'data',lazy:true}, vendas_hora_mes:{order:'hora'}, indicadores_mensais:{}, cmv_contagens:{order:'semana'}, cmv_itens:{order:'semana'},
+  vendas_diarias:{order:'data',ord2:['loja_id']}, vendas_hora:{order:'data',lazy:true}, vendas_hora_mes:{order:'hora'}, indicadores_mensais:{}, cmv_contagens:{order:'semana'}, cmv_itens:{order:'semana'},
   estoque_cc:{order:'item'}, rupturas:{order:'data'}, dre_lancamentos:{}, orc_cenarios:{order:'created_at'}, expansao:{order:'ordem'},
   colaboradores:{order:'nome'}, colaboradores_folha:{}, quadro_previsto:{}, vagas:{order:'created_at'}, lideranca:{}, rh_movimentos:{order:'mes'}, ocorrencias:{order:'data'},
   avaliacoes_gerentes:{order:'periodo'}, visitas_qualidade:{order:'data'}, vistorias_operacao:{order:'data'}, delivery_checklists:{order:'data'}, planos_acao:{order:'created_at'},
   ninebox_historico:{order:'em'}, alertas:{order:'criado_em'}, alertas_lidos:{},
-  ifood_diario:{order:'data'}, notas_fiscais:{order:'emissao'}, itens_controle:{order:'ordem'}, producao_padrao:{order:'ordem'}, nf_regras:{}, contagens_estoque:{order:'created_at'},
-  feriados:{order:'data'}, google_notas:{order:'data'}, google_reviews:{order:'publicado_em'}, ifood_comentarios:{order:'data'},
+  ifood_diario:{order:'data',ord2:['loja_id']}, notas_fiscais:{order:'emissao'}, itens_controle:{order:'ordem'}, producao_padrao:{order:'ordem'}, nf_regras:{}, contagens_estoque:{order:'created_at'},
+  feriados:{order:'data'}, google_notas:{order:'data',ord2:['loja_id']}, google_reviews:{order:'publicado_em'}, ifood_comentarios:{order:'data',ord2:['id']},
   escalas:{order:'nome'}, escala_linhas:{order:'ordem'},
-  rel_semanas:{order:'semana'}, rel_kpis:{}, rel_ruptura_itens:{}, log_operacoes:{order:'data'}, rel_vendas_dia:{order:'data'}, clima_cache:{}, mydash_mes:{order:'mes'},
+  rel_semanas:{order:'semana'}, rel_kpis:{order:'semana',ord2:['grupo','indicador','loja']}, rel_ruptura_itens:{}, log_operacoes:{order:'data'}, rel_vendas_dia:{order:'data',ord2:['loja_id','fonte']}, clima_cache:{}, mydash_mes:{order:'mes'},
   rh_destaques:{order:'mes'}, rh_vagas_rh:{order:'ordem'}, rh_recrutamento:{order:'semana'}
 };
 function busy(on){const l=$('#loading');if(on){l.classList.add('on');l.style.width='70%'}else{l.style.width='100%';setTimeout(()=>{l.classList.remove('on');l.style.width='0'},300)}}
+// lê a tabela inteira em páginas de 1000 linhas: a primeira traz o total e as demais vão todas ao mesmo tempo
+async function pagTudo(mk,page=1000){
+  const r0=await mk({count:'exact'}).range(0,page-1); if(r0.error){console.warn(r0.error.message);return []}
+  const out=r0.data||[], total=r0.count; if(out.length<page) return out;
+  const n=total!=null?Math.ceil(total/page):null;
+  if(n==null){let from=page; for(;;){const {data,error}=await mk().range(from,from+page-1); if(error) break; out.push(...data); if(data.length<page) break; from+=page} return out}
+  const rs=await Promise.all(Array.from({length:n-1},(_,i)=>mk().range((i+1)*page,(i+2)*page-1)));
+  rs.forEach(r=>{if(r.error) console.warn(r.error.message); else out.push(...r.data)}); return out;
+}
 async function fetchAll(t){
-  const o=TABLES[t]||{}; let out=[], from=0; const page=1000;
-  for(;;){
-    let q=sb.from(t).select('*').range(from,from+page-1);
-    if(o.order) q=q.order(o.order,{ascending:true});
-    const {data,error}=await q; if(error){console.warn(t,error.message);return out}
-    out=out.concat(data); if(data.length<page) break; from+=page;
-  }
-  return out;
+  const o=TABLES[t]||{};
+  return pagTudo(opt=>{let q=sb.from(t).select('*',opt); if(o.order) q=q.order(o.order,{ascending:true}); (o.ord2||[]).forEach(c=>{q=q.order(c,{ascending:true})}); return q});
 }
 async function load(ts){
   busy(true);

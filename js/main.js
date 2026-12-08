@@ -125,6 +125,8 @@ async function entrar(){
   aplicarDemo();
   const start=(location.hash||'').slice(1); go(TITLES[start]?start:(P.papel==='gerente'?'loja':['regional','admin','consultor'].includes(P.papel)?'painel':abasPermitidas()[0]));
   setInterval(async()=>{await load(['alertas','alertas_lidos']);pintarSino()},5*60*1000);
+  // gestão: já deixa os dados do CMV (compras, contagens, central, saídas) carregando em segundo plano e fecha as semanas novas
+  if(P.gestor&&typeof evCarregar==='function') setTimeout(()=>{evCarregar().then(()=>typeof evSincSemanas==='function'&&evSincSemanas()).catch(()=>{})},800);
 }
 async function mostrarLogin(modo){
   $('#app').classList.add('hidden'); $('#login').classList.remove('hidden');
@@ -167,7 +169,8 @@ if(!MOVEL)(function(){let n=0;const t0=performance.now();function f(){n++;const 
            {c:'179,18,31',a:.5,r:.34,px:.05,py:.4,ax:.25,ay:.25,fx:.00012,fy:.00008,ph:4.4},
            {c:'229,48,63',a:.3,r:.26,px:.45,py:.2,ax:.35,ay:.15,fx:.00017,fy:.00012,ph:2.3}];
   function rs(){W=Math.ceil(cv.clientWidth/S);H=Math.ceil(cv.clientHeight/S);cv.width=W;cv.height=H}
-  function fr(t){if(!MOVEL&&digitando()){requestAnimationFrame(fr);return}x.clearRect(0,0,W,H);x.globalCompositeOperation='lighter';const m=Math.max(W,H);
+  let ult1=0;
+  function fr(t){if(!MOVEL&&(digitando()||t-ult1<50)){requestAnimationFrame(fr);return}ult1=t;x.clearRect(0,0,W,H);x.globalCompositeOperation='lighter';const m=Math.max(W,H);
     for(const b of B){const cx=(b.px+Math.sin(t*b.fx+b.ph)*b.ax)*W, cy=(b.py+Math.cos(t*b.fy+b.ph)*b.ay)*H, r=m*b.r*(1+.15*Math.sin(t*.0003+b.ph));
       const g=x.createRadialGradient(cx,cy,0,cx,cy,r);g.addColorStop(0,`rgba(${b.c},${b.a})`);g.addColorStop(1,`rgba(${b.c},0)`);x.fillStyle=g;x.fillRect(0,0,W,H)}
     if(!MOVEL)requestAnimationFrame(fr)}
@@ -187,16 +190,18 @@ if(!MOVEL)(function(){
   function rs(){W=cv.clientWidth;H=cv.clientHeight;cv.width=W*dpr;cv.height=H*dpr;x.setTransform(dpr,0,0,dpr,0,0);
     G=Array.from({length:Math.round(W*H/14000)},()=>grain(true));E=Array.from({length:Math.round(W*H/40000)},()=>ember(true));V=Array.from({length:7},()=>vapor(true))}
   addEventListener('pointermove',e=>{tx=(e.clientX/W-.5);ty=(e.clientY/H-.5)});
-  function fr(){if(digitando()){requestAnimationFrame(fr);return}t++;mx+=(tx-mx)*.04;my+=(ty-my)*.04;x.clearRect(0,0,W,H);
-    for(const v of V){v.y-=v.s;v.w+=.008;v.x+=Math.sin(v.w)*.4;if(v.y<-v.r)Object.assign(v,vapor(false));
+  let ult2=0;
+  // 30 quadros por segundo bastam para o movimento lento do fundo e deixam a tela livre para o resto
+  function fr(now){if(digitando()||(now&&now-ult2<32)){requestAnimationFrame(fr);return}ult2=now||0;t+=2;mx+=(tx-mx)*.08;my+=(ty-my)*.08;x.clearRect(0,0,W,H);
+    for(const v of V){v.y-=v.s*2;v.w+=.016;v.x+=Math.sin(v.w)*.4;if(v.y<-v.r)Object.assign(v,vapor(false));
       const life=Math.max(0,Math.min(1,1-v.y/H));x.globalAlpha=v.max*Math.sin(life*Math.PI)*1.6;x.drawImage(SP.vap,v.x-v.r,v.y-v.r,v.r*2,v.r*2)}
     x.globalAlpha=1;
-    for(const p of G){p.y-=p.s*p.z;p.w+=p.ws;p.x+=Math.sin(p.w)*.6*p.z;p.a+=p.va;if(p.y<-20||p.x<-30||p.x>W+30)Object.assign(p,grain(false));
+    for(const p of G){p.y-=p.s*p.z*2;p.w+=p.ws*2;p.x+=Math.sin(p.w)*.6*p.z;p.a+=p.va*2;if(p.y<-20||p.x<-30||p.x>W+30)Object.assign(p,grain(false));
       const px=p.x-mx*40*p.z, py=p.y-my*30*p.z;
       x.setTransform(dpr*Math.cos(p.a),dpr*Math.sin(p.a),-dpr*Math.sin(p.a),dpr*Math.cos(p.a),px*dpr,py*dpr);
       x.beginPath();x.ellipse(0,0,p.r*1.9,p.r*.8,0,0,6.28);x.fillStyle=`rgba(${p.c},${p.o})`;x.fill()}
     x.setTransform(dpr,0,0,dpr,0,0);x.globalCompositeOperation='lighter';
-    for(const e of E){e.y-=e.s;e.w+=.05;e.x+=Math.sin(e.w)*.8;if(e.y<-10)Object.assign(e,ember(false));
+    for(const e of E){e.y-=e.s*2;e.w+=.1;e.x+=Math.sin(e.w)*.8;if(e.y<-10)Object.assign(e,ember(false));
       const px=e.x-mx*60*e.z, py=e.y-my*40*e.z, s=e.r*10;x.globalAlpha=e.o*(.6+.4*Math.sin(t*.15+e.w*3));x.drawImage(e.sp,px-s/2,py-s/2,s,s)}
     x.globalAlpha=1;x.globalCompositeOperation='source-over';
     requestAnimationFrame(fr)}

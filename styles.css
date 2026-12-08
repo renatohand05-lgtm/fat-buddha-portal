@@ -1586,3 +1586,49 @@ tr.ctg-atual td{background:rgba(242,179,61,.06)}
 #cm-res .rs-ai{border:1px solid var(--line);border-left:4px solid var(--dim);border-radius:12px;padding:10px 14px;background:var(--glass)}
 #cm-res .rs-ai.bad{border-left-color:var(--bad)}#cm-res .rs-ai.warn{border-left-color:var(--amber)}#cm-res .rs-ai.ok{border-left-color:var(--green)}#cm-res .rs-ai.info{border-left-color:#7aa7ff}
 #cm-res .rs-ai p{margin:4px 0 0;font-size:13px;color:var(--muted)}#cm-res .rs-ai .rs-ac{color:inherit;font-weight:500}
+
+/* ===================== Refino visual · dez/26 =====================
+   Mesma identidade (escuro, vermelho e dourado), com leitura mais nítida e tela mais leve:
+   cartões sem desfoque de fundo (o desfoque era refeito a cada quadro da animação e deixava texto e números "macios"),
+   contraste de texto maior, acentos mais vivos, tabelas mais limpas e números com peso firme. */
+:root{
+  --text:#fdf7f2; --muted:#cbbcb0; --dim:#9d8e83; --line:rgba(255,236,220,.10);
+  --red:#f03a4b; --red2:#ff6a76; --gold:#f8bf45; --amber:#f8bf45; --green:#3ddb9f; --bad:#ff6371;
+  --edge:linear-gradient(160deg,rgba(255,236,220,.20),rgba(255,236,220,.05) 40%,rgba(240,58,75,.10) 72%,rgba(248,191,69,.18));
+  --shadow-deep:0 1px 0 rgba(255,255,255,.045) inset,0 14px 36px -16px rgba(0,0,0,.65),0 2px 8px rgba(0,0,0,.18);
+}
+.card{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+  background:linear-gradient(180deg,rgba(40,30,28,.90),rgba(27,20,19,.88));box-shadow:var(--shadow-deep)}
+.card .card{background:rgba(255,246,238,.035)}
+.side{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:linear-gradient(180deg,rgba(26,19,17,.94),rgba(16,11,10,.94))}
+.card::after{opacity:.45}
+.card h3{font-size:15.5px;font-weight:680;color:#fff8f2;letter-spacing:-.2px}
+.card h3 small{color:var(--muted);font-weight:500}
+.top h1{font-weight:760;letter-spacing:-.6px}
+.top p,.small.muted,.muted{color:var(--muted)}
+.kpi .lbl{color:#d3c4b8;letter-spacing:.6px}
+.kpi .val{filter:none;background:linear-gradient(180deg,#ffffff 0%,#f9ecdf 60%,#efd6bf 100%);-webkit-background-clip:text;background-clip:text;color:transparent;font-weight:760}
+.kpi .sub{color:var(--muted)}
+.kpi.kpi-bad .val,.kpi-bad .val{background:none;color:#ff8a95}.kpi.kpi-warn .val,.kpi-warn .val{background:none;color:#ffd47a}
+/* tabelas: cabeçalho discreto, linhas com respiro e destaque ao passar o mouse */
+th{color:#bdaea3;font-weight:650;border-bottom:1px solid rgba(255,236,220,.13)}
+thead th{font-size:11px;text-transform:uppercase;letter-spacing:.45px}
+td{border-bottom:1px solid rgba(255,236,220,.055)}
+tbody tr{transition:background .15s}
+@media (hover:hover){tbody tr:hover td{background:rgba(255,246,238,.035)}}
+td b{color:#fffaf6;font-weight:650}
+/* etiquetas: borda fina e cor firme */
+.tag{border:1px solid rgba(255,236,220,.10);letter-spacing:.1px}
+.tag.ok,.sem.s-ok{background:rgba(61,219,159,.15)!important;color:#7ff0c3!important;border-color:rgba(61,219,159,.30)}
+.tag.warn,.sem.s-warn{background:rgba(248,191,69,.15)!important;color:#ffd77f!important;border-color:rgba(248,191,69,.32)}
+.tag.bad,.sem.s-bad{background:rgba(240,58,75,.17)!important;color:#ff9aa4!important;border-color:rgba(240,58,75,.34)}
+/* barras e botões */
+.btn{transition:transform .15s,box-shadow .15s,background .15s}
+.btn:active{transform:translateY(1px)}
+.inp,select.inp,input.inp{background:rgba(12,9,8,.55);border-color:rgba(255,236,220,.14)}
+.inp:focus{border-color:rgba(248,191,69,.55);box-shadow:0 0 0 3px rgba(248,191,69,.12);outline:none}
+/* fundo: brilho um pouco mais contido para o conteúdo ganhar nitidez */
+.bgc{opacity:.78}
+#fx{opacity:.85}
+/* foco visível para quem navega pelo teclado */
+button:focus-visible,a:focus-visible{outline:2px solid var(--gold);outline-offset:2px}

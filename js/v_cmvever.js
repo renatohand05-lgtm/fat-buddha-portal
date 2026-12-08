@@ -19,7 +19,7 @@ async function evCarregar(){
   if(EV.c) return EV.c; if(EV.carregando) return EV.carregando;
   EV.carregando=(async()=>{
     const desde=addMes(ymOf(isoHoje()),-5);
-    const q=async(t,f,cols='*')=>{let out=[];for(let de=0;;de+=1000){let r=sb.from(t).select(cols);if(f)r=f(r);const {data,error}=await r.range(de,de+999);if(error){console.warn(t,error.message);break}out=out.concat(data||[]);if(!data||data.length<1000)break}return out};
+    const q=(t,f,cols='*')=>pagTudo(opt=>{let r=sb.from(t).select(cols,opt); return f?f(r):r});
     const [res,comp,notas,per,centralMan,cont,cust,prodMd,prodCol,contg,envios]=await Promise.all([
       q('everloja_resumo'), P.gestor?q('everloja_compras',r=>r.gte('mes',desde).order('id')):Promise.resolve([]),
       P.gestor?q('everloja_notas',r=>r.gte('mes',desde).order('loja_id').order('numero').order('serie').order('fornecedor')):Promise.resolve([]),
@@ -29,7 +29,7 @@ async function evCarregar(){
       q('mydash_produtos',r=>r.gte('periodo',desde).lte('periodo','9999-12').like('periodo','____-__').order('loja_id').order('periodo').order('produto')),
       q('colibri_dado',r=>r.eq('rel','prod').gte('data',iniMes(desde)).order('data').order('loja_id'),'loja_id,data,x'),
       P.gestor?q('estoque_contagens',r=>r.gte('data',iniMes(addMes(desde,-1))).order('data').order('loja_id').order('item')):Promise.resolve([]),
-      q('central_envios',r=>r.gte('data',iniMes(addMes(ymOf(isoHoje()),-12))).order('loja_id').order('aba').order('produto'))]);
+      q('central_envios',r=>r.gte('data',iniMes(addMes(ymOf(isoHoje()),-8))).order('loja_id').order('aba').order('produto'),'loja_id,data,aba,secao,produto,embalagem,enviado,lote,recebido')]);
     const ct={}; cont.forEach(r=>ct[r.chave]=r.dados); const cu={}; cust.forEach(r=>cu[r.chave]=r.dados);
     const fichas=ct.fichas||[], itens=ct.itens||{}, fid={}; fichas.forEach(f=>fid[f.id]=f);
     const porNome={}; fichas.filter(f=>f.t==='a').forEach(f=>porNome[evNorm(f.n)]=f);
