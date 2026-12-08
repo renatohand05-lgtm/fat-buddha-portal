@@ -127,7 +127,9 @@ function evSemanas(c){
         obs:`Contagens ${fmtD(dI).slice(0,5)} → ${fmtD(dF).slice(0,5)} · compras EverLoja ${brl(compras)} · cozinha central ${brl(central)}`});
     }
   });
-  return out;
+  // loja sem saída de produtos do PDV (Butantã, só iFood): teórico = média das outras lojas na mesma semana (a coluna é obrigatória)
+  out.filter(r=>r.cmv_teorico==null).forEach(r=>{const o=out.filter(x=>x.semana===r.semana&&x.cmv_teorico!=null); if(o.length){r.cmv_teorico=Math.round(sum(o,x=>x.cmv_teorico)/o.length*100)/100; r.obs+=' · teórico = média das outras lojas (sem saída de produtos do PDV)'}});
+  return out.filter(r=>r.cmv_teorico!=null);
 }
 let EV_SINC=null;
 async function evSincSemanas(){
