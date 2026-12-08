@@ -125,7 +125,8 @@ function resAnalises({c,lojas,mesL,semMap,semanas,mesAnt,mesAtual,metaCmv,datasL
   const sum0=semanas.length?semanas[semanas.length-1]:null; if(sum0&&lojas.some(l=>(semMap[l.id][sum0]||{}).prov)) add('info',`Semana de ${fmtD(sum0).slice(0,5)} ainda é provisória`,'Os números dessa semana podem mudar quando entrarem as notas e os envios da central que faltam.','Ela fecha sozinha quando chegar a contagem da próxima segunda.',50);
   // 5) reconhecimento
   const best=comTeo.slice().sort((a,b)=>(a.r.cmv-a.r.teo)-(b.r.cmv-b.r.teo))[0];
-  if(best&&best.r.cmv-best.r.teo<=1) add('ok',`Destaque: ${best.l.nome} fechou ${mesTxt(mesAnt).toLowerCase()} com o CMV colado no teórico (${evPct(best.r.cmv)} × ${evPct(best.r.teo)})`,'Porcionamento e controle funcionando: é a referência para as outras lojas.','Usar a rotina desta loja (contagem, porcionamento, descarte) como padrão nas outras.',-2);
+  if(best&&best.r.cmv-best.r.teo<=1){ for(let i=A.length-1;i>=0;i--) if(A[i].nivel==='ok'&&A[i].titulo.startsWith(best.l.nome+':')) A.splice(i,1);
+  add('ok',`Destaque: ${best.l.nome} fechou ${mesTxt(mesAnt).toLowerCase()} com o CMV colado no teórico (${evPct(best.r.cmv)} × ${evPct(best.r.teo)})`,'Porcionamento e controle funcionando: é a referência para as outras lojas.','Usar a rotina desta loja (contagem, porcionamento, descarte) como padrão nas outras.',-2)}
   const ord={bad:0,warn:1,info:2,ok:3}; A.sort((a,b)=>ord[a.nivel]-ord[b.nivel]||b.peso-a.peso);
   if(!A.length) return '';
   return `<div class="card mt"><h3>Análises e recomendações <small>leitura automática dos números · atualiza junto com os dados</small></h3>
