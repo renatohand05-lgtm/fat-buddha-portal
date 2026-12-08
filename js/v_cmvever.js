@@ -48,8 +48,11 @@ async function evCarregar(){
     // contagens de estoque (planilhas ESTOQUE <LOJA>), valorizadas pelo custo atual da Cozinha
     const cont2=contg.map(x=>{const cu=custoDe(x.cod), f=+x.fator||1, v=cu!=null?(+x.qtd||0)*f*cu:null, qp=x.qtd_planilha!=null?+x.qtd_planilha:+x.qtd||0; return {...x,custo:cu,valor:v,valorPlan:cu!=null?qp*f*cu:null,ajustado:x.ajuste==='ajustado pelo EverLoja',corrigido:x.ajuste==='corrigido pelo padrão das contagens',central:!!x.cod&&(x.cod.length<=3||x.cod==='200129')}});
     // envios da cozinha central (Requerimento Lojas): quantidade enviada × embalagem → unidade da Cozinha × custo atual
-    const env=envios.map(x=>{const m=evCentralMap(x.produto), it=m&&m.cod?itens[m.cod]:null, q=m&&m.cod?evEmbalagem(x.embalagem,it?it.u:'',m.pad):null, cu=m&&m.cod?custoDe(m.cod):null;
-      const qb=q!=null&&x.enviado!=null?q*(+x.enviado):null; return {...x,mes:String(x.data).slice(0,7),cod:m?m.cod:null,fora:!!(m&&m.fora),u:it?it.u:'',qb,custo:cu,valor:qb!=null&&cu!=null?qb*cu:null}});
+    const env=envios.map(x0=>{const aj=EV_ENV_AJUSTE.find(a=>a.aba===x0.aba&&a.re.test(x0.produto)&&x0.enviado==null), x=aj?{...x0,enviado:aj.enviado,estimado:aj.obs}:x0;
+      const m=evCentralMap(x.produto), it=m&&m.cod?itens[m.cod]:null, u=it?it.u:(m&&m.u)||'', q=m&&(m.cod||m.u)?evEmbalagem(x.embalagem,u,m.pad):null;
+      let cu=m&&m.cod?custoDe(m.cod):null, prov=null;
+      if(m&&m.prov&&(cu==null||m.forca)){const pv=m.prov({comp,custoDe,itens}); if(pv&&pv.v){cu=pv.v; prov=pv.fonte}}
+      const qb=q!=null&&x.enviado!=null?q*(+x.enviado):null; return {...x,mes:String(x.data).slice(0,7),cod:m?m.cod||null:null,fora:!!(m&&m.fora),u,qb,custo:cu,prov,valor:qb!=null&&cu!=null?qb*cu:null}});
     // central por loja e mês: soma dos envios valorizados; sem envios, vale o valor lançado à mão (cmv_central)
     const cenAgg={}; env.filter(x=>!x.fora&&x.valor!=null).forEach(x=>{const k=x.loja_id+'|'+x.mes; cenAgg[k]=(cenAgg[k]||0)+x.valor});
     const central=Object.entries(cenAgg).map(([k,v])=>{const [loja_id,mes]=k.split('|');return {loja_id,mes,valor:v,fonte:'envios'}}).concat(centralMan.filter(m=>!cenAgg[m.loja_id+'|'+m.mes]).map(m=>({...m,fonte:'manual'})));
@@ -167,7 +170,33 @@ function evEstoque(c,ids,mes){
 const EV_CENTRAL=[[/FUNCION/,null,1],[/^CAIXA (5 ?LT|FAT)/,null,1],[/CALDO DE PORCO/,'500'],[/CALDO DE COGUMELO/,'501'],[/MOLHO AGRIDOCE/,'518'],[/MOLHO MISSO/,'520'],[/MOLHO ORANGE/,'522'],[/MOLHO TONKATSU/,'524'],[/MARINADA SHOGAYA/,'516'],[/PASTA VERMELHA/,'529'],[/PASTA VERDE/,'528'],[/MOLHO NOODLES/,'521'],[/MOLHO TARE/,'523'],[/HOISIN/,'519'],
   [/PANCETTA/,'527'],[/CAMARAO/,'502'],[/CHICKEN/,'503'],[/COSTELA/,'506'],[/FILE MIGNON/,'507'],[/FRANGO DE ARROZ/,'508'],[/KARAAGE/,'200129',0.85],[/KATSU SANDO/,'510'],[/PORCO DE ARROZ/,'530'],[/PORK BELLY/,'531'],[/WAGYU SHOGAYAKI/,'535'],[/WAGYU/,'538'],[/^(?!.*PAPEL).*MANTEIGA/,'200037'],[/SUNOMONO/,'533'],[/MAIONESE BASE CHILI/,'200119'],
   [/COOKIE BRANCO/,'504'],[/COOKIE PRETO/,'505'],[/MOUSSE/,'526'],[/MIX (DE )?SHOYU/,'539'],[/BROTO DE BETERRABA/,'200072'],[/BROTO/,'200073'],[/GUARDANAPO/,'400021'],[/KEWPIE/,'200099'],[/KIMCHI/,'200042'],[/GYOZA WAGYU/,'200110'],[/GYOZA/,'200103'],[/PAO BAO/,'200098'],[/EDAMAME/,'200080']];
-function evCentralMap(nome){const n=String(nome||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase(); for(const [re,cod,pad] of EV_CENTRAL) if(re.test(n)) return cod?{cod,pad}:{fora:true}; return null}
+// Complemento (dez/26): itens da planilha que não tinham ligação com a Cozinha. Ordem importa: a primeira regra que casar vale.
+// fora = não entra no CMV (comida e café da equipe, caixas plásticas reutilizáveis, material de limpeza e escritório).
+// prov = custo provisório enquanto o item não tem custo na Cozinha: preço médio pago pelas outras lojas no EverLoja no período,
+//        ou custo médio de itens parecidos da central. Aparece marcado como "custo provisório" no portal.
+const evPrecoComp=(re,rot)=>({comp})=>{const L=comp.filter(x=>re.test(String(x.ds_item||'').toUpperCase())&&+x.qtd_base>0&&+x.v_total>0); if(!L.length) return null;
+  const v=sum(L,x=>+x.v_total)/sum(L,x=>+x.qtd_base), ls=uniq(L.map(x=>x.loja_id)).length, ds=L.map(x=>x.data).filter(Boolean).sort();
+  return {v,fonte:`${rot}: preço médio pago por ${ls} loja(s) no EverLoja${ds.length?` de ${fmtD(ds[0]).slice(0,5)} a ${fmtD(ds[ds.length-1]).slice(0,5)}`:''} (R$ ${nf2.format(v)})`}};
+const evMediaCod=(cods,mult,rot)=>({custoDe})=>{const vs=cods.map(k=>custoDe(k)).filter(v=>v>0); if(!vs.length) return null; const v=sum(vs,x=>x)/vs.length*mult; return {v,fonte:`${rot} (R$ ${nf2.format(v)})`}};
+const EV_CENTRAL2=[
+  [/FUNCION|^CAIXA (DE )?\d|CAIXA (BRANCA )?VAZADA|ETIQUETA VALIDADE|ETIQUETA QUICK|FITA ADESIVA|PAPEL TOALHA|FILTRO DE CAF|^CAFE\b|^SUCO\b|MARGARINA|^PAO\b|MERLUZA|COXAO MOLE|LINGUICA|PALETA|COXA S|PASSARINHO|HAMBURGUER|CARNE MOIDA|COPA LOMBO|^ACEM|FRANGO EMPANADO|KIBE|SASSAMI|PERNIL|ALMONDEGA|TORRESMO|MOLHO DE TOMATE/,{fora:true}],
+  [/PRE ?MISTURA TEMPURA|^MISTURA TEMPURA/,{cod:'517',pad:30}],
+  [/ACUCAR/,{cod:'200022',pad:1}],[/^SAL\b/,{cod:'200058',pad:1}],[/VINAGRE DE ARROZ/,{cod:'200066'}],[/ARROZ JAPON/,{cod:'200020'}],
+  [/PIMENTA COREANA/,{cod:'200055',pad:1}],[/FURIKAKE/,{cod:'200045'}],
+  [/KRAFT BOWL MOLHO/,{cod:'400007',pad:1}],[/TAMPA BOWL MOLHO/,{cod:'400012',pad:1}],[/KRAFT BOWL GRANDE/,{cod:'400005',pad:1}],[/KRAFT BOWL MEDIO/,{cod:'400006',pad:1}],[/KRAFT BOWL PEQUENO/,{cod:'400008',pad:1}],
+  [/TAMPA BOWL GRANDE/,{cod:'400010',pad:1}],[/TAMPA BOWL MEDIO/,{cod:'400011',pad:1}],[/TAMPA BOWL PEQUENO/,{cod:'400013',pad:1}],
+  [/ADESIVO TAMPA LOGO/,{cod:'400016',pad:1000}],[/ADESIVO LACRE|^LACRE/,{cod:'400009',pad:1000}],[/PAPEL MANTEIGA/,{cod:'400023'}],
+  [/CERVEJA TEMPURA/,{cod:'200097',pad:0.35}],[/^COSTELA$/,{cod:'506',pad:10}],
+  [/GYOZA SUIN/,{cod:'200103',pad:1,forca:true,prov:evPrecoComp(/GYOZA.*SUIN/,'Gyoza suína')}],
+  [/CERVEJA ASAHI/,{u:'un',pad:1,prov:evPrecoComp(/CERVEJA.*(LONG NECK|330)/,'Referência: cerveja long neck 330 ml')}],
+  [/GARFO|FACA DESC|COLHER DE SOBREMESA/,{u:'un',pad:1,prov:evPrecoComp(/GARFO REF|TALHER|COLHER DESC/,'Talher descartável')}],
+  [/BROWNIE/,{u:'un',pad:1,prov:evMediaCod(['504','505'],0.06,'Brownie 60 g pelo custo médio por kg dos cookies da central')}],
+  [/MOLHO BARRIGA/,{u:'kg',prov:evMediaCod(['518','519','520','521','522','523','524'],1,'Molho barriga pelo custo médio por kg dos molhos da central')}]];
+// envio com a quantidade ilegível na planilha: estimado pelo mesmo lote mandado à loja no período
+const EV_ENV_AJUSTE=[{aba:'Brooklin Re. 02/10/26',re:/WAGYU \(120/,enviado:3,obs:'quantidade estimada: o Enviado tinha o lote (WAG011026); o Brooklin recebeu 3, 3, 2 e 5 caixas desse lote em outubro (mediana 3)'}];
+function evCentralMap(nome){const n=String(nome||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase().replace(/\s+/g,' ').trim();
+  for(const [re,o] of EV_CENTRAL2) if(re.test(n)) return o;
+  for(const [re,cod,pad] of EV_CENTRAL) if(re.test(n)) return cod?{cod,pad}:{fora:true}; return null}
 // embalagem do envio → quantidade na unidade da Cozinha (kg/L ou unidades). Ex.: "Caixa c/ 20 pacotes c/ 500g" = 10 kg ou 20 un
 function evEmbalagem(emb,u,pad){const e=String(emb||'').toLowerCase().replace(/\./g,'').replace(',','.'); const ns=[...e.matchAll(/c\/\s*(\d+(?:\.\d+)?)/g)].map(m=>+m[1]);
   const w=e.match(/(\d+(?:\.\d+)?)\s*(kg|kilo|quilo|g|gr|gramas|ml|l|lt|litro)\b/); let kg=null; if(w){const v=+w[1]; kg=/^(g|gr|gramas|ml)$/.test(w[2])?v/1000:v}
@@ -198,7 +227,7 @@ function evCentralHtml(c,ids,M,M1,onde,lojas){
       return `<details class="ev-d mt"><summary><span class="ev-n"><b>Histórico da central</b> <span class="small muted">valor enviado por loja e mês · % da venda</span></span><span></span></summary><div class="tbl-wrap" style="padding:0 10px 10px"><table class="ev-t"><thead><tr><th>Mês</th>${ls.map(l=>`<th class="num">${esc(l.nome)}</th>`).join('')}<th class="num">Rede</th></tr></thead><tbody>
       ${ms.slice().reverse().map(m=>{const t=sum(ls,l=>val(l.id,m)), vt=sum(ls,l=>lojaStats(l.id,m).fat||0); return `<tr><td>${mesTxt(m)}</td>${ls.map(l=>{const v=val(l.id,m), vd=lojaStats(l.id,m).fat||0; return `<td class="num">${v?brl(v):'—'}${v&&vd?`<div class="small muted">${evPct(v/vd*100)}</div>`:''}</td>`}).join('')}<td class="num"><b>${t?brl(t):'—'}</b>${t&&vt?`<div class="small muted">${evPct(t/vt*100)}</div>`:''}</td></tr>`}).join('')}
       </tbody></table></div></details>`})()}
-    <p class="small muted mt">Total da central no mês: ${brl(tot)}. Conta: quantidade enviada × itens por caixa (da coluna Embalagem) × custo atual da ficha na Cozinha.${fora.length?` Fora do CMV (comida da equipe, caixas): ${uniq(fora.map(x=>x.produto)).slice(0,6).map(esc).join(', ')}.`:''}${sem.length?` Sem custo ou sem ligação com a Cozinha: ${uniq(sem.map(x=>x.produto)).slice(0,8).map(esc).join(', ')}.`:''} Karaage sem embalagem na planilha: considerado pacote de 5 porções (0,85 kg).</p></div>`;
+    <p class="small muted mt">Total da central no mês: ${brl(tot)}. Conta: quantidade enviada × itens por caixa (da coluna Embalagem) × custo atual da ficha na Cozinha.${fora.length?` Fora do CMV (comida da equipe, caixas): ${uniq(fora.map(x=>x.produto)).slice(0,6).map(esc).join(', ')}.`:''}${(()=>{const pv=E.filter(x=>x.prov&&x.valor!=null); if(!pv.length) return ''; const g={}; pv.forEach(x=>{const k=x.prov; g[k]=(g[k]||0)+x.valor}); return ` <b>Custo provisório</b> (até ganhar custo na Cozinha): ${Object.entries(g).map(([f,v])=>esc(f)+' → '+brl(v)).join('; ')}.`})()}${(()=>{const es=E.filter(x=>x.estimado); return es.length?` <b>Quantidade estimada:</b> ${es.map(x=>esc(x.produto.trim())+' ('+esc(x.aba)+'): '+esc(x.estimado)).join('; ')}.`:''})()}${sem.length?` Sem custo e sem referência nas outras lojas: ${uniq(sem.map(x=>x.produto.trim())).slice(0,10).map(esc).join(', ')}.`:''} Karaage sem embalagem na planilha: considerado pacote de 5 porções (0,85 kg).</p></div>`;
 }
 /* ---------- Faltas de estoque por grupo: o que entrou, o que as fichas dizem que saiu e o que a contagem mostrou ----------
    consumo real = estoque inicial + entradas (central + compras do EverLoja pelo de-para) − estoque final contado
