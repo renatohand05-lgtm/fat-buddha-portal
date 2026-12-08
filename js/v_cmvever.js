@@ -11,6 +11,8 @@ const evNorm = s => String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowe
 // o PDV corta o nome em 30 letras: sem nome exato, aceita a ficha que começa igual (se só uma começar assim)
 function evFicha(c,nome){const n=evNorm(nome); if(c.porNome[n]) return c.porNome[n]; if(String(nome).length<28||n.length<15) return null; const ks=Object.keys(c.porNome).filter(k=>k.startsWith(n)); return ks.length===1?c.porNome[ks[0]]:null}
 const EV_IMPOSTO = 0.084;   // preço do PDV é bruto: o CMV do prato é sobre a venda líquida (−8,4%)
+// manutenção (peças, serviços, equipamentos e utensílios) tem aba própria e não aparece no CMV
+const ehManut = x => (x.grupo||'')==='MANUTENCAO'||/COMPRA (MANUTENCAO|UTENSILIOS)/.test(x.familia||'');
 const ehCmv = x => /INSUMOS|EMBALAGENS|BEBIDAS|ALIMENTOS/.test(x.grande_grupo||'') && !/FUNCIONARIO/.test(x.grupo||'');
 const evCap = s => String(s||'').toLowerCase().replace(/^(mp|ma|na|s)-/,'').replace(/(^|[\s/(])([a-zà-ú])/g,(m,a,b)=>a+b.toUpperCase());
 
@@ -415,12 +417,12 @@ async function renderCmvEver(){
   const dif=A.cmvComprasP!=null&&A.cmvTeo!=null?A.cmvComprasP-A.cmvTeo:null;
 
   /* ---------- ENTRADAS: árvore grande grupo › grupo › subgrupo › item ---------- */
-  const arv={}; A.comp.forEach(x=>{const gg=x.grande_grupo||'SEM GRUPO', g=x.grupo||'SEM GRUPO', sg=x.subgrupo||'—';
+  const arv={}; A.comp.filter(x=>!ehManut(x)).forEach(x=>{const gg=x.grande_grupo||'SEM GRUPO', g=x.grupo||'SEM GRUPO', sg=x.subgrupo||'—';
     const a=arv[gg]||(arv[gg]={v:0,cmv:false,g:{}}); a.v+=+x.v_total||0; if(ehCmv(x))a.cmv=true;
     const b=a.g[g]||(a.g[g]={v:0,s:{}}); b.v+=+x.v_total||0;
     const s=b.s[sg]||(b.s[sg]={v:0,it:{}}); s.v+=+x.v_total||0;
     const it=s.it[x.cd_item]||(s.it[x.cd_item]={n:x.ds_item,um:x.um,q:0,v:0,forn:new Set(),c:0}); it.q+=+x.qtd_base||0; it.v+=+x.v_total||0; it.c++; if(x.fornecedor)it.forn.add(x.fornecedor)});
-  const arvB={}; B.comp.forEach(x=>{const gg=x.grande_grupo||'SEM GRUPO', k=gg+'|'+(x.grupo||'SEM GRUPO'); arvB[k]=(arvB[k]||0)+(+x.v_total||0); arvB[gg]=(arvB[gg]||0)+(+x.v_total||0)});
+  const arvB={}; B.comp.filter(x=>!ehManut(x)).forEach(x=>{const gg=x.grande_grupo||'SEM GRUPO', k=gg+'|'+(x.grupo||'SEM GRUPO'); arvB[k]=(arvB[k]||0)+(+x.v_total||0); arvB[gg]=(arvB[gg]||0)+(+x.v_total||0)});
   const busca=evNorm(EV.busca);
   const ggs=Object.entries(arv).sort((a,b)=>(b[1].cmv-a[1].cmv)||(b[1].v-a[1].v)), maxGG=Math.max(1,...ggs.map(([,a])=>a.v));
   const arvoreHtml=ggs.map(([gg,a])=>{
@@ -443,9 +445,10 @@ async function renderCmvEver(){
   const maxDia=Math.max(1,...dias.map(d=>Math.max(porDia[d]||0,vendaDia(d)*0.25)));
   const diaHtml=dias.filter(d=>d<=hoje).map(d=>{const v=porDia[d]||0, vd=vendaDia(d);
     return `<div class="ev-dia" title="${fmtD(d)} · compras ${brl(v)} · venda ${brl(vd)}"><div class="ev-cols"><i class="c" style="height:${v/maxDia*100}%"></i><i class="s" style="height:${vd*0.25/maxDia*100}%"></i></div><span>${+d.slice(8)}</span></div>`}).join('');
-  const forn={}; A.comp.forEach(x=>{const f=x.fornecedor||'Sem fornecedor'; const o=forn[f]||(forn[f]={f,v:0,notas:new Set(),g:{}}); o.v+=+x.v_total||0; o.notas.add(x.nota); o.g[x.grupo]=(o.g[x.grupo]||0)+(+x.v_total||0)});
+  const forn={}; A.comp.filter(ehCmv).forEach(x=>{const f=x.fornecedor||'Sem fornecedor'; const o=forn[f]||(forn[f]={f,v:0,notas:new Set(),g:{}}); o.v+=+x.v_total||0; o.notas.add(x.nota); o.g[x.grupo]=(o.g[x.grupo]||0)+(+x.v_total||0)});
   const fornL=Object.values(forn).sort((a,b)=>b.v-a.v), maxF=Math.max(1,...fornL.map(f=>f.v));
-  const notasM=c.notas.filter(n=>ids.includes(n.loja_id)&&n.mes===M).sort((a,b)=>(b.data||'').localeCompare(a.data||''));
+  const notaManut=new Set(), notaOutra=new Set(); A.comp.forEach(x=>(ehManut(x)?notaManut:notaOutra).add(x.loja_id+'|'+x.nota));
+  const notasM=c.notas.filter(n=>ids.includes(n.loja_id)&&n.mes===M&&!(notaManut.has(n.loja_id+'|'+n.numero)&&!notaOutra.has(n.loja_id+'|'+n.numero))).sort((a,b)=>(b.data||'').localeCompare(a.data||''));
 
   /* ---------- SAÍDAS: grupos do cardápio e pratos ---------- */
   const gv=Object.values(A.gruposV).filter(g=>g.v>0).sort((a,b)=>b.v-a.v), maxGV=Math.max(1,...gv.map(g=>g.v));
@@ -477,7 +480,7 @@ async function renderCmvEver(){
 
   <div class="grid ev-k mt" id="evKpis">
     ${kp('Venda do mês',A.vendas,'brl',`${onde}${B.vendas?` · ${mesTxt(M1).toLowerCase()}: ${brlK(B.vendas)}`:''}`)}
-    ${kp('Compras de mercadoria',A.compras,'brl',`insumos, embalagens e bebidas (EverLoja)${A.comprasTotal>A.compras?` · com limpeza e manutenção: ${brlK(A.comprasTotal)}`:''}`)}
+    ${kp('Compras de mercadoria',A.compras,'brl',`insumos, embalagens e bebidas (EverLoja) · manutenção fica na aba Manutenção`)}
     ${kp('Cozinha central',A.lojasCentral.size?A.central:null,'brl',faltaCentral.length?`falta lançar: ${faltaCentral.map(lojaNome).join(', ')}`:(c.env.some(x=>ids.includes(x.loja_id)&&x.mes===M)?'envios da planilha Requerimento Lojas':'proteínas e preparos vindos da FGLR'),faltaCentral.length?'warn':'')}
     ${kp('CMV correto',A.cmvCorreto,'pct1',(faltaCentral.length?`sem a central de ${faltaCentral.length} loja(s): o número real é maior`:`(compras + central ± estoque) ÷ venda · meta ${nf1.format(metaCmv)}%`)+(A.est.ok?` · estoque contado de ${A.est.lojas.map(lojaNome).join(' e ')} ${A.dEst>=0?'+':'−'} ${brlK(Math.abs(A.dEst))}`:''),faltaCentral.length?'warn':st(A.cmvCorreto))}
     ${kp('CMV teórico',A.cmvTeo,'pct1',A.cmvTeo!=null?`pratos vendidos × fichas · ${nf0.format(A.cobertura||0)}% da venda com ficha${A.idsP.length<ids.length?' · sem '+ids.filter(i=>!A.lojasProd.has(i)).map(lojaNome).join(', '):''}`:(A.idsP.length?'sem fichas com custo':'sem saída de produtos no mês'),'')}
@@ -501,7 +504,7 @@ async function renderCmvEver(){
   ${P.gestor?`<div class="card mt"><h3>Entradas · o que está chegando <small>${mesTxt(M)} · ${esc(onde)} · por família, grupo e item</small></h3>
     <div class="ev-leg small muted"><span>Família</span><span>Total</span><span class="hm">% da venda</span><span class="hm">Peso</span><span class="hm">× ${mesTxt(M1).toLowerCase()}</span></div>
     ${arvoreHtml||`<div class="empty">${busca?'Nada encontrado nas compras.':'Sem compras no mês.'}</div>`}
-    <p class="small muted mt">Toque numa família para abrir os grupos, subgrupos e cada item com quantidade, preço médio pago e fornecedor. "Fora do CMV": limpeza, manutenção, uso e consumo e refeição da equipe.</p></div>
+    <p class="small muted mt">Toque numa família para abrir os grupos, subgrupos e cada item com quantidade, preço médio pago e fornecedor. "Fora do CMV": limpeza, uso e consumo e refeição da equipe. Manutenção (peças, serviços, equipamentos e utensílios) fica na aba Manutenção.</p></div>
 
   <div class="grid g2 mt">
     <div class="card"><h3>Compras dia a dia <small>mercadoria × venda do dia</small></h3>
