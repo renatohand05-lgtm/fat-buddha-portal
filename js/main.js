@@ -106,19 +106,22 @@ function initMes(){
   $('#pMonth').onchange=()=>{S.mes=$('#pMonth').value;S.mesEscolhido=true;CACHE={};$('#vIni').value='';$('#vFim').value='';$('#mvMes').value=S.mes;go(S.tab)};
 }
 async function entrar(){
-  const {data:{user}}=await sb.auth.getUser(); if(!user) return mostrarLogin();
+  // sessão lida do próprio navegador (sem ida ao servidor); perfil, lojas e agenda em paralelo
+  let user=null; try{const {data:{session}}=await sb.auth.getSession(); user=session&&session.user}catch(e){}
+  if(!user){const {data:{user:u}}=await sb.auth.getUser(); user=u} if(!user) return mostrarLogin();
   S.user=user;
-  const {data:pf}=await sb.from('perfis').select('*').eq('user_id',user.id).maybeSingle();
-  S.perfil=pf;
-  if(!pf||!pf.papel||!pf.ativo){mostrarLogin('espera');return}
-  const {data:ml}=await sb.from('perfil_lojas').select('loja_id').eq('user_id',user.id);
-  S.minhas=(ml||[]).map(x=>x.loja_id);
-  try{const {data:ag}=await sb.rpc('agenda_pode'); S.agendaOk=ag===true}catch(e){S.agendaOk=false}
-  await load();
+  const [rp,rl,ra,cache]=await Promise.all([sb.from('perfis').select('*').eq('user_id',user.id).maybeSingle(), sb.from('perfil_lojas').select('loja_id').eq('user_id',user.id), sb.rpc('agenda_pode').then(r=>r,()=>({data:false})), cacheLer(user.id)]);
+  const pf=rp.data; S.perfil=pf;
+  if(!pf||!pf.papel||!pf.ativo){cacheLimpar();mostrarLogin('espera');return}
+  S.minhas=(rl.data||[]).map(x=>x.loja_id); S.agendaOk=ra&&ra.data===true;
+  // com cópia local, abre na hora e atualiza em segundo plano; sem cópia, espera a carga
+  let atualizar=null;
+  if(cache&&cache.db){Object.assign(S.db,cache.db); indexar(); atualizar=load().then(()=>{CACHE={}; const f=document.activeElement, digitando=f&&/INPUT|SELECT|TEXTAREA/.test(f.tagName)&&f.closest('main,#app'); if(!digitando&&RENDER[S.tab]){const y=scrollY; Promise.resolve(RENDER[S.tab]()).then(()=>scrollTo(0,y)).catch(()=>{})} try{pintarSino()}catch(e){}}).catch(e=>console.warn(e))}
+  else await load();
   $('#login').classList.add('hidden'); $('#app').classList.remove('hidden');
   const nome=pf.nome||user.email;
   $('#userBox').innerHTML=`<div class="av">${esc(nome.trim()[0]||'?').toUpperCase()}</div><div><b>${esc(nome)}</b><span>${PAPEL_TXT[pf.papel]}</span></div><button id="btnSair" title="Sair">Sair</button>`;
-  $('#btnSair').onclick=async()=>{await sb.auth.signOut();location.hash='';location.reload()};
+  $('#btnSair').onclick=async()=>{await cacheLimpar();await sb.auth.signOut();location.hash='';location.reload()};
   // abre no mês atual se ele já tem venda (dia a dia ou acumulado do caixa); senão, no último mês com venda
   {const mv=(S.db.vendas_diarias||[]).map(r=>ymOf(r.data)).concat((S.db.vendas_hora_mes||[]).map(r=>r.mes));
    if(!mv.includes(S.mes)){const ms=mv.filter(m=>m<=S.mes).sort();if(ms.length)S.mes=ms.at(-1)}}
@@ -128,9 +131,11 @@ async function entrar(){
   const start=(location.hash||'').slice(1); go(TITLES[start]?start:(P.papel==='gerente'?'loja':['regional','admin','consultor'].includes(P.papel)?'painel':abasPermitidas()[0]));
   setInterval(async()=>{await load(['alertas','alertas_lidos']);pintarSino()},5*60*1000);
   // gestão: já deixa os dados do CMV (compras, contagens, central, saídas) carregando em segundo plano e fecha as semanas novas
-  if(P.gestor&&typeof evCarregar==='function') setTimeout(()=>{evCarregar().then(()=>typeof evSincSemanas==='function'&&evSincSemanas()).catch(()=>{})},800);
+  // (só depois que a tela abriu e os dados novos chegaram, para não disputar com a primeira carga)
+  const depois=fn=>Promise.resolve(atualizar).then(()=>new Promise(r=>(window.requestIdleCallback||setTimeout)(r,{timeout:3000}))).then(fn);
+  if(P.gestor&&typeof evCarregar==='function') depois(()=>evCarregar().then(()=>typeof evSincSemanas==='function'&&evSincSemanas())).catch(()=>{});
   // gasto real com manutenção (EverLoja) alimenta a linha Manutenção do DRE e da Visão geral
-  if(P.gestor&&typeof mnCarregar==='function') setTimeout(()=>{mnCarregar().catch(()=>{})},1500);
+  if(P.gestor&&typeof mnCarregar==='function') depois(()=>mnCarregar()).catch(()=>{});
 }
 async function mostrarLogin(modo){
   $('#app').classList.add('hidden'); $('#login').classList.remove('hidden');
@@ -149,7 +154,7 @@ $('#fPrimeiro').onsubmit=async e=>{e.preventDefault();msg('');
   const {data,error}=await sb.auth.signUp({email:$('#pmEmail').value.trim(),password:$('#pmSenha').value,options:{data:{nome:$('#pmNome').value.trim()},emailRedirectTo:location.origin+location.pathname}});
   if(error){msg(error.message);return}
   if(data.session) entrar(); else {msg('Conta criada. Confirme o e-mail recebido e depois entre com e-mail e senha.',true);$('#fPrimeiro').classList.add('hidden');$('#fLogin').classList.remove('hidden');$('#lgEmail').value=$('#pmEmail').value}};
-$('#lgSair2').onclick=async()=>{await sb.auth.signOut();location.reload()};
+$('#lgSair2').onclick=async()=>{await cacheLimpar();await sb.auth.signOut();location.reload()};
 sb.auth.onAuthStateChange(async(ev)=>{
   if(ev==='PASSWORD_RECOVERY'){const s=await pedir('Crie sua senha','Senha de acesso ao portal',{tipo:'password',ajuda:'Mínimo de 8 caracteres. Depois, entre sempre com seu e-mail e esta senha.'});if(s&&s.length>=8){const {error}=await sb.auth.updateUser({password:s});toast(error?error.message:'Senha criada. Bem-vindo ao portal!')}else if(s!=null)toast('A senha precisa ter pelo menos 8 caracteres.')}
   if(ev==='SIGNED_OUT'){$('#app').classList.add('hidden');mostrarLogin()}

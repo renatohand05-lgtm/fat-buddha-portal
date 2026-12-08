@@ -22,7 +22,7 @@ async function evCarregar(){
   EV.carregando=(async()=>{
     const desde=addMes(ymOf(isoHoje()),-5);
     const q=(t,f,cols='*')=>pagTudo(opt=>{let r=sb.from(t).select(cols,opt); return f?f(r):r});
-    const [res,comp,notas,per,centralMan,cont,cust,prodMd,prodCol,contg,envios,evcont,perIt]=await Promise.all([
+    const buscar=()=>Promise.all([
       q('everloja_resumo'), P.gestor?q('everloja_compras',r=>r.gte('mes',desde).order('id')):Promise.resolve([]),
       P.gestor?q('everloja_notas',r=>r.gte('mes',desde).order('loja_id').order('numero').order('serie').order('fornecedor')):Promise.resolve([]),
       q('everloja_perdas',r=>r.gte('data',iniMes(desde)).order('loja_id').order('numero')), q('cmv_central',r=>r.gte('mes',desde)),
@@ -34,6 +34,13 @@ async function evCarregar(){
       q('central_envios',r=>r.gte('data',iniMes(addMes(ymOf(isoHoje()),-8))).order('loja_id').order('aba').order('produto'),'loja_id,data,aba,secao,produto,embalagem,enviado,lote,recebido'),
       P.gestor?q('everloja_contagens',r=>r.gte('data',iniMes(addMes(desde,-1))).order('loja_id').order('nr').order('cd_item'),'loja_id,nr,data,nome,cd_item,ds_item,um,qtd'):Promise.resolve([]),
       q('everloja_perdas_itens',r=>r.order('loja_id').order('numero').order('linha'),'loja_id,numero,linha,codigo,descricao,qtd')]);
+    // cópia local (IndexedDB): abre o CMV na hora com os dados da última visita e troca pelos novos assim que chegam
+    let raw=EV.fresco, doCache=false; EV.fresco=null;
+    if(!raw){try{const ck=await idbOp('readonly',st=>st.get('ev')); if(ck&&ck.v===2&&ck.uid===(S.user&&S.user.id)&&Date.now()-ck.t<864e5){raw=ck.raw; doCache=true}}catch(e){}}
+    const guardar=r=>idbOp('readwrite',st=>st.put({v:2,t:Date.now(),uid:S.user&&S.user.id,raw:r},'ev')).catch(()=>{});
+    if(!raw){raw=await buscar(); guardar(raw)}
+    if(doCache) setTimeout(()=>buscar().then(r=>{guardar(r); EV.fresco=r; EV.c=null; return evCarregar()}).then(c=>P.gestor&&typeof evSincSemanas==='function'?evSincSemanas().catch(()=>{}):null).then(()=>{if(['cmv','manut','dre'].includes(S.tab)&&RENDER[S.tab]){const f=document.activeElement; if(f&&/INPUT|SELECT|TEXTAREA/.test(f.tagName)) return; const y=scrollY; Promise.resolve(RENDER[S.tab]()).then(()=>scrollTo(0,y)).catch(()=>{})}}).catch(e=>console.warn('CMV em segundo plano',e)),300);
+    const [res,comp,notas,per,centralMan,cont,cust,prodMd,prodCol,contg,envios,evcont,perIt]=raw;
     const ct={}; cont.forEach(r=>ct[r.chave]=r.dados); const cu={}; cust.forEach(r=>cu[r.chave]=r.dados);
     const fichas=ct.fichas||[], itens=ct.itens||{}, fid={}; fichas.forEach(f=>fid[f.id]=f);
     const porNome={}; fichas.filter(f=>f.t==='a').forEach(f=>porNome[evNorm(f.n)]=f);
@@ -60,7 +67,7 @@ async function evCarregar(){
     // central por loja e mês: soma dos envios valorizados; sem envios, vale o valor lançado à mão (cmv_central)
     const cenAgg={}; env.filter(x=>!x.fora&&x.valor!=null).forEach(x=>{const k=x.loja_id+'|'+x.mes; cenAgg[k]=(cenAgg[k]||0)+x.valor});
     const central=Object.entries(cenAgg).map(([k,v])=>{const [loja_id,mes]=k.split('|');return {loja_id,mes,valor:v,fonte:'envios'}}).concat(centralMan.filter(m=>!cenAgg[m.loja_id+'|'+m.mes]).map(m=>({...m,fonte:'manual'})));
-    return EV.c={evcont,perIt,res,comp,notas,per,central,centralMan,env,prod,prodDia:prodCol,fichas,itens,fid,porNome,mapa,custoFicha,custoItem,custoDe,cont:cont2};
+    return EV.c={_cache:doCache,evcont,perIt,res,comp,notas,per,central,centralMan,env,prod,prodDia:prodCol,fichas,itens,fid,porNome,mapa,custoFicha,custoItem,custoDe,cont:cont2};
   })();
   return EV.carregando;
 }
@@ -142,7 +149,8 @@ let EV_SINC=null;
 async function evSincSemanas(){
   if(!P.gestor) return; if(EV_SINC) return EV_SINC;
   EV_SINC=(async()=>{try{
-    const c=await evCarregar(), novas=evSemanas(c), atual=S.db.cmv_contagens||[];
+    const c=await evCarregar(); if(c._cache){EV_SINC=null; return 0} // cópia local: só grava quando os dados novos chegarem
+    const novas=evSemanas(c), atual=S.db.cmv_contagens||[];
     const mudou=novas.filter(n=>{const a=atual.find(x=>x.loja_id===n.loja_id&&x.semana===n.semana); return !a||a.demo||a.responsavel!==n.responsavel||/^Provis/.test(a.obs||'')!==/^Provis/.test(n.obs||'')||['vendas','cmv_teorico','estoque_inicial','compras','estoque_final'].some(k=>Math.abs((+a[k]||0)-(+n[k]||0))>0.5)});
     // semana lançada à mão por alguém continua valendo: só atualiza as automáticas ou as de demonstração
     const up=mudou.filter(n=>{const a=atual.find(x=>x.loja_id===n.loja_id&&x.semana===n.semana); return !a||a.demo||a.responsavel===n.responsavel});

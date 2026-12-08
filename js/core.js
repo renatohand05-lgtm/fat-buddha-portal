@@ -160,8 +160,10 @@ const TABLES = {
 function busy(on){const l=$('#loading');if(on){l.classList.add('on');l.style.width='70%'}else{l.style.width='100%';setTimeout(()=>{l.classList.remove('on');l.style.width='0'},300)}}
 // lê a tabela inteira em páginas de 1000 linhas: a primeira traz o total e as demais vão todas ao mesmo tempo
 async function pagTudo(mk,page=1000){
-  const r0=await mk({count:'exact'}).range(0,page-1); if(r0.error){console.warn(r0.error.message);return []}
-  const out=r0.data||[], total=r0.count; if(out.length<page) return out;
+  // primeira página sem contar a tabela; só conta quando ela vem cheia
+  const r0=await mk().range(0,page-1); if(r0.error){console.warn(r0.error.message);return []}
+  const out=r0.data||[]; if(out.length<page) return out;
+  let total=null; try{const rc=await mk({count:'exact',head:true}); total=rc.count}catch(e){}
   const n=total!=null?Math.ceil(total/page):null;
   if(n==null){let from=page; for(;;){const {data,error}=await mk().range(from,from+page-1); if(error) break; out.push(...data); if(data.length<page) break; from+=page} return out}
   const rs=await Promise.all(Array.from({length:n-1},(_,i)=>mk().range((i+1)*page,(i+2)*page-1)));
@@ -171,14 +173,35 @@ async function fetchAll(t){
   const o=TABLES[t]||{};
   return pagTudo(opt=>{let q=sb.from(t).select('*',opt); if(o.order) q=q.order(o.order,{ascending:true}); (o.ord2||[]).forEach(c=>{q=q.order(c,{ascending:true})}); return q});
 }
+// ordena no navegador como o servidor ordenaria (asc, nulos no fim)
+function ordenarTab(t,rows){const o=TABLES[t]||{}, ks=[o.order,...(o.ord2||[])].filter(Boolean); if(!ks.length||!rows) return rows||[];
+  return rows.sort((a,b)=>{for(const k of ks){const x=a[k],y=b[k]; if(x===y) continue; if(x==null) return 1; if(y==null) return -1; if(x<y) return -1; if(x>y) return 1} return 0})}
+// várias tabelas numa chamada só (função portal_carga, com as permissões de quem está logado): bem mais rápido que uma requisição por tabela
+async function cargaRpc(list){
+  const grandes=['ifood_diario','vendas_diarias','escala_linhas','ifood_comentarios','log_operacoes','rel_kpis','vendas_hora_mes','rel_vendas_dia','google_reviews','producao_padrao','planos_acao','dre_lancamentos'];
+  const a=list.filter(t=>grandes.slice(0,6).includes(t)), b=list.filter(t=>!a.includes(t));
+  const partes=[a,b].filter(x=>x.length);
+  const rs=await Promise.all(partes.map(p=>sb.rpc('portal_carga',{p_tabs:p})));
+  const out={}; for(const r of rs){if(r.error) throw r.error; Object.assign(out,r.data||{})} return out;
+}
 async function load(ts){
   busy(true);
   const list=ts?ts.filter(t=>!(TABLES[t]||{}).lazy):Object.keys(TABLES).filter(t=>!TABLES[t].lazy);
   if(!ts||ts.includes('vendas_hora')){HORA_MESES.clear();S.db.vendas_hora=[]}
-  const res=await Promise.all(list.map(fetchAll));
-  list.forEach((t,i)=>S.db[t]=res[i]);
+  let res=null; if(list.length>1){try{res=await cargaRpc(list)}catch(e){console.warn('carga em lote:',e.message||e);res=null}}
+  const falta=list.filter(t=>!res||!Array.isArray(res[t]));
+  const res2=await Promise.all(falta.map(fetchAll));
+  list.forEach(t=>{const i=falta.indexOf(t); S.db[t]=i>=0?res2[i]:ordenarTab(t,res[t])});
   indexar(); busy(false);
+  if(!ts) cacheGravar();
 }
+/* cópia local dos dados (IndexedDB) para o portal abrir na hora; os dados novos chegam logo em seguida */
+const CACHE_DB='fbportal', CACHE_V=1;
+function idbAbrir(){return new Promise((ok,er)=>{try{const r=indexedDB.open(CACHE_DB,1); r.onupgradeneeded=()=>r.result.createObjectStore('kv'); r.onsuccess=()=>ok(r.result); r.onerror=()=>er(r.error)}catch(e){er(e)}})}
+async function idbOp(modo,fn){const db=await idbAbrir(); return new Promise((ok,er)=>{const tx=db.transaction('kv',modo), st=tx.objectStore('kv'); const r=fn(st); tx.oncomplete=()=>{ok(r&&r.result);db.close()}; tx.onerror=()=>{er(tx.error);db.close()}})}
+async function cacheGravar(){try{if(!S.user) return; const db={}; Object.keys(TABLES).filter(t=>!TABLES[t].lazy).forEach(t=>db[t]=S.db[t]); await idbOp('readwrite',st=>st.put({v:CACHE_V,t:Date.now(),uid:S.user.id,db},'carga'))}catch(e){console.warn('cache local:',e)}}
+async function cacheLer(uid){try{const c=await idbOp('readonly',st=>st.get('carga')); if(c&&c.v===CACHE_V&&c.uid===uid&&Date.now()-c.t<3*864e5) return c}catch(e){} return null}
+async function cacheLimpar(){try{await idbOp('readwrite',st=>st.clear())}catch(e){}}
 /* grava e devolve erro amigável */
 // envia uma contagem/checklist salvo para a planilha do Drive e o e-mail do Lucas (fila no banco; a função drive-enviar entrega)
 // o={tipo,loja_id,ref,mes,titulo,aba,colunas,linhas,resumo,destaques,tabela}
