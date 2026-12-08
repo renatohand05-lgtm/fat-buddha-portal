@@ -72,7 +72,7 @@ async function renderDesperdicio(){
     ${kp('Desperdício no mês',vX,'brl',`${esc(onde)} · ${regs} registro(s) · ${brl(vX/diasM)} por dia`,venda&&vX/venda>0.01?'bad':'')}
     ${kp('% da venda',venda?vX/venda*100:null,'pct1',`venda de ${brlK(venda)}${vX1&&venda1?` · ${mesTxt(M1).toLowerCase()}: ${evPct(vX1/venda1*100)}`:''}`,venda&&vX/venda>0.01?'bad':venda&&vX/venda>0.006?'warn':'')}
     ${kp(`${mesTxt(M1)}`,vX1,'brl',venda1?`${evPct(vX1/venda1*100)} da venda`:'')}
-    ${kp('Sumiu sem registro',sumiu,'brl',sumiu!=null?'estoque × fichas no mesmo mês, além do lançado':'precisa de contagem no início e no fim do mês',sumiu>vX?'warn':'')}
+    ${kp('Sumiu sem registro',sumiu,'brl',sumiu!=null?'estoque × fichas no mesmo mês, além do lançado · <b>toque para ver item a item</b>':'precisa de contagem no início e no fim do mês',sumiu>vX?'warn':'').replace('class="card kpi','data-dpsumiu="1" style="cursor:pointer" class="card kpi')}
   </div>
   ${an.length?`<div class="card mt"><h3>Leitura do desperdício</h3><div class="rs-an">${an.map(a=>`<div class="rs-ai ${a.n}"><b>${esc(a.t)}</b><p>${esc(a.x)}</p></div>`).join('')}</div></div>`:''}
   <div class="grid g2 mt">
@@ -80,11 +80,19 @@ async function renderDesperdicio(){
     <div class="card"><h3>Por loja <small>${mesTxt(M)} × ${mesTxt(M1).toLowerCase()}</small></h3><div class="tbl-wrap"><table class="ev-t"><thead><tr><th>Loja</th><th class="num">Desperdício</th><th class="num">% venda</th><th class="num hm">${mesTxt(M1)}</th><th class="num hm">Registros</th></tr></thead><tbody>
       ${porLoja.map(o=>`<tr><td><b>${esc(o.l.nome)}</b></td><td class="num"><b>${o.v?brl(o.v):'—'}</b></td><td class="num">${o.p!=null&&o.v?`<span class="tag ${o.p>1?'bad':o.p>0.6?'warn':'ok'}">${evPct(o.p)}</span>`:'—'}</td><td class="num hm">${o.v1?brl(o.v1)+(o.p1!=null?` · ${evPct(o.p1)}`:''):'—'}</td><td class="num hm">${o.n||'—'}</td></tr>`).join('')}</tbody></table></div></div>
   </div>
+  <div id="dpSumiu"></div>
   <div class="card mt"><h3>Itens desperdiçados <small>${mesTxt(M)} · ${itens.length} itens · do maior valor para o menor</small></h3>
     <div class="ev-forn">${itens.slice(0,DP.todos?itens.length:15).map(o=>`<div class="ev-fr"><span class="ev-fn"><b>${esc(o.n)}</b><small class="muted">${nf2.format(o.q).replace(/,00$/,'')} ${esc(o.un)} · ${esc([...o.ls].join(', '))} · ${esc(Object.entries(o.tipos).sort((a,b)=>b[1]-a[1]).map(([t])=>dpCap(t)).slice(0,2).join(', '))}${o.base==='ficha'?' · custo da ficha':o.base==='compra'?' · preço do EverLoja':''}</small></span><b>${o.v?brl(o.v):'sem valor'}</b>${evBar(o.v,mxI)}</div>`).join('')}</div>
     ${itens.length>15?`<button class="btn sm mt" id="dpTodos">${DP.todos?'Mostrar só os 15 maiores':`Mostrar os ${itens.length}`}</button>`:''}</div>
   <div class="card mt"><h3>Semana a semana <small>últimas 8 semanas · valor e % da venda da semana</small></h3>${semHtml}</div>`;
   animateKpis(el);
+  // detalhe do "sumiu sem registro": item a item, por loja (mesma análise da aba de CMV)
+  const abrirSumiu=()=>{const box=$('#dpSumiu'); if(!box) return; if(box.innerHTML){box.innerHTML='';return}
+    ['#cm-ever','#cm-plan','#cm-evl'].forEach(id=>{const o=$(id); if(o&&o.querySelector('#evFaltas')) o.innerHTML=''});
+    box.innerHTML=evFaltasHtml(c,ids,M,onde,venda)||'<div class="card mt"><div class="empty">Sem dados para o detalhe.</div></div>';
+    evFaltasBind(m=>{DP.mes=m; DP.abrirSumiu=true; renderDesperdicio()}); box.scrollIntoView({behavior:'smooth',block:'start'})};
+  const kS=el.querySelector('[data-dpsumiu]'); if(kS&&sumiu!=null) kS.onclick=abrirSumiu;
+  if(DP.abrirSumiu){DP.abrirSumiu=false; abrirSumiu()}
   $('#dpLoja').onchange=e=>{DP.loja=e.target.value;renderDesperdicio()};
   $('#dpMes').onchange=e=>{DP.mes=e.target.value;renderDesperdicio()};
   const bt=$('#dpTodos'); if(bt) bt.onclick=()=>{DP.todos=!DP.todos;renderDesperdicio()};
