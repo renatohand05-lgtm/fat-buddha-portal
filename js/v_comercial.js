@@ -29,7 +29,7 @@ function renderOnboard(){
 function gMes(id,m){
   const s=lojaStats(id,m); if(!s.temVenda) return null;
   const ate=s.ate||fimMes(m), parcial=ate<fimMes(m), dias=+ate.slice(8,10);
-  const pa=parcial?metaAteLoja(1,m,ate):1, proj=parcial&&pa?s.fat/pa:s.fat;
+  const pa=parcial?metaAteLoja(1,m,ate,id):1, proj=parcial&&pa?s.fat/pa:s.fat;
   return {fat:s.fat,val:proj,parcial,ate,dias,media:dias?s.fat/dias:null,meta:s.meta,pct:s.pctMeta};
 }
 /* média por turno (almoço x jantar): venda por hora dos dias fechados (vendas_hora, MyDash/PDV).

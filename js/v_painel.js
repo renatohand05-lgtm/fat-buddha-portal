@@ -23,13 +23,14 @@ const poDiaSem=iso=>({dom:'domingo',seg:'segunda',ter:'terça',qua:'quarta',qui:
 const poDiaSel=(mes=S.mes)=>PO.dia&&ymOf(PO.dia)===mes?PO.dia:null;
 function poRef(mes=S.mes){const ds=poDiaSel(mes);if(ds)return ds;const h=isoHoje(),m=ymOf(h);let r=mes===m?addDia(h,-1):mes<m?fimMes(mes):null;if(r&&ymOf(r)!==mes)r=null;return r}
 /* meta ponderada: o peso do dia da semana (configurado) define quanto da meta do mês cabe a cada dia */
-function poPesoAte(mes,ate){const pw=pesoDia();return sum(diasDoMes(mes).filter(d=>d<=ate),d=>pw[wkOfIso(d)])}
-const poPesoMes=mes=>poPesoAte(mes,fimMes(mes));
+// dias com a loja fechada (calendário) têm peso zero: saem da meta e da projeção
+function poPesoAte(mes,ate,loja){return sum(diasDoMes(mes).filter(d=>d<=ate),d=>pesoD(d,loja))}
+const poPesoMes=(mes,loja)=>poPesoAte(mes,fimMes(mes),loja);
 
 /* ---------- linha de uma loja (todos os indicadores do painel) ---------- */
 function poLinha(id,mes=S.mes){
   const k='po|'+id+'|'+mes+'|'+(poDiaSel(mes)||''); if(CACHE[k]) return CACHE[k];
-  const s=lojaStats(id,mes), ref=poRef(mes), pm=poPesoMes(mes);
+  const s=lojaStats(id,mes), ref=poRef(mes), pm=poPesoMes(mes,id);
   let ate=null, fonte='';
   const dSel=poDiaSel(mes);
   if(s.nReg){ate=diasDoMes(mes).filter(d=>IDX.vd.has(id+'|'+d)&&(!dSel||d<=dSel)).at(-1);fonte='venda diária lançada'}
@@ -38,7 +39,7 @@ function poLinha(id,mes=S.mes){
   // filtro de dia: realizado e pedidos acumulados só até o dia escolhido
   if(dSel&&s.nReg){const rs=diasDoMes(mes).filter(d=>d<=dSel).map(d=>IDX.vd.get(id+'|'+d)).filter(Boolean);
     real=rs.length?sum(rs,r=>(+r.salao)+(+r.delivery)):null;pedM=rs.length?sum(rs,r=>(+r.pedidos_salao)+(+r.pedidos_delivery)):null;ticketM=pedM?real/pedM:null;if(!rs.length)ate=null}
-  const pa=ate?poPesoAte(mes,ate):null;
+  const pa=ate?poPesoAte(mes,ate,id):null;
   const metaAte=meta!=null&&ate?meta*pa/pm:null;
   const proj=real!=null&&pa?real*pm/pa:null;
   const r1=ref?IDX.vd.get(id+'|'+ref):null;
@@ -79,11 +80,11 @@ function poLinha(id,mes=S.mes){
 }
 /* curva acumulada da loja: meta, realizado e projeção (seguindo o peso dos dias da semana) */
 function poCurva(id,mes=S.mes){
-  const ds=diasDoMes(mes), L=poLinha(id,mes), pm=poPesoMes(mes), pw=pesoDia();
-  let acM=0; const meta=ds.map(d=>{const md=L.meta!=null?L.meta*pw[wkOfIso(d)]/pm:null;if(md==null)return null;acM+=md;return acM});
+  const ds=diasDoMes(mes), L=poLinha(id,mes), pm=poPesoMes(mes,id);
+  let acM=0; const meta=ds.map(d=>{const md=L.meta!=null&&pm?L.meta*pesoD(d,id)/pm:null;if(md==null)return null;acM+=md;return acM});
   let acR=0; const real=ds.map(d=>{if(!L.ate||d>L.ate)return null;if(L.s.nReg){const r=IDX.vd.get(id+'|'+d);acR+=r?(+r.salao)+(+r.delivery):0;return acR}return d===L.ate?L.real:null});
-  const pa=L.ate?poPesoAte(mes,L.ate):null;
-  const proj=ds.map(d=>!L.ate||L.real==null||d<L.ate?null:L.real*poPesoAte(mes,d)/pa);
+  const pa=L.ate?poPesoAte(mes,L.ate,id):null;
+  const proj=ds.map(d=>!L.ate||L.real==null||d<L.ate||!pa?null:L.real*poPesoAte(mes,d,id)/pa);
   return {ds,meta,real,proj,L};
 }
 
@@ -206,7 +207,7 @@ function poResultado(){
     kp('Projeção de fechamento',proj||null,'brlK',meta&&proj?`${poPct(proj/meta*100)} da meta de ${brlK(meta)}`:'pelo ritmo do mês',meta&&proj?poSt(proj/meta*100):'')+
     kp(dSel?`Dia ${poDM(dSel)} · ${poDiaSem(dSel)}`:`Ontem (D-1)${ref?' · '+poDM(ref):''}`,d1L.length?sum(d1L,x=>x.d1):null,'brlK',d1L.length?`meta do dia ${brlK(sum(d1L,x=>x.m1||0))}`:dSel?'sem venda lançada nesse dia':'aguardando a venda diária do caixa',d1L.length?poSt(sum(d1L,x=>x.d1)/sum(d1L,x=>x.m1||0)*100):'')+
     kp('Ticket médio',ped?real/ped:null,'ticket',ped?`${nf0.format(ped)} pedidos ${dSel?'até '+poDM(dSel):'no mês'}`:'sem pedidos no período')+
-    kp(ehAtual?`Meta de hoje · ${poDiaSem(hoje)}`:'Meta média por dia',ehAtual?metaHoje:meta?meta/diasNoMes(mes):null,'brlK',ehAtual?'peso do dia da semana aplicado':'meta do mês ÷ dias');
+    kp(ehAtual?`Meta de hoje · ${poDiaSem(hoje)}`:'Meta média por dia',ehAtual?metaHoje:meta?meta/diasNoMes(mes):null,'brlK',ehAtual?(ls.length&&ls.every(l=>lojaFechada(hoje,l.id))?'🔒 lojas fechadas hoje: sem meta no dia':'peso do dia da semana aplicado'):'meta do mês ÷ dias');
   animateKpis($('#poKpis'));
   poCompMes(ls,mes,dSel);
   { const fb=$('#poFer'); if(fb){ const ids=ls.map(l=>l.id), pr=ferProx(21,null);
@@ -385,7 +386,7 @@ function poMetaDiaHtml(ls,mes){
     const am=addDia(hoje,1)<=fimMes(mes)?addDia(hoje,1):null;
     return `<table class="po-dia"><thead><tr><th>Loja</th><th class="num">Ontem ${poDM(ref)}<div class="po-th2">real · meta</div></th><th class="num">Hoje ${poDM(hoje)}<div class="po-th2">${poDiaSem(hoje)}</div></th></tr></thead><tbody>${ls.map(l=>{const x=poLinha(l.id,mes);
       return `<tr><td><b>${esc(l.nome)}</b></td><td class="num">${x.d1!=null?poCel(brlK(x.d1),poSt(x.pD1))+`<div class="small muted">${brlK(x.m1)}</div>`:`<span class="muted">— · ${x.m1!=null?brlK(x.m1):'—'}</span>`}</td><td class="num"><b>${brlK(metaDiaLoja(l.id,hoje))}</b></td></tr>`}).join('')}</tbody></table>
-      <p class="small muted" style="margin-top:10px">Meta do dia = meta do mês × peso do dia da semana.${am?` Amanhã (${poDiaSem(am)}): ${brlK(sum(ls,l=>metaDiaLoja(l.id,am)||0))} na rede.`:''} ${ls.some(l=>poLinha(l.id,mes).d1!=null)?'':'O realizado de ontem aparece quando a venda diária do caixa for importada.'}</p>`;
+      <p class="small muted" style="margin-top:10px">Meta do dia = meta do mês × peso do dia da semana. Dias com a loja fechada (Configurações › Feriados, tipo “Loja fechada”) ficam sem meta e saem da meta do mês.${am?` Amanhã (${poDiaSem(am)}): ${brlK(sum(ls,l=>metaDiaLoja(l.id,am)||0))} na rede.`:''} ${ls.some(l=>poLinha(l.id,mes).d1!=null)?'':'O realizado de ontem aparece quando a venda diária do caixa for importada.'}</p>`;
   }
   const pw=pesoDia(), ord=['seg','ter','qua','qui','sex','sab','dom'], pm=poPesoMes(mes);
   return `<table><thead><tr><th>Loja</th>${ord.map(d=>`<th class="num">${({seg:'Seg',ter:'Ter',qua:'Qua',qui:'Qui',sex:'Sex',sab:'Sáb',dom:'Dom'})[d]}</th>`).join('')}</tr></thead><tbody>${ls.map(l=>{const m=IDX.mv.get(l.id+'|'+mes);

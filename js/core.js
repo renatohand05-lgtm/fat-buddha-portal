@@ -239,7 +239,11 @@ function indexar(){
   // faturamento por hora acumulado do mês (relatório do sistema de caixa) para lojas sem a venda dia a dia
   IDX.vhm=new Map();(S.db.vendas_hora_mes||[]).forEach(r=>{const k=r.loja_id+'|'+r.mes;let o=IDX.vhm.get(k);if(!o)IDX.vhm.set(k,o={valor:0,real:0,serv:0,pessoas:0,ate:r.ate,fonte:r.fonte,horas:{},ped:{}});
     o.valor+= +r.valor;o.real+= +r.total_real;o.serv+= +r.servico;o.pessoas+= +r.pessoas;o.horas[r.hora]=(o.horas[r.hora]||0)+ +r.valor;o.ped[r.hora]=(o.ped[r.hora]||0)+ +r.pessoas;if(r.ate&&(!o.ate||r.ate>o.ate))o.ate=r.ate});
-  IDX.mv=new Map((S.db.metas_vendas||[]).map(r=>[r.loja_id+'|'+r.mes,+r.valor]));
+  // dias com a loja fechada (calendário, tipo "fechada"): saem da meta. A meta cadastrada é a do mês cheio;
+  // a usada no portal desconta a parte dos dias fechados, pelo peso do dia da semana
+  IDX.fech=new Set((S.db.feriados||[]).filter(f=>f.tipo==='fechada').map(f=>(f.loja_id||'*')+'|'+f.data));
+  IDX.mvCheia=new Map((S.db.metas_vendas||[]).map(r=>[r.loja_id+'|'+r.mes,+r.valor]));
+  IDX.mv=new Map([...IDX.mvCheia].map(([k,v])=>{const [l,m]=k.split('|'), pw=pesoDia(), ds=diasDoMes(m), tot=sum(ds,d=>pw[wkOfIso(d)]), ab=sum(ds,d=>pesoD(d,l)); return [k,tot?v*ab/tot:v]}));
   IDX.im=new Map((S.db.indicadores_mensais||[]).map(r=>[r.loja_id+'|'+r.mes,r]));
   IDX.rh=new Map((S.db.rh_movimentos||[]).map(r=>[r.loja_id+'|'+r.mes,r]));
   IDX.dl=new Map((S.db.dre_lancamentos||[]).map(r=>[r.loja_id+'|'+r.mes+'|'+r.linha,r]));
@@ -315,11 +319,14 @@ const pesoDia = () => cfg('peso_dia_semana')||{seg:1,ter:1,qua:1,qui:1,sex:1,sab
 function diasDoMes(m){const n=diasNoMes(m);return Array.from({length:n},(_,i)=>m+'-'+String(i+1).padStart(2,'0'))}
 /* meta de um dia = meta do mês × peso do dia da semana ÷ soma dos pesos do mês (regra do painel original) */
 /* parte da meta do mês que cabe até um dia (inclusive), pelo peso de cada dia da semana */
-function metaAteLoja(meta,mes,ate){const pw=pesoDia(),k='sp|'+mes;if(CACHE[k]==null)CACHE[k]=sum(diasDoMes(mes),d=>pw[wkOfIso(d)]);return meta*sum(diasDoMes(mes).filter(d=>d<=ate),d=>pw[wkOfIso(d)])/CACHE[k]}
+const lojaFechada=(iso,loja)=>!!(IDX.fech&&(IDX.fech.has('*|'+iso)||(loja&&IDX.fech.has(loja+'|'+iso))));
+// peso do dia na meta: peso do dia da semana, zero quando a loja não abre
+const pesoD=(iso,loja)=>lojaFechada(iso,loja)?0:(pesoDia()[wkOfIso(iso)]||0);
+const pesoMesAb=(mes,loja)=>{const k='sp|'+mes+'|'+(loja||'*');if(CACHE[k]==null)CACHE[k]=sum(diasDoMes(mes),d=>pesoD(d,loja));return CACHE[k]};
+function metaAteLoja(meta,mes,ate,loja){const t=pesoMesAb(mes,loja);return t?meta*sum(diasDoMes(mes).filter(d=>d<=ate),d=>pesoD(d,loja))/t:0}
 function metaDiaLoja(loja,iso){
   const m=ymOf(iso), mm=IDX.mv.get(loja+'|'+m); if(mm==null) return null;
-  const pw=pesoDia(), k='sp|'+m; if(CACHE[k]==null) CACHE[k]=sum(diasDoMes(m),d=>pw[wkOfIso(d)]);
-  return mm*pw[wkOfIso(iso)]/CACHE[k];
+  const t=pesoMesAb(m,loja); return t?mm*pesoD(iso,loja)/t:0;
 }
 const cmvRealR = r => (+r.estoque_inicial)+(+r.compras)+(+r.transf_entrada||0)-(+r.transf_saida||0)-(+r.devolucoes||0)-(+r.estoque_final);
 const cmvReal = r => cmvRealR(r)/(+r.vendas)*100;
@@ -384,7 +391,7 @@ function lojaStats(id,mes=S.mes){
   if(rh){ind.turnover=turnOf(rh);ind.absent=absOf(rh);src.turnover=src.absent='lançamento mensal de RH'}
   // vendas x meta: realizado ÷ meta até a data (meta do mês pelo peso de cada dia da semana, até o último dia com venda)
   const ate=nReg?ds.filter(d=>IDX.vd.has(id+'|'+d)).at(-1):acum?(acum.ate&&ymOf(acum.ate)===mes?acum.ate:fimMes(mes)):null;
-  const metaAte=meta!=null&&ate?metaAteLoja(meta,mes,ate):null;
+  const metaAte=meta!=null&&ate?metaAteLoja(meta,mes,ate,id):null;
   const vals=Object.assign({fat:temVenda?fat:null,pctMeta:temVenda&&metaAte?fat/metaAte*100:null},ind);
   src.fat=src.pctMeta=acum?`${acum.fonte||'sistema de caixa'} · acumulado do mês${acum.ate?' até '+fmtD(acum.ate).slice(0,5):''}`:temVenda?`${nReg} dias de venda lançados`:'sem vendas lançadas';
   if(metaAte) src.pctMeta=`realizado ÷ meta até ${fmtD(ate).slice(0,5)} (${brlK(metaAte)}, peso do dia da semana)`;
@@ -481,8 +488,8 @@ function pedir(titulo,rotulo,{valor='',tipo='text',placeholder='',ok='Salvar',aj
 
 /* ================= FERIADOS E DATAS FORTES =================
    Tabela feriados (nacionais, SP, vésperas e datas comemorativas). A véspera de feriado é calculada aqui. */
-const FER_TIPO={nacional:'Feriado nacional',estadual:'Feriado estadual (SP)',municipal:'Feriado municipal (SP)',facultativo:'Ponto facultativo',vespera:'Véspera',comemorativa:'Data comemorativa',loja:'Data da loja'};
-const FER_ICO={nacional:'🎉',estadual:'🎉',municipal:'🎉',facultativo:'🎭',vespera:'🌙',comemorativa:'💝',loja:'📌'};
+const FER_TIPO={fechada:'Loja fechada (sai da meta)',nacional:'Feriado nacional',estadual:'Feriado estadual (SP)',municipal:'Feriado municipal (SP)',facultativo:'Ponto facultativo',vespera:'Véspera',comemorativa:'Data comemorativa',loja:'Data da loja'};
+const FER_ICO={fechada:'🔒',nacional:'🎉',estadual:'🎉',municipal:'🎉',facultativo:'🎭',vespera:'🌙',comemorativa:'💝',loja:'📌'};
 const ferIso=d=>{const x=new Date(d+'T12:00:00Z');return x.toISOString().slice(0,10)};
 const ferAdd=(d,n)=>{const x=new Date(d+'T12:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)};
 function ferDe(data,loja){
