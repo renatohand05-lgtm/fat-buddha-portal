@@ -144,14 +144,16 @@ async function evSincSemanas(){
     return up.length+sobra.length}catch(e){console.warn('cmv semanal',e);return 0}})();
   return EV_SINC;
 }
+// inventário do dia 1: quando a loja contou no dia 31 ou no dia 2, vale essa contagem
+const evDataPerto=(ds,alvo)=>ds.includes(alvo)?alvo:ds.includes(addDia(alvo,1))?addDia(alvo,1):ds.includes(addDia(alvo,-1))?addDia(alvo,-1):null;
 function evEstoque(c,ids,mes){
   const lojas=ids.filter(id=>c.cont.some(x=>x.loja_id===id)); if(!lojas.length) return {ok:false,lojas:[]};
   const ini=iniMes(mes), prox=iniMes(addMes(mes,1));
   const datas=id=>uniq(c.cont.filter(x=>x.loja_id===id).map(x=>x.data)).sort();
   const soma=(id,d)=>{const L=c.cont.filter(x=>x.loja_id===id&&x.data===d);return {loja:sum(L.filter(x=>!x.central),x=>x.valor||0),central:sum(L.filter(x=>x.central),x=>x.valor||0),linhas:L}};
   const ei={loja:0,central:0}, ef={loja:0,central:0}, det=[]; let ok=true, parcial=false;
-  lojas.forEach(id=>{const ds=datas(id); const dI=ds.includes(ini)?ini:null; let dF=ds.includes(prox)?prox:null;
-    if(!dF){const ult=ds.filter(d=>d>ini&&d<prox).pop(); if(ult){dF=ult;parcial=true}}
+  lojas.forEach(id=>{const ds=datas(id); const dI=evDataPerto(ds,ini); let dF=evDataPerto(ds,prox);
+    if(!dF){const ult=ds.filter(d=>d>(dI||ini)&&d<prox).pop(); if(ult){dF=ult;parcial=true}}
     if(!dI||!dF){ok=false;return}
     const a=soma(id,dI), b=soma(id,dF); ei.loja+=a.loja; ei.central+=a.central; ef.loja+=b.loja; ef.central+=b.central; det.push({id,dI,dF,a,b})});
   const serie=uniq(c.cont.filter(x=>lojas.includes(x.loja_id)).map(x=>x.data)).sort().map(d=>({d,loja:sum(c.cont.filter(x=>lojas.includes(x.loja_id)&&x.data===d&&!x.central),x=>x.valor||0),central:sum(c.cont.filter(x=>lojas.includes(x.loja_id)&&x.data===d&&x.central),x=>x.valor||0),inv:c.cont.some(x=>lojas.includes(x.loja_id)&&x.data===d&&x.inventario)}));
@@ -217,8 +219,8 @@ function evFaltas(c,ids,mes){
   const ini=iniMes(mes), prox=iniMes(addMes(mes,1)), lojas=[], itens=[];
   ids.forEach(id=>{
     const ds=uniq(c.cont.filter(x=>x.loja_id===id).map(x=>x.data)).sort();
-    const dI=ds.includes(ini)?ini:null; let dF=ds.includes(prox)?prox:null, parcial=false;
-    if(!dF){const u=ds.filter(d=>d>ini&&d<prox).pop(); if(u){dF=u;parcial=true}}
+    const dI=evDataPerto(ds,ini); let dF=evDataPerto(ds,prox), parcial=false;
+    if(!dF){const u=ds.filter(d=>d>(dI||ini)&&d<prox).pop(); if(u){dF=u;parcial=true}}
     if(!dI||!dF) return;
     const dentro=d=>!!d&&d>=dI&&d<dF, it={}, o=cod=>it[cod]||(it[cod]={loja_id:id,cod,ei:0,ef:0,cen:0,ev:0,evV:0,teo:0,cI:false,cF:false,pratos:{}});
     c.cont.filter(x=>x.loja_id===id&&x.cod&&(x.data===dI||x.data===dF)).forEach(x=>{const q=(+x.qtd||0)*(+x.fator||1), r=o(String(x.cod)); if(x.data===dI){r.ei+=q;r.cI=true} else {r.ef+=q;r.cF=true}});
@@ -227,7 +229,9 @@ function evFaltas(c,ids,mes){
     let vProd=0, vFicha=0;
     c.prodDia.filter(r=>r.loja_id===id&&dentro(String(r.data))).forEach(r=>(r.x||[]).forEach(([g,cd,nome,qt,v])=>{vProd+=+v||0; const f=evFicha(c,nome); if(!f) return; vFicha+=+v||0; const q=+qt||0;
       (f.ins||[]).concat(f.emb||[]).forEach(([k,qq])=>{const r=o(String(k)), u=q*(+qq||0); r.teo+=u; r.pratos[f.n]=(r.pratos[f.n]||0)+u})}));
-    lojas.push({id,dI,dF,parcial,cobertura:vProd?vFicha/vProd:null});
+    // loja sem saída de produtos do PDV (ex.: Butantã, só iFood) não tem consumo pela ficha: fica fora para não virar tudo "sumiu"
+    if(!vProd){lojas.push({id,dI,dF,parcial,semProd:true});return}
+    lojas.push({id,dI,dF,parcial,cobertura:vFicha/vProd});
     Object.values(it).forEach(r=>{const cu=c.custoDe(r.cod); r.custo=cu; r.grupo=evGrupoEst(r.cod); r.nome=(c.itens[r.cod]||{}).n||r.cod; r.u=(c.itens[r.cod]||{}).u||'';
       r.entra=r.cen+r.ev; r.ok=r.cI&&r.cF; r.real=r.ei+r.entra-r.ef; r.dif=r.real-r.teo;
       const giro=Math.max(r.ei+r.entra,r.teo,r.ef);
@@ -239,13 +243,14 @@ function evFaltas(c,ids,mes){
   const tot=xs=>({n:xs.length,sumiu:sum(xs.filter(r=>r.tipo==='falta'),r=>r.valor),semRegistro:-sum(xs.filter(r=>r.tipo==='sobra'),r=>r.valor),semFicha:sum(xs.filter(r=>r.tipo==='semficha'),r=>r.vReal),
     teo:sum(xs.filter(r=>r.tipo!=='semficha'),r=>r.vTeo), real:sum(xs.filter(r=>r.tipo!=='semficha'),r=>r.vReal)});
   const grupos=EV_GRUPOS_EST.map(g=>({g,...tot(conta.filter(r=>r.grupo===g)),itens:conta.filter(r=>r.grupo===g)})).filter(g=>g.n);
-  return {lojas,itens,grupos,...tot(conta),porLoja:lojas.map(l=>({...l,...tot(conta.filter(r=>r.loja_id===l.id))})),
+  const semProd=lojas.filter(l=>l.semProd).map(l=>l.id); lojas.splice(0,lojas.length,...lojas.filter(l=>!l.semProd));
+  return {semProd,lojas,itens,grupos,...tot(conta),porLoja:lojas.map(l=>({...l,...tot(conta.filter(r=>r.loja_id===l.id))})),
     conferir:itens.filter(r=>r.tipo==='conferir'),naoContados:itens.filter(r=>!r.ok&&r.custo!=null&&(r.teo>0||r.entra>0))};
 }
 function evFaltasHtml(c,ids,M,onde,vendas){
   if(!P.gestor) return '';
   const F=evFaltas(c,ids,M);
-  if(!F.lojas.length) return `<div class="card mt"><h3>Onde o estoque está sumindo <small>${esc(onde)}</small></h3><div class="empty">Precisa do inventário do dia 1 e de uma contagem no fim do mês das lojas de ${esc(onde)}.</div></div>`;
+  if(!F.lojas.length) return `<div class="card mt"><h3>Onde o estoque está sumindo <small>${esc(onde)}</small></h3><div class="empty">${F.semProd.length?`${esc(F.semProd.map(lojaNome).join(', '))} ainda não tem a saída de produtos do PDV, então não dá para comparar o consumo com as fichas.`:`Precisa do inventário do dia 1 e de uma contagem no fim do mês das lojas de ${esc(onde)}.`}</div></div>`;
   const vL=sum(F.lojas,l=>lojaStats(l.id,M).fat||0)||vendas, pv=v=>vL?` · ${evPct(v/vL*100)} da venda`:'';
   const disp=x=>x.teo?(x.real-x.teo)/x.teo*100:null, dTxt=v=>v==null?'—':`<span class="ev-var ${v>0?'up':'dn'}">${v>0?'+':'−'}${nf0.format(Math.abs(v))}%</span>`;
   const qq=(v,u)=>evQ(v,u), nomeL=id=>ids.length>1?lojaNome(id):'';
@@ -275,7 +280,7 @@ function evFaltasHtml(c,ids,M,onde,vendas){
     ${F.grupos.map(grupoHtml).join('')}
     ${porLoja}
     ${semReg.length?`<details class="ev-d mt"><summary><span class="ev-n"><b>Vendido sem entrada registrada</b> <span class="small muted">${semReg.length} itens · onde a entrada não está na planilha da central nem no EverLoja</span></span><span class="ev-v">${brl(F.semRegistro)}</span></summary><div class="tbl-wrap" style="padding:0 10px 10px"><table class="ev-t"><thead><tr><th>Item</th><th class="num">Pela ficha</th><th class="num">Real</th><th class="num hm">Dispersão</th><th class="num">R$</th></tr></thead><tbody>${semReg.map(linhaIt).join('')}</tbody></table></div></details>`:''}
-    <p class="small muted mt">Sumiu = porção acima da ficha, desperdício, perda sem lançamento, refeição de funcionário ou desvio. Só entram itens contados no início e no fim do período e com custo na Cozinha${F.naoContados.length?`; ${F.naoContados.length} itens com venda ou entrada ficaram de fora por não estarem nas duas contagens`:''}${F.conferir.length?`; ${F.conferir.length} com unidade ou contagem a conferir (${esc(F.conferir.slice(0,4).map(r=>r.nome).join(', '))})`:''}. As compras do EverLoja entram pelo de-para com os insumos da Cozinha; caixas de sando e bebidas ainda não têm de-para.</p></div>`;
+    <p class="small muted mt">Sumiu = porção acima da ficha, desperdício, perda sem lançamento, refeição de funcionário ou desvio. Só entram itens contados no início e no fim do período e com custo na Cozinha${F.naoContados.length?`; ${F.naoContados.length} itens com venda ou entrada ficaram de fora por não estarem nas duas contagens`:''}${F.conferir.length?`; ${F.conferir.length} com unidade ou contagem a conferir (${esc(F.conferir.slice(0,4).map(r=>r.nome).join(', '))})`:''}. As compras do EverLoja entram pelo de-para com os insumos da Cozinha; caixas de sando e bebidas ainda não têm de-para.${F.semProd.length?` ${esc(F.semProd.map(lojaNome).join(', '))} fica de fora: sem saída de produtos do PDV para comparar com as fichas.`:''}</p></div>`;
 }
 function evEstoqueHtml(c,A,ids,M,onde){
   const E=A.est; if(!P.gestor) return '';

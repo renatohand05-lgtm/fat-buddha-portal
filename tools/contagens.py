@@ -37,7 +37,7 @@ def num(s):
     try: return float(s)
     except: return None
 def dt(name):
-    m=re.search(r'(\d{1,2})[/\\](\d{1,2})(?:[/\\](\d{2,4}))?',name)
+    m=re.search(r'(\d{1,2})[/\\-](\d{1,2})(?:[/\\-](\d{2,4}))?',name)
     if not m: return None
     d,mo,y=m.groups(); y=y or '2026'; y='20'+y[-2:]
     return f"{y}-{int(mo):02d}-{int(d):02d}"
@@ -50,7 +50,7 @@ def parse(abas, desde):
         if re.search(r'hort|pedido|base|modelo|rascunho|c[oó]pia|copy|sheet|p[aá]gina|requer|requisi',nm,re.I): continue
         d=dt(nm)
         if not d: continue
-        if not re.search(r'\d{1,2}[/\\]\d{1,2}[/\\]\d{2,4}',nm) and last and d>last: d='2025'+d[4:]
+        if not re.search(r'\d{1,2}[/\\-]\d{1,2}[/\\-]\d{2,4}',nm) and last and d>last: d='2025'+d[4:]
         last=d
         if d<desde: continue
         if not rows or not rows[0] or rows[0][0].strip()!='ITENS': continue
