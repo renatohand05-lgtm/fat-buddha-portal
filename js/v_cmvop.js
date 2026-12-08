@@ -2,7 +2,7 @@
    CMV operacional: controle diário (bebidas, sobremesas, proteínas),
    perdas e desperdício, produção do dia (padrão por dia da semana)
    ===================================================================== */
-let cmSub = 'sem';
+let cmSub = 'res';
 const LISTAS = {
   bebidas:   {n:'Bebidas',    loc:['Estoque seco','Geladeira'],                   ent:'Recebido no dia'},
   sobremesas:{n:'Sobremesas', loc:['Congelador','Geladeira'],                     ent:'Recebido / preparado'},
@@ -14,11 +14,12 @@ const fq = v => v==null?'—':nf1.format(v).replace(',0','');
 const ctlTol = () => {const v=cfg('controle_tolerancia');return v==null?0:+v};
 
 function renderCmvTab(){
+  if(cmSub==='res'&&!P.gestor) cmSub='sem';
   if(P.papel==='colaborador'&&(cmSub==='sem'||cmSub==='cont')) cmSub='ctl';
   $$('#cmNav button').forEach(b=>{b.classList.toggle('on',b.dataset.s===cmSub);if(b.dataset.s==='sem'||b.dataset.s==='cont')b.classList.toggle('hidden',P.papel==='colaborador')});
   $$('#tab-cmv > .ccs').forEach(s=>s.classList.toggle('on',s.id==='cm-'+cmSub));
   if(cmSub!=='cont'&&typeof ctgSalvarJa==='function') ctgSalvarJa();
-  ({sem:renderCMV,cont:renderContLoja,ctl:renderControle,per:renderPerdas,prod:renderProducao,ever:renderCmvEver,plan:renderCmvPlan})[cmSub]();
+  ({sem:renderCMV,cont:renderContLoja,ctl:renderControle,per:renderPerdas,prod:renderProducao,ever:renderCmvEver,plan:renderCmvPlan,res:renderCmvRes})[cmSub]();
   if((cmSub==='sem'||cmSub==='ever'||cmSub==='plan')&&typeof evSincSemanas==='function') evSincSemanas();
 }
 
