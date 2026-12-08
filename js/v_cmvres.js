@@ -58,7 +58,7 @@ async function renderCmvRes(){
       out[s]={...r,prov:!seg[addDia(s2,7)],plan:resPeriodo(cP,id,seg[s],seg[s2]).cmv}}
     return out};
   const semMap={}; lojas.forEach(l=>semMap[l.id]=semL(l.id));
-  const semanas=uniq(Object.values(semMap).flatMap(o=>Object.keys(o))).sort().slice(-13);
+  const semanas=uniq(Object.values(semMap).flatMap(o=>Object.keys(o).filter(k=>o[k].cmv!=null))).sort().slice(-13);
   const cenMed=(id,s)=>{const ant=Object.entries(semMap[id]).filter(([k])=>k<s).slice(-4).map(([,r])=>r.central); return ant.length?sum(ant,v=>v)/ant.length:null};
   const semHtml=semanas.length?`<div class="tbl-wrap"><table class="ev-t"><thead><tr><th>Loja</th>${semanas.map(s=>`<th class="num">${fmtD(s).slice(0,5)}<div class="small muted">a ${fmtD(addDia(s,6)).slice(0,5)}</div></th>`).join('')}</tr></thead><tbody>
     ${lojas.map(l=>`<tr><td><b>${esc(l.nome)}</b></td>${semanas.map(s=>{const r=semMap[l.id][s]; if(!r||r.cmv==null) return '<td class="num"><span class="small muted">—</span></td>';
