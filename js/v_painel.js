@@ -404,11 +404,12 @@ function poTabelaHtml(L,mes){
     <td class="num po-gs">${x.ped!=null?nf0.format(x.ped):'—'}</td><td class="num">${x.ticket?'R$ '+nf2.format(x.ticket):'—'}</td>
     <td class="num po-gs">${rede?'—':ind(x.ifood,fNota)}</td><td class="num">${rede?'—':ind(x.preparo,fMin)}</td><td class="num">${rede?'—':ind(x.cancel,fP)}</td><td class="num">${rede?'—':ind(x.online,fP)}</td>
     <td class="num po-gs">${rede?'—':x.google.v!=null?poCel(nf1.format(x.google.v)+'★',x.google.st):'—'}</td><td class="num">${rede?'—':x.visita.v!=null?poCel(nf0.format(x.visita.v)+'%',x.visita.st)+(x.visita.mes?'':`<div class="small muted">${poDM(x.visita.data)}</div>`):'—'}</td>
-    <td class="num po-gs">${rede?'—':ind(x.cmv,fP)}</td>
+    <td class="num po-gs">${rede?(x.cmvRede!=null?`<b>${poPct(x.cmvRede)}</b><div class="small muted">média ponderada</div>`:'—'):ind(x.cmv,fP)}</td>
     <td class="num po-gs">${x.quadro.prev?poCel(`${x.quadro.atv}/${x.quadro.prev}`,x.quadro.st):x.quadro.atv||'—'}</td><td class="num">${x.vagas||'—'}</td><td class="num">${x.prod&&x.prod.rsH?'R$ '+nf0.format(x.prod.rsH):'—'}</td>
   </tr>`;
   const com=L.filter(x=>x.real!=null), tt=f=>sum(L,f);
-  const rede={real:com.length?tt(x=>x.real||0):null,metaAte:tt(x=>x.metaAte||0)||null,meta:tt(x=>x.meta||0)||null,proj:com.length?tt(x=>x.proj||0):null,
+  const cmR=(()=>{const ids=L.map(x=>x.id), rs=(S.db.cmv_mes||[]).filter(r=>r.mes===mes&&ids.includes(r.loja_id)&&r.cmv!=null&&+r.vendas>0); return rs.length?sum(rs,r=>+r.cmv*+r.vendas)/sum(rs,r=>+r.vendas):null})();
+  const rede={cmvRede:cmR,real:com.length?tt(x=>x.real||0):null,metaAte:tt(x=>x.metaAte||0)||null,meta:tt(x=>x.meta||0)||null,proj:com.length?tt(x=>x.proj||0):null,
     d1:L.some(x=>x.d1!=null)?tt(x=>x.d1||0):null,m1:L.some(x=>x.d1!=null)?tt(x=>x.d1!=null?x.m1||0:0):null,ped:com.length?tt(x=>x.ped||0):null,
     quadro:{atv:tt(x=>x.quadro.atv),prev:tt(x=>x.quadro.prev)},vagas:tt(x=>x.vagas)};
   rede.pMtd=rede.metaAte&&rede.real!=null?rede.real/rede.metaAte*100:null; rede.pProj=rede.meta&&rede.proj?rede.proj/rede.meta*100:null; rede.pD1=rede.m1&&rede.d1!=null?rede.d1/rede.m1*100:null;
