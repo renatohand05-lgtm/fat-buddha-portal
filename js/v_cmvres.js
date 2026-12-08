@@ -13,7 +13,7 @@ function resPeriodo(c,id,dI,dF){
   const iniComp=c.comp.filter(x=>x.loja_id===id&&x.data).reduce((m,x)=>!m||x.data<m?x.data:m,null);
   let custoTeo=0, vProd=0; c.prodDia.filter(r=>r.loja_id===id&&dentro(String(r.data))).forEach(r=>(r.x||[]).forEach(([g,cod,nome,qt,v])=>{vProd+=+v||0; const f=evFicha(c,nome), cf=f?+c.custoFicha[f.id]:0; if(cf) custoTeo+=cf*(+qt||0)}));
   const ei=val(dI), ef=val(dF);
-  return {dI,dF,vendas,compras,central,ei,ef,cmv:vendas&&compras?(ei+compras+central-ef)/vendas*100:null,teo:vProd&&vendas?custoTeo/vendas*100:null,semCompras:!iniComp||dI<iniComp};
+  return {dI,dF,vendas,compras,central,ei,ef,cmv:vendas&&compras?(ei+compras+central-ef)/vendas*100:null,teo:vProd&&vendas?custoTeo/vendas*100:null,semCompras:!iniComp||dI<addDia(iniComp,-4)};
 }
 async function renderCmvRes(){
   const el=$('#cm-res'); if(!el) return;
