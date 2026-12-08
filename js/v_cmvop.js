@@ -164,7 +164,9 @@ async function perdasMes(m,force){
 }
 async function renderPerdas(){
   renderDesperdicio().catch(e=>{const el=$('#perEver'); if(el) el.innerHTML=`<div class="card"><div class="empty">Não consegui carregar as perdas do EverLoja: ${esc(e.message||e)}</div></div>`});
-  const rs=(await perdasMes(S.mes)).filter(p=>P.veTudo||S.minhas.includes(p.loja_id));
+  // as perdas lançadas no EverLoja entram aqui junto com as registradas no portal (só leitura)
+  let rsEv=[]; try{if(typeof dpValorar==='function'&&(P.gestor||P.veTudo)){const c=await evCarregar(); rsEv=dpValorar(c).filter(x=>String(x.data).slice(0,7)===S.mes).map(x=>({ev:true,data:x.data,loja_id:x.loja_id,item:x.descricao,quantidade:x.q,unidade:x.un||'un',motivo:dpCap(x.tipo),valor:x.valor,responsavel:'EverLoja nº '+x.numero,obs:x.obs||''}))}}catch(e){console.warn('perdas EverLoja',e)}
+  const rs=(await perdasMes(S.mes)).filter(p=>P.veTudo||S.minhas.includes(p.loja_id)).concat(rsEv.filter(p=>P.veTudo||P.gestor||S.minhas.includes(p.loja_id))).sort((a,b)=>String(b.data).localeCompare(String(a.data))); window.PER_ALL=rs;
   const lojasOp=lojasOperaveis().filter(l=>l.status!=='fechada');
   if(!$('#perLoja').options.length){$('#perLoja').innerHTML=optLojas(lojasOp);$('#perData').value=isoHoje();$('#perMot').innerHTML=MOTIVOS.map(m=>`<option>${m}</option>`).join('')}
   $$('#cm-per .only-op').forEach(e=>e.classList.toggle('hidden',!lojasOp.length));
@@ -186,7 +188,7 @@ async function renderPerdas(){
   if(ti.length) mk('cPerItens',{type:'bar',data:{labels:ti.map(t=>t[0].length>26?t[0].slice(0,25)+'…':t[0]),datasets:[{label:tot?'Valor':'Registros',data:ti.map(t=>tot?t[1].v:t[1].n),backgroundColor:'rgba(229,48,63,.85)',borderRadius:6}]},options:{indexAxis:'y',plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>' '+(tot?brl(c.parsed.x):c.parsed.x+' registros')+' · '+ti[c.dataIndex][1].n+' registro(s)'}}},scales:{x:{grid:{color:C.grid},border:{display:false},ticks:{callback:v=>tot?brlK(v):v}},y:{grid:{display:false},border:{display:false}}}}});
   else noData('cPerItens','Nenhuma perda registrada no mês.');
   $('#tPer').innerHTML=rs.length?`<tr><th>Data</th><th>Loja</th><th>Item</th><th class="num">Qtde</th><th>Motivo</th><th class="num">Valor</th><th>Responsável</th><th>Observação</th><th></th></tr>`+
-    rs.map(p=>`<tr><td>${fmtD(p.data)}</td><td>${esc(lojaNome(p.loja_id))}</td><td><b>${esc(p.item)}</b></td><td class="num">${fq(+p.quantidade)} ${esc(p.unidade)}</td><td>${esc(p.motivo)}</td><td class="num">${p.valor!=null?brl(p.valor):'—'}</td><td>${esc(p.responsavel||'')}</td><td class="small" style="white-space:normal;min-width:160px">${esc(p.obs||'')}</td><td class="num">${P.excluir(p.loja_id)?`<button class="btn sm" data-px="${p.id}">Excluir</button>`:''}</td></tr>`).join('')
+    rs.map(p=>`<tr><td>${fmtD(p.data)}</td><td>${esc(lojaNome(p.loja_id))}</td><td><b>${esc(p.item)}</b></td><td class="num">${fq(+p.quantidade)} ${esc(p.unidade)}</td><td>${esc(p.motivo)}</td><td class="num">${p.valor!=null?brl(p.valor):'—'}</td><td>${esc(p.responsavel||'')}</td><td class="small" style="white-space:normal;min-width:160px">${esc(p.obs||'')}</td><td class="num">${!p.ev&&P.excluir(p.loja_id)?`<button class="btn sm" data-px="${p.id}">Excluir</button>`:''}</td></tr>`).join('')
     :'<tr><td><div class="empty">Nenhuma perda registrada neste mês.</div></td></tr>';
   $('#tPer').querySelectorAll('[data-px]').forEach(b=>b.onclick=async()=>{if(!confirm('Excluir este registro de perda?'))return;if(await dbw(sb.from('perdas').delete().eq('id',b.dataset.px),'Registro excluído.')){await perdasMes(S.mes,true);renderPerdas()}});
 }
@@ -196,7 +198,7 @@ function initPerdas(){
     const cat=(S.db.itens_controle||[]).find(x=>normTxt(x.item)===normTxt(item));
     const o={loja_id:$('#perLoja').value,data:$('#perData').value||isoHoje(),item,item_id:cat?cat.id:null,quantidade:q,unidade:$('#perUn').value,motivo:$('#perMot').value,custo_unit:n0($('#perCusto').value),obs:$('#perObs').value.trim()||null,responsavel:$('#perResp').value.trim()||null};
     if(await dbw(sb.from('perdas').insert(o),'Perda registrada.')){['#perItem','#perQtd','#perCusto','#perObs'].forEach(s=>$(s).value='');const m=ymOf(o.data);if(m!==S.mes){S.mes=m;$('#pMonth').value=m}await perdasMes(S.mes,true);renderPerdas()}};
-  $('#perCsv').onclick=()=>csv(`perdas-${S.mes}.csv`,[['Data','Loja','Item','Quantidade','Unidade','Motivo','Custo unitário','Valor','Responsável','Observação']].concat(PER_MES.map(p=>[p.data,lojaNome(p.loja_id),p.item,p.quantidade,p.unidade,p.motivo,p.custo_unit,p.valor,p.responsavel,p.obs])));
+  $('#perCsv').onclick=()=>csv(`perdas-${S.mes}.csv`,[['Data','Loja','Item','Quantidade','Unidade','Motivo','Custo unitário','Valor','Responsável','Observação']].concat((window.PER_ALL||PER_MES).map(p=>[p.data,lojaNome(p.loja_id),p.item,p.quantidade,p.unidade,p.motivo,p.custo_unit,p.valor,p.responsavel,p.obs])));
 }
 /* perdas da semana (aparece no lançamento do CMV semanal) */
 async function perdasSemana(loja,semana){
