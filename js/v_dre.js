@@ -93,6 +93,7 @@ function renderDRE(){
       `<tr class="l-sub"><td>Ponto de equilíbrio<div class="small muted">faturamento que zera o resultado, com os custos fixos do período</div></td>${cols.map(c=>`<td class="num">${c.v.pe?brl(c.v.pe):'—'}</td><td class="num pc">${c.v.pe?(c.v.fat>=c.v.pe?`<span class="pos">folga de ${brlK(c.v.fat-c.v.pe)}</span>`:`<span class="neg">faltam ${brlK(c.v.pe-c.v.fat)}</span>`):'<span class="neg" title="Impostos, CMV e custos financeiros passam do faturamento">custos variáveis acima da venda</span>'}</td>`).join('')}<td></td>${cols.length===1?'<td></td>':''}</tr>`;
     const notas=[];
     if(ofi)notas.push('Valores do fechamento oficial. Água, energia e manutenção estão dentro de Ocupação e infraestrutura; despesas administrativas, comerciais e tarifas bancárias estão em Despesas administrativas e comerciais.');
+    if(!ofi&&IDX.manEvMeses&&IDX.manEvMeses.has(S.mes))notas.push('Manutenção = compras reais do EverLoja no mês (peças, serviços, equipamentos e utensílios), detalhadas na aba Manutenção.');
     if(temEst)notas.push('"est." = linha sem valor realizado, calculada pela premissa (veja Premissas no fim da página).');
     notas.push('Ideal: metas do modelo de fechamento da empresa, em % do faturamento. A coluna "vs ideal" mostra quanto a linha ganha (+) ou custa (−) em relação ao ideal.');
     $('#dreNota').textContent=notas.join(' ');

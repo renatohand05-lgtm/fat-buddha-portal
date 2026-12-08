@@ -21,7 +21,10 @@ const dpCap=s=>evCap(String(s||'').toLowerCase());
 async function renderDesperdicio(){
   const el=$('#perEver'); if(!el) return;
   if(!EV.c) el.innerHTML='<div class="card"><div class="empty">Carregando as perdas lançadas no EverLoja…</div></div>';
-  const c=await evCarregar(), L=dpValorar(c);
+  const c=await evCarregar(), LE=dpValorar(c);
+  // perdas registradas no próprio portal (Registrar perda) somam com as do EverLoja
+  const hj=isoHoje(), {data:pp}=await sb.from('perdas').select('loja_id,data,item,quantidade,unidade,motivo,valor').gte('data',iniMes(addMes(ymOf(hj),-3))).order('data').limit(5000);
+  const L=LE.concat((pp||[]).map((p,i)=>({loja_id:p.loja_id,numero:'portal-'+i,data:p.data,tipo:String(p.motivo||'Portal').toUpperCase(),descricao:p.item,un:p.unidade||'un',q:+p.quantidade||0,valor:p.valor!=null?+p.valor:null,base:'portal'})));
   const lojas=OPER.filter(l=>P.veTudo||P.gestor||S.minhas.includes(l.id)); if(DP.loja&&!lojas.some(l=>l.id===DP.loja)) DP.loja='';
   const meses=uniq(L.map(x=>String(x.data).slice(0,7))).sort().reverse();
   if(!meses.length){el.innerHTML='<div class="card"><h3>Desperdício</h3><div class="empty">Ainda não há perdas do EverLoja com os itens no portal.</div></div>';return}
@@ -64,7 +67,7 @@ async function renderDesperdicio(){
   el.innerHTML=`<div class="card ev-top"><div class="rs-top">
       <label class="f" style="margin:0"><span>Loja</span><select class="inp" id="dpLoja"><option value="">Rede (${lojas.length} lojas)</option>${optLojas(lojas,DP.loja)}</select></label>
       <label class="f" style="margin:0"><span>Mês</span><select class="inp" id="dpMes">${meses.map(m=>`<option value="${m}" ${m===M?'selected':''}>${mesTxt(m)}${m===ymOf(hoje)?' (em andamento)':''}</option>`).join('')}</select></label></div>
-    <div class="small muted mt">Desperdício = perdas lançadas no EverLoja (Consultas › Perdas), item a item. Prato pelo custo da ficha técnica, insumo pelo custo da Cozinha e o resto pelo preço pago no EverLoja.</div></div>
+    <div class="small muted mt">Desperdício = perdas lançadas no EverLoja (Consultas › Perdas), item a item, mais as registradas aqui no portal. Prato pelo custo da ficha técnica, insumo pelo custo da Cozinha e o resto pelo preço pago no EverLoja.</div></div>
   <div class="grid dp-k mt">
     ${kp('Desperdício no mês',vX,'brl',`${esc(onde)} · ${regs} registro(s) · ${brl(vX/diasM)} por dia`,venda&&vX/venda>0.01?'bad':'')}
     ${kp('% da venda',venda?vX/venda*100:null,'pct1',`venda de ${brlK(venda)}${vX1&&venda1?` · ${mesTxt(M1).toLowerCase()}: ${evPct(vX1/venda1*100)}`:''}`,venda&&vX/venda>0.01?'bad':venda&&vX/venda>0.006?'warn':'')}

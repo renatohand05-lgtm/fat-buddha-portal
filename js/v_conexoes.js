@@ -193,8 +193,21 @@ const CAT_DRE = ['cdel','man','mkt','cto','agua','energia'];
 let nfSel='*';
 const nfEdita = l => l?P.editar(l):P.editaCC;
 const lojaNf = l => l?lojaNome(l):'Cozinha central';
-function nfDoMes(){return (S.db.notas_fiscais||[]).filter(n=>n.competencia===S.mes)}
+// notas lançadas no EverLoja entram na lista (só leitura) quando a mesma nota não veio por XML; a categoria sai dos itens da nota
+const NFEV={};
+async function nfEvCarregar(m){
+  if(NFEV[m]) return NFEV[m]; if(!P.gestor&&!P.veTudo) return NFEV[m]=[];
+  const [ns,cs]=await Promise.all([pagTudo(o=>sb.from('everloja_notas').select('loja_id,mes,numero,serie,fornecedor,razao,data,valor',o).eq('mes',m).order('loja_id').order('numero').order('serie')),
+    pagTudo(o=>sb.from('everloja_compras').select('loja_id,nota,grande_grupo,grupo,familia,v_total',o).eq('mes',m).order('id'))]);
+  const cat=x=>(x.grupo||'')==='MANUTENCAO'||/COMPRA (MANUTENCAO|UTENSILIOS)/.test(x.familia||'')?'man':/INSUMOS|EMBALAGENS|BEBIDAS|ALIMENTOS/.test(x.grande_grupo||'')&&!/FUNCIONARIO/.test(x.grupo||'')?'cmv':'outros';
+  const pc={}; cs.forEach(x=>{const k=x.loja_id+'|'+String(x.nota||'').replace(/^0+/,''); const o=pc[k]||(pc[k]={}); const c=cat(x); o[c]=(o[c]||0)+(+x.v_total||0)});
+  return NFEV[m]=ns.map(n=>{const o=pc[n.loja_id+'|'+String(n.numero||'').replace(/^0+/,'')]||{}, c=Object.entries(o).sort((a,b)=>b[1]-a[1])[0];
+    return {id:'ev:'+n.loja_id+':'+n.numero+':'+n.serie+':'+n.fornecedor,ev:true,loja_id:n.loja_id,numero:n.numero,serie:n.serie,emissao:n.data||n.mes+'-01',competencia:n.mes,fornecedor_nome:n.razao||n.fornecedor,fornecedor_cnpj:null,valor_total:+n.valor||0,categoria:c?c[0]:'cmv',status:'classificada',origem:'everloja'}});
+}
+function nfDoMes(){const xml=(S.db.notas_fiscais||[]).filter(n=>n.competencia===S.mes), tem=new Set(xml.map(n=>n.loja_id+'|'+String(n.numero||'').replace(/^0+/,'')));
+  return xml.concat((NFEV[S.mes]||[]).filter(n=>!tem.has(n.loja_id+'|'+String(n.numero||'').replace(/^0+/,''))))}
 function renderNotas(){
+  if(!NFEV[S.mes]){const m=S.mes; nfEvCarregar(m).then(()=>{if(S.tab==='notas'&&S.mes===m) renderNotas()}).catch(e=>console.warn('notas EverLoja',e))}
   $('#nfLoja').innerHTML=`<option value="*">${P.veTudo||P.editaCC?'Todas as lojas e a cozinha central':'Todas as minhas lojas'}</option>${P.veTudo||P.editaCC?'<option value="cc">Cozinha central</option>':''}`+optLojas(LOJAS.filter(l=>P.veTudo||S.minhas.includes(l.id)),nfSel);
   $('#nfLoja').value=nfSel;
   const all=nfDoMes(), st=$('#nfSt').value, q=$('#nfBusca').value.trim().toLowerCase();
@@ -221,9 +234,9 @@ function renderNotas(){
     :'<tr><td><div class="empty">Nenhuma nota de loja classificada no mês.</div></td></tr>';
   // lista
   $('#nfListSub').textContent=`${lista.length} de ${fl.length} · ${mesLongo(S.mes)}`;
-  const catSel=n=>nfEdita(n.loja_id)?`<select class="inp" data-nfc="${n.id}" style="min-width:170px;padding:6px 8px">${n.categoria?'':'<option value="">Escolha…</option>'}${Object.entries(CAT_NF).map(([k,v])=>`<option value="${k}" ${n.categoria===k?'selected':''}>${v}</option>`).join('')}</select>`:esc(CAT_NF[n.categoria]||'Sem categoria');
+  const catSel=n=>!n.ev&&nfEdita(n.loja_id)?`<select class="inp" data-nfc="${n.id}" style="min-width:170px;padding:6px 8px">${n.categoria?'':'<option value="">Escolha…</option>'}${Object.entries(CAT_NF).map(([k,v])=>`<option value="${k}" ${n.categoria===k?'selected':''}>${v}</option>`).join('')}</select>`:esc(CAT_NF[n.categoria]||'Sem categoria');
   $('#tNf').innerHTML=lista.length?`<tr><th>Emissão</th><th>Nº</th><th>Fornecedor</th><th>Destino</th><th class="num">Valor</th><th>Categoria do DRE</th><th>Origem</th><th></th></tr>`+
-    lista.slice().sort((a,b)=>b.emissao.localeCompare(a.emissao)||b.id-a.id).map(n=>`<tr class="${n.status==='pendente'?'nf-pend':''}"><td>${fmtD(n.emissao)}</td><td>${esc(n.numero||'—')}${n.serie?`<span class="small muted">/${esc(n.serie)}</span>`:''}</td><td style="white-space:normal;min-width:180px"><b>${esc(n.fornecedor_nome)}</b><div class="small muted">${n.fornecedor_cnpj?fmtCnpj(n.fornecedor_cnpj):''}</div></td><td>${esc(lojaNf(n.loja_id))}</td><td class="num"><b>${brl(n.valor_total)}</b></td><td>${catSel(n)}</td><td class="small muted">${({'api':'API','api-xml':'API (XML)','xml':'XML','manual':'manual'})[n.origem]||esc(n.origem)}</td><td class="num"><button class="btn sm" data-nfi="${n.id}">Itens</button> ${(n.loja_id?P.excluir(n.loja_id):P.gestor)?`<button class="btn sm" data-nfx="${n.id}">Excluir</button>`:''}</td></tr>`).join('')
+    lista.slice().sort((a,b)=>b.emissao.localeCompare(a.emissao)||b.id-a.id).map(n=>`<tr class="${n.status==='pendente'?'nf-pend':''}"><td>${fmtD(n.emissao)}</td><td>${esc(n.numero||'—')}${n.serie?`<span class="small muted">/${esc(n.serie)}</span>`:''}</td><td style="white-space:normal;min-width:180px"><b>${esc(n.fornecedor_nome)}</b><div class="small muted">${n.fornecedor_cnpj?fmtCnpj(n.fornecedor_cnpj):''}</div></td><td>${esc(lojaNf(n.loja_id))}</td><td class="num"><b>${brl(n.valor_total)}</b></td><td>${catSel(n)}</td><td class="small muted">${({'api':'API','api-xml':'API (XML)','xml':'XML','manual':'manual','everloja':'EverLoja'})[n.origem]||esc(n.origem)}</td><td class="num">${n.ev?'':`<button class="btn sm" data-nfi="${n.id}">Itens</button> `}${!n.ev&&(n.loja_id?P.excluir(n.loja_id):P.gestor)?`<button class="btn sm" data-nfx="${n.id}">Excluir</button>`:''}</td></tr>`).join('')
     :`<tr><td><div class="empty">${fl.length?'Nenhuma nota com esse filtro.':'Nenhuma nota neste mês. Importe os XML ou conecte o sistema de notas em Configurações › Integrações.'}</div></td></tr>`;
   $('#tNf').querySelectorAll('[data-nfc]').forEach(s=>s.onchange=async()=>{const n=all.find(x=>x.id==s.dataset.nfc);const cat=s.value||null;
     if(await dbw(sb.from('notas_fiscais').update({categoria:cat}).eq('id',n.id),'Categoria salva.')){

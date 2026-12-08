@@ -429,6 +429,8 @@ function lojaDre(id,mes=S.mes){
   const real={}, est={};
   ['imp','cmv','folha','cdel','man','mkt','cto','agua','energia'].forEach(k=>{const r=IDX.dl.get(id+'|'+mes+'|'+k);if(r)real[k]=+r.valor;else est[k]=true});
   let cmvR=null; if(real.cmv==null&&s.ind.cmv!=null){cmvR=s.fat*s.ind.cmv/100;est.cmv=false}
+  // manutenção: compras reais do EverLoja (peças, serviços, equipamentos e utensílios) no lugar da premissa
+  if(real.man==null&&IDX.manEvMeses&&IDX.manEvMeses.has(mes)){real.man=IDX.manEv.get(id+'|'+mes)||0; est.man=false; delete est.man}
   let folhaR=null; const man=IDX.im.get(id+'|'+mes); if(real.folha==null&&man&&man.folha_valor!=null){folhaR=+man.folha_valor;est.folha=false}
   // faturamento oficial do fechamento (lançado no DRE) substitui a soma das vendas; sem a divisão salão/delivery no fechamento, ela fica em branco
   const fo=IDX.dl.get(id+'|'+mes+'|fat'), fd=IDX.dl.get(id+'|'+mes+'|fat_del');

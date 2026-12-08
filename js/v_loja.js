@@ -64,8 +64,13 @@ function renderLoja(){
   $('#mlVerPa').onclick=()=>{go('planos');setTimeout(()=>{$('#paLoja').value=id;renderPlanos()},100)};
   // alertas
   const al=alertasVisiveis().filter(a=>a.loja_id===id&&!a.resolvido).slice(0,12);
-  $('#mlAlN').textContent=al.length?`${al.length} em aberto`:'';
-  $('#mlAl').innerHTML=al.length?al.map(alertaHtml).join(''):'<div class="empty">Nenhum alerta em aberto.</div>';
+  // chamados de manutenção abertos da loja (aba Manutenção) aparecem junto dos alertas
+  if(typeof MN!=='undefined'&&!MN.cham&&typeof mnCarregar==='function'){mnCarregar().then(()=>{if(S.tab==='loja'&&mlSel===id) renderLoja()}).catch(()=>{})}
+  const chA=(typeof MN!=='undefined'&&MN.cham||[]).filter(c=>c.loja_id===id&&c.status!=='resolvido');
+  const chHtml=chA.map(c=>{const d=typeof mnDias==='function'?mnDias(c,c.aberto_em,isoHoje()):0; return `<div class="alert al-item" onclick="go('manut')" style="cursor:pointer"><span class="dot" style="background:${c.impacto==='parado'?'var(--bad,#e5303f)':'var(--warn,#e0a526)'}"></span><div><b>🔧 ${esc(c.equipamento||'Equipamento')}${c.impacto==='parado'?' parado':''}</b><div class="small muted">aberto em ${fmtD(c.aberto_em).slice(0,5)} · ${d} dia${d===1?'':'s'} · ${esc(c.status||'aberto')}</div></div></div>`}).join('');
+  const nAl=al.length+chA.length;
+  $('#mlAlN').textContent=nAl?`${nAl} em aberto`:'';
+  $('#mlAl').innerHTML=nAl?chHtml+al.map(alertaHtml).join(''):'<div class="empty">Nenhum alerta em aberto.</div>';
   ligarAlertas($('#mlAl'));
   // última visita
   const vis=(S.db.visitas_qualidade||[]).filter(x=>x.loja_id===id).sort((a,b)=>b.data.localeCompare(a.data))[0];

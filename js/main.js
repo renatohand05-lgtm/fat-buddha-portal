@@ -128,6 +128,8 @@ async function entrar(){
   setInterval(async()=>{await load(['alertas','alertas_lidos']);pintarSino()},5*60*1000);
   // gestão: já deixa os dados do CMV (compras, contagens, central, saídas) carregando em segundo plano e fecha as semanas novas
   if(P.gestor&&typeof evCarregar==='function') setTimeout(()=>{evCarregar().then(()=>typeof evSincSemanas==='function'&&evSincSemanas()).catch(()=>{})},800);
+  // gasto real com manutenção (EverLoja) alimenta a linha Manutenção do DRE e da Visão geral
+  if(P.gestor&&typeof mnCarregar==='function') setTimeout(()=>{mnCarregar().catch(()=>{})},1500);
 }
 async function mostrarLogin(modo){
   $('#app').classList.add('hidden'); $('#login').classList.remove('hidden');

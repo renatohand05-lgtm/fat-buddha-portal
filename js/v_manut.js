@@ -27,6 +27,9 @@ async function mnCarregar(forca){
       pagTudo(opt=>sb.from('manutencao_chamados').select('*',opt).order('aberto_em',{ascending:false}).order('id',{ascending:false})),
       P.gestor?pagTudo(opt=>sb.from('everloja_compras').select('loja_id,data,mes,nota,fornecedor,ds_item,qtd,um,v_total,familia,grupo,subgrupo',opt).gte('mes',desde.slice(0,7)).or('grupo.eq.MANUTENCAO,familia.eq.COMPRA MANUTENCAO,familia.eq.COMPRA UTENSILIOS/EQUIPAMENTOS').order('id')):Promise.resolve([])]);
     MN.cham=c; MN.gastos=g.map(x=>({...x,tipo:/UTENSILIOS|EQUIPAMENTOS/.test(x.familia||'')?'Equipamentos e utensílios':/USO E CONSUMO/.test(x.familia||'')?'Uso e consumo':'Peças e serviços',cat:mnCatItem(x.ds_item)}));
+    // por loja e mês, para o DRE (linha Manutenção) quando não há valor lançado no fechamento
+    IDX.manEv=new Map(); MN.gastos.forEach(x=>{const k=x.loja_id+'|'+x.mes; IDX.manEv.set(k,(IDX.manEv.get(k)||0)+(+x.v_total||0))}); IDX.manEvMeses=new Set(MN.gastos.map(x=>x.mes));
+    CACHE={}; if(['dre','geral','loja','orc'].includes(S.tab)&&RENDER[S.tab]){const y=scrollY; Promise.resolve(RENDER[S.tab]()).then(()=>scrollTo(0,y)).catch(()=>{})}
     MN.carregando=null})();
   return MN.carregando;
 }
