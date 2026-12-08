@@ -13,11 +13,14 @@ function evPlanC(c){
 function evEverC(c){
   if(c._evl) return c._evl;
   const cheia=new Set(); (c.evcont||[]).forEach(x=>{if(+x.qtd) cheia.add(x.loja_id+'|'+x.nr)});
-  const ag={}; (c.evcont||[]).filter(x=>cheia.has(x.loja_id+'|'+x.nr)&&x.cd_item).forEach(x=>{const k=x.loja_id+'|'+x.data+'|'+x.cd_item; const o=ag[k]||(ag[k]={loja_id:x.loja_id,data:x.data,cod:String(x.cd_item),item:x.ds_item,unidade:x.um,qtd:0,fator:1}); o.qtd+=+x.qtd||0});
-  // custo por unidade do EverLoja: de-para com a Cozinha (o mesmo do CMV ajustado), senão o preço médio pago no EverLoja
-  const pr={}; (c.comp||[]).forEach(x=>{if(!x.cd_item||!(+x.qtd_base>0)) return; const o=pr[x.cd_item]||(pr[x.cd_item]={q:0,v:0}); o.q+=+x.qtd_base; o.v+=+x.v_total||0});
-  const custo=cod=>{const mp=c.mapa[cod]; if(mp){const cu=c.custoDe(String(mp[0])); if(cu!=null) return cu*(+mp[1]||1)} if(pr[cod]&&pr[cod].q&&pr[cod].v>0) return pr[cod].v/pr[cod].q; return c.itens[cod]?c.custoDe(cod):null};
-  const cont=Object.values(ag).map(x=>{const cu=custo(x.cod), v=cu!=null?x.qtd*cu:null; return {...x,qtd_planilha:x.qtd,custo:cu,valor:v,valorPlan:v,ajustado:false,corrigido:false,qtd_everloja:x.qtd,central:x.cod.length<=3||x.cod==='200129'}});
+  const ag={}; (c.evcont||[]).filter(x=>cheia.has(x.loja_id+'|'+x.nr)&&x.cd_item&&!/^3\d{5}$/.test(String(x.cd_item))).forEach(x=>{const k=x.loja_id+'|'+x.data+'|'+x.cd_item; const o=ag[k]||(ag[k]={loja_id:x.loja_id,data:x.data,cod:String(x.cd_item),item:x.ds_item,unidade:x.um,qtd:0,fator:1}); o.qtd+=+x.qtd||0});
+    const nd=t=>String(t||'').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Z0-9]+/g,' ').trim();
+  const prN={}; (c.comp||[]).forEach(x=>{const k=nd(x.ds_item), q=+x.qtd_base>0?+x.qtd_base:+x.qtd; if(!k||!(q>0)) return; const o=prN[k]||(prN[k]={q:0,v:0}); o.q+=q; o.v+=+x.v_total||0});
+  // o código da contagem do EverLoja é o da Cozinha (200xxx) ou do PDV (pratos); o das compras é outro cadastro
+  const custo=(cod,nome)=>{
+    if(c.itens[cod]){const cu=c.custoDe(cod); if(cu!=null) return cu} const pn=prN[nd(nome)]; if(pn&&pn.q&&pn.v>0) return pn.v/pn.q;
+    if(cod.length<=3){const f=evFicha(c,nome); if(f&&+c.custoFicha[f.id]) return +c.custoFicha[f.id]} return null};
+  const cont=Object.values(ag).map(x=>{const cu=custo(x.cod,x.item), v=cu!=null?x.qtd*cu:null; return {...x,qtd_planilha:x.qtd,custo:cu,valor:v,valorPlan:v,ajustado:false,corrigido:false,qtd_everloja:x.qtd,central:x.cod.length<=3||x.cod==='200129'}});
   return c._evl={...c,cont};
 }
 async function renderCmvPlan(){return renderCmvFonte('plan')}
@@ -75,7 +78,7 @@ async function renderCmvFonte(fonte){
     <label class="f" style="margin:0"><span>Loja</span><select class="inp" id="evpLoja"><option value="">Rede (${lojas.length} lojas)</option>${optLojas(lojas,EVP.loja)}</select></label>
     <label class="f" style="margin:0"><span>Mês</span><select class="inp" id="evpMes">${meses.map(m=>`<option value="${m}" ${m===M?'selected':''}>${mesTxt(m)}${m===ymOf(isoHoje())?' (em andamento)':''}</option>`).join('')}</select></label>
   </div>
-  <div class="small muted mt">${EVL?`Estoque pelas contagens lançadas no EverLoja (Lançamentos › Contagem), valorizado pelo de-para com a Cozinha ou pelo preço pago no EverLoja. Contagem aberta e não preenchida fica de fora. Lojas sem contagem no EverLoja no início e no fim do mês ficam fora da conta.${fora.length?` Fora em ${mesTxt(M).toLowerCase()}: ${esc(fora.map(lojaNome).join(', '))}.`:''}`:'Estoque exatamente como foi digitado nas planilhas de contagem das lojas, sem ajuste pelo EverLoja e sem correção de digitação.'} Compras do EverLoja, cozinha central e vendas são as mesmas do Painel de CMV.${parcial?' Mês em andamento: o estoque final é a última contagem.':''}</div></div>
+  <div class="small muted mt">${EVL?`Estoque pelas contagens lançadas no EverLoja (Lançamentos › Contagem), valorizado pelo custo da Cozinha (ou pela ficha técnica e pelo preço pago no EverLoja quando o item não tem custo na Cozinha). Contagem aberta e não preenchida fica de fora. Lojas sem contagem no EverLoja no início e no fim do mês ficam fora da conta.${fora.length?` Fora em ${mesTxt(M).toLowerCase()}: ${esc(fora.map(lojaNome).join(', '))}.`:''}`:'Estoque exatamente como foi digitado nas planilhas de contagem das lojas, sem ajuste pelo EverLoja e sem correção de digitação.'} Compras do EverLoja, cozinha central e vendas são as mesmas do Painel de CMV.${parcial?' Mês em andamento: o estoque final é a última contagem.':''}</div></div>
 
   <div class="grid ev-k mt" id="evpKpis">
     ${kp(`CMV pelo ${EVL?'EverLoja':'planilha'}`.replace('pelo planilha','pela planilha'),AP.cmvCorreto,'pct1',`(compras + central + estoque inicial − final) ÷ venda · ${esc(onde)} · meta ${nf1.format(metaCmv)}%`,st(AP.cmvCorreto))}
