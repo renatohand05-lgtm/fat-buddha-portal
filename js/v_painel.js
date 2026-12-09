@@ -146,7 +146,9 @@ function poBases(){
     if(o.pend){st='sem';txt='ainda não recebida'}
     else if(!rows.length){st='sem';txt='nenhum registro ainda'}
     else if(so){st='demo';txt='só dados de demonstração'}
-    else{const lag=esDifD(h,ult.slice(0,10)),[a,b]=PO_FREQ[o.freq];st=lag<=a?'ok':lag<=b?'warn':'bad';
+    else{let lag=esDifD(h,ult.slice(0,10)); const [a,b]=PO_FREQ[o.freq];
+      // dia com as lojas fechadas (calendário, "Loja fechada") não tem dado: não conta como atraso
+      if(o.freq==='diaria'&&typeof lojaFechada==='function') for(let d=addDia(ult.slice(0,10),1);d<h;d=addDia(d,1)) if(lojaFechada(d)) lag--;st=lag<=a?'ok':lag<=b?'warn':'bad';
       txt=st==='ok'?'em dia':`${lag-a} dia${lag-a===1?'':'s'} de atraso`}
     return Object.assign(o,{ult:ult?ult.slice(0,10):null,st,txt})};
   const out=[
