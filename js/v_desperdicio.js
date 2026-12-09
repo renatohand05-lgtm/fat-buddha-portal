@@ -8,13 +8,20 @@ function dpValorar(c){
   const nd=t=>String(t||'').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Z0-9]+/g,' ').trim();
   const pr={}; (c.comp||[]).forEach(x=>{const k=nd(x.ds_item); const qq=+x.qtd_base>0?+x.qtd_base:+x.qtd; if(!k||!(qq>0)) return; const o=pr[k]||(pr[k]={q:0,v:0}); o.q+=qq; o.v+=+x.v_total||0});
   const cab={}; (c.per||[]).forEach(p=>cab[p.loja_id+'|'+p.numero]=p);
+  // item lançado na unidade da planilha (ex.: pão de forma em FATIAS): converte pelo fator da planilha de contagem
+  const fat={}; (c.cont||[]).forEach(x=>{if(x.cod&&+x.fator>0&&+x.fator!==1&&x.unidade) fat[String(x.cod)]={f:+x.fator,u:nd(x.unidade)}});
   const out=(c.perIt||[]).map(i=>{const p=cab[i.loja_id+'|'+i.numero]||{}, q=+i.qtd||0; let cu=null, base='';
-    const f=evFicha(c,i.descricao); if(f&&+c.custoFicha[f.id]&&!(i.codigo&&i.codigo.length>=6&&c.itens[i.codigo])){cu=+c.custoFicha[f.id]; base='ficha'}
+    const fu=i.codigo&&fat[i.codigo]; if(fu&&fu.u&&nd(i.descricao).includes(fu.u.replace(/S$/,''))){cu=c.custoDe(i.codigo); if(cu!=null){cu=cu*fu.f; base='cozinha'}}
+    const f=cu==null&&evFicha(c,i.descricao); if(f&&+c.custoFicha[f.id]&&!(i.codigo&&i.codigo.length>=6&&c.itens[i.codigo])){cu=+c.custoFicha[f.id]; base='ficha'}
     if(cu==null&&i.codigo&&c.itens[i.codigo]&&c.custoDe(i.codigo)!=null){cu=c.custoDe(i.codigo); base='cozinha'}
     const kd=nd(i.descricao); if(cu==null&&pr[kd]&&pr[kd].q){cu=pr[kd].v/pr[kd].q; base='compra'}
     if(cu==null&&kd.length>=12){const pf=kd.split(' ').slice(0,3).join(' '), ks=Object.keys(pr).filter(k=>k.startsWith(pf)&&pr[k].q&&pr[k].v>0); if(ks.length){const q=sum(ks,k=>pr[k].q), v=sum(ks,k=>pr[k].v); cu=v/q; base='compra'}}
     const un=(i.codigo&&c.itens[i.codigo]&&c.itens[i.codigo].u)||'un';
     return {...i,un,data:p.data,tipo:p.tipo||'SEM TIPO',obs:p.obs||'',q,custo:cu,base,valor:cu!=null?q*cu:null}}).filter(x=>x.data&&x.q>0);
+  // lançamento com quantidade absurda (ex.: 2.900 kg de brócolis numa perda) fica fora da conta e vai para "conferir"
+  const qs={}; out.forEach(x=>{const k=nd(x.descricao); (qs[k]=qs[k]||[]).push(x.q)});
+  const med=k=>{const a=(qs[k]||[]).slice().sort((x,y)=>x-y); return a.length?a[Math.floor(a.length/2)]:0};
+  out.forEach(x=>{const m=med(nd(x.descricao)); if(x.valor!=null&&x.valor>1500&&(x.valor>5000||x.q>Math.max(20*m,m+50))){x.suspeito=true; x.valorLancado=x.valor; x.valor=null}});
   return c._dp=out;
 }
 const dpCap=s=>evCap(String(s||'').toLowerCase());
@@ -32,7 +39,7 @@ async function renderDesperdicio(){
   const ids=DP.loja?[DP.loja]:lojas.map(l=>l.id), M=DP.mes, M1=addMes(M,-1), hoje=isoHoje(), onde=DP.loja?lojaNome(DP.loja):'rede';
   const X=L.filter(x=>ids.includes(x.loja_id)&&String(x.data).slice(0,7)===M), X1=L.filter(x=>ids.includes(x.loja_id)&&String(x.data).slice(0,7)===M1);
   const vX=sum(X,x=>x.valor||0), vX1=sum(X1,x=>x.valor||0), venda=sum(ids,id=>lojaStats(id,M).fat||0), venda1=sum(ids,id=>lojaStats(id,M1).fat||0);
-  const semV=X.filter(x=>x.valor==null), regs=uniq(X.map(x=>x.loja_id+'|'+x.numero)).length;
+  const semV=X.filter(x=>x.valor==null&&!x.suspeito), susp=X.filter(x=>x.suspeito), regs=uniq(X.map(x=>x.loja_id+'|'+x.numero)).length;
   const diasM=M===ymOf(hoje)?Math.max(1,+hoje.slice(8)-1):diasDoMes(M).length;
   const pct=v=>venda?evPct(v/venda*100):'—';
   const kp=(l,v,f,s,cl)=>kpi(l,v,f,s).replace('class="card kpi"',`class="card kpi${cl?' kpi-'+cl:''}"`);
@@ -62,6 +69,7 @@ async function renderDesperdicio(){
   if(sumiu!=null&&sumiu>vX*2&&sumiu>2000) add('bad','O que some do estoque é muito maior do que o lançado como perda',`Lançado como perda: ${brl(vX)}. Sumiu do estoque além das fichas: ${brl(sumiu)}. A diferença é perda sem registro (porcionamento, descarte não lançado ou desvio).`);
   const semReg=lojas.filter(l=>ids.includes(l.id)&&!X.some(x=>x.loja_id===l.id));
   if(semReg.length) add('info',`Sem perda lançada no mês: ${semReg.map(l=>l.nome).join(', ')}`,'Loja sem nenhum descarte lançado quase sempre é perda que não está sendo registrada.');
+  if(susp.length) add('bad',`${susp.length} lançamento(s) de perda para conferir no EverLoja`,`Quantidade fora do normal, deixada fora da conta: ${susp.slice(0,4).map(x=>`${lojaNome(x.loja_id)} nº ${x.numero} (${fmtD(x.data).slice(0,5)}): ${x.descricao} ${nf2.format(x.q)} ${x.un}, daria ${brl(x.valorLancado)}`).join(' · ')}. Provável erro de digitação (ex.: gramas lançadas como quilos).`);
   if(semV.length) add('info',`${semV.length} item(ns) sem valor`,`Sem ficha, sem custo na Cozinha e sem compra no EverLoja: ${uniq(semV.map(x=>x.descricao)).slice(0,6).join(', ')}.`);
 
   el.innerHTML=`<div class="card ev-top"><div class="rs-top">
