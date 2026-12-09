@@ -312,17 +312,17 @@ const EV_FT={falta:{t:'Sumiu',d:'saiu mais do que as fichas explicam',v:r=>r.val
 // detalhe: Desperdício (lançado como perda) · Quebra total (desperdício + sumiu além das fichas + fora da ficha) · Sem entrada (à parte)
 function evQuebraItens(){
   const X=EV._F; if(!X) return {desp:[],quebra:[]}; const {F,ids,M}=X, c=EV.c, m={};
-  const o=(k,nome,u,grupo)=>m[k]||(m[k]={cod:k,nome,u,grupo,desp:{q:0,v:0},sumiu:{q:0,v:0},fora:{q:0,v:0},v:0,lojas:{}});
+  const o=(k,nome,u,grupo)=>m[k]||(m[k]={cod:k,nome,u,grupo,desp:{q:0,v:0},sumiu:{q:0,v:0},fora:{q:0,v:0},v:0,lojas:{},lojasD:{}});
   const lj=(x,id,v)=>{x.lojas[id]=(x.lojas[id]||0)+v};
   if(typeof dpValorar==='function'&&c&&M) dpValorar(c).filter(x=>ids.includes(x.loja_id)&&String(x.data).slice(0,7)===M&&x.valor!=null).forEach(x=>{
     const cz=x.codigo&&c.itens[x.codigo]; const k=cz?String(x.codigo):'P:'+String(x.descricao).trim().toUpperCase();
     const r=o(k,cz?(c.itens[x.codigo].n||x.descricao):evCap(String(x.descricao).toLowerCase()),cz?(c.itens[x.codigo].u||x.un):(x.un||'un'),cz?evGrupoEst(String(x.codigo)):'Pratos prontos');
-    r.desp.q+=x.q; r.desp.v+=x.valor; lj(r,x.loja_id,x.valor)});
+    r.desp.q+=x.q; r.desp.v+=x.valor; lj(r,x.loja_id,x.valor); r.lojasD[x.loja_id]=(r.lojasD[x.loja_id]||0)+x.valor});
   F.itens.forEach(r0=>{if(r0.tipo==='falta'&&r0.valor>0){const r=o(String(r0.cod),r0.nome,r0.u,r0.grupo); r.sumiu.q+=r0.real-r0.teo; r.sumiu.v+=r0.valor; lj(r,r0.loja_id,r0.valor)}
     else if(r0.tipo==='semficha'&&r0.vReal>0){const r=o(String(r0.cod),r0.nome,r0.u,r0.grupo); r.fora.q+=r0.real; r.fora.v+=r0.vReal; lj(r,r0.loja_id,r0.vReal)}});
   const all=Object.values(m);
-  const fin=(xs,val)=>xs.map(x=>({...x,v:val(x),lojasArr:Object.entries(x.lojas).map(([id,v])=>({id,v})).sort((a,b)=>b.v-a.v)})).filter(x=>x.v>0).sort((a,b)=>b.v-a.v);
-  return {desp:fin(all,x=>x.desp.v), quebra:fin(all,x=>x.desp.v+x.sumiu.v+x.fora.v)};
+  const fin=(xs,val,lk)=>xs.map(x=>({...x,v:val(x),lojasArr:Object.entries(x[lk]).map(([id,v])=>({id,v})).sort((a,b)=>b.v-a.v)})).filter(x=>x.v>0).sort((a,b)=>b.v-a.v);
+  return {desp:fin(all,x=>x.desp.v,'lojasD'), quebra:fin(all,x=>x.desp.v+x.sumiu.v+x.fora.v,'lojas')};
 }
 function evSegHtml(ft){const X=EV._F, F=X.F, Q=evQuebraItens();
   const B=[['desp','Desperdício',sum(Q.desp,x=>x.v),'lançado como perda'],['quebra','Quebra total',sum(Q.quebra,x=>x.v),'desperdício + o que sumiu além das fichas + o usado fora da ficha técnica'],['sobra','Sem entrada',sum(F.itens.filter(r=>r.tipo==='sobra'&&EV_FT.sobra.v(r)>0),EV_FT.sobra.v),EV_FT.sobra.d]];
