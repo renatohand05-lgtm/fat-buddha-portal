@@ -45,6 +45,8 @@ async function renderDesperdicio(){
   const kp=(l,v,f,s,cl)=>kpi(l,v,f,s).replace('class="card kpi"',`class="card kpi${cl?' kpi-'+cl:''}"`);
   // sumiu sem registro (estoque × fichas) no mesmo mês, para comparar com o que foi lançado
   let sumiu=null; try{const F=evFaltas(c,ids,M); if(F.lojas.length) sumiu=F.sumiu}catch(e){}
+  const tot=vX+(sumiu||0);
+  const pLoja=lojas.filter(l=>ids.includes(l.id)).map(l=>{const q=sum(X.filter(x=>x.loja_id===l.id),x=>x.valor||0); let f=null; try{const F=evFaltas(c,[l.id],M); if(F.lojas.length&&!F.lojas.every(z=>z.semProd)) f=F.sumiu}catch(e){} const vd=lojaStats(l.id,M).fat||0; return {l,q,f,t:q+(f||0),vd}}).sort((a,b)=>b.t-a.t);
   // por tipo
   const tipos=uniq(X.map(x=>x.tipo)).map(t=>({t,v:sum(X.filter(x=>x.tipo===t),x=>x.valor||0),n:uniq(X.filter(x=>x.tipo===t).map(x=>x.loja_id+'|'+x.numero)).length})).sort((a,b)=>b.v-a.v), mxT=Math.max(1,...tipos.map(o=>o.v));
   // por loja
@@ -77,11 +79,15 @@ async function renderDesperdicio(){
       <label class="f" style="margin:0"><span>Mês</span><select class="inp" id="dpMes">${meses.map(m=>`<option value="${m}" ${m===M?'selected':''}>${mesTxt(m)}${m===ymOf(hoje)?' (em andamento)':''}</option>`).join('')}</select></label></div>
     <div class="small muted mt">Desperdício = perdas lançadas no EverLoja (Consultas › Perdas), item a item, mais as registradas aqui no portal. Prato pelo custo da ficha técnica, insumo pelo custo da Cozinha e o resto pelo preço pago no EverLoja.</div></div>
   <div class="grid dp-k mt">
-    ${kp('Desperdício no mês',vX,'brl',`${esc(onde)} · ${regs} registro(s) · ${brl(vX/diasM)} por dia`,venda&&vX/venda>0.01?'bad':'')}
-    ${kp('% da venda',venda?vX/venda*100:null,'pct1',`venda de ${brlK(venda)}${vX1&&venda1?` · ${mesTxt(M1).toLowerCase()}: ${evPct(vX1/venda1*100)}`:''}`,venda&&vX/venda>0.01?'bad':venda&&vX/venda>0.006?'warn':'')}
-    ${kp(`${mesTxt(M1)}`,vX1,'brl',venda1?`${evPct(vX1/venda1*100)} da venda`:'')}
-    ${kp('Quebra de estoque',sumiu,'brl',sumiu!=null?'estoque × fichas no mesmo mês, além do lançado · <b>toque para ver item a item</b>':'precisa de contagem no início e no fim do mês',sumiu>vX?'warn':'').replace('class="card kpi','data-dpsumiu="1" style="cursor:pointer" class="card kpi')}
+    ${kp('Perda total do mês',tot,'brl',`<b>quebra ${brl(vX)}</b> + <b>ficha técnica ${sumiu!=null?brl(sumiu):'—'}</b> · ${esc(onde)}`,venda&&tot/venda>0.02?'bad':venda&&tot/venda>0.01?'warn':'')}
+    ${kp('% da venda',venda?tot/venda*100:null,'pct1',`quebra ${pct(vX)} · ficha técnica ${sumiu!=null?pct(sumiu):'—'} · venda de ${brlK(venda)}`,venda&&tot/venda>0.02?'bad':venda&&tot/venda>0.01?'warn':'')}
+    ${kp('Quebra',vX,'brl',`perdas lançadas · ${regs} registro(s) · ${brl(vX/diasM)} por dia${vX1&&venda1?` · ${mesTxt(M1).toLowerCase()}: ${brl(vX1)}`:''}`,venda&&vX/venda>0.01?'bad':'')}
+    ${kp('Dispersão da ficha técnica',sumiu,'brl',sumiu!=null?'saiu do estoque além das fichas e do lançado · <b>toque para ver item a item</b>':'precisa de contagem no início e no fim do mês',sumiu>vX?'warn':'').replace('class="card kpi','data-dpsumiu="1" style="cursor:pointer" class="card kpi')}
   </div>
+  <div class="card mt"><h3>Perda por loja <small>${mesTxt(M)} · quebra (perdas lançadas) + dispersão da ficha técnica (estoque × fichas)</small></h3><div class="tbl-wrap"><table class="ev-t"><thead><tr><th>Loja</th><th class="num">Quebra</th><th class="num">Ficha técnica</th><th class="num">Perda total</th><th class="num">% venda</th><th class="num hm">Quebra / ficha</th></tr></thead><tbody>
+    ${pLoja.map(o=>`<tr><td><b>${esc(o.l.nome)}</b></td><td class="num">${o.q?brl(o.q):'—'}${o.vd&&o.q?`<div class="small muted">${evPct(o.q/o.vd*100)}</div>`:''}</td><td class="num">${o.f!=null?brl(o.f):'<span class="small muted">sem contagem/PDV</span>'}${o.vd&&o.f?`<div class="small muted">${evPct(o.f/o.vd*100)}</div>`:''}</td><td class="num"><b>${brl(o.t)}</b></td><td class="num">${o.vd?`<span class="tag ${o.t/o.vd>0.02?'bad':o.t/o.vd>0.01?'warn':'ok'}">${evPct(o.t/o.vd*100)}</span>`:'—'}</td><td class="num hm">${o.t?`${nf0.format(o.q/o.t*100)}% / ${nf0.format((o.f||0)/o.t*100)}%`:'—'}</td></tr>`).join('')}
+    <tr><td><b>${esc(onde==='rede'?'Rede':onde)}</b></td><td class="num"><b>${brl(vX)}</b></td><td class="num"><b>${sumiu!=null?brl(sumiu):'—'}</b></td><td class="num"><b>${brl(tot)}</b></td><td class="num"><b>${venda?evPct(tot/venda*100):'—'}</b></td><td class="num hm">${tot?`${nf0.format(vX/tot*100)}% / ${nf0.format((sumiu||0)/tot*100)}%`:'—'}</td></tr></tbody></table></div>
+    <div class="small muted mt">Quebra = o que a loja lançou como perda (EverLoja e portal). Ficha técnica = o que saiu do estoque além do que as fichas dos pratos vendidos explicam e além do lançado (porcionamento acima da ficha, descarte sem lançamento ou desvio). Butantã fica sem a parte da ficha técnica enquanto não tiver a saída de produtos do PDV.</div></div>
   ${an.length?`<div class="card mt"><h3>Leitura do desperdício</h3><div class="rs-an">${an.map(a=>`<div class="rs-ai ${a.n}"><b>${esc(a.t)}</b><p>${esc(a.x)}</p></div>`).join('')}</div></div>`:''}
   <div class="grid g2 mt">
     <div class="card"><h3>Por motivo <small>${mesTxt(M)}</small></h3><div class="ev-forn">${tipos.map(o=>`<div class="ev-fr"><span class="ev-fn"><b>${esc(dpCap(o.t))}</b><small class="muted">${o.n} registro(s) · ${vX?nf0.format(o.v/vX*100):0}% do valor · ${pct(o.v)} da venda</small></span><b>${brl(o.v)}</b>${evBar(o.v,mxT)}</div>`).join('')||'<div class="empty">Sem perdas no mês.</div>'}</div></div>
