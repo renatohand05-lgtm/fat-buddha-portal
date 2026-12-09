@@ -309,8 +309,46 @@ function evFaltas(c,ids,mes){
 }
 /* Perdas por grupo → itens: escolhe o grupo à esquerda e vê os itens que mais perdem à direita (rede soma as lojas) */
 const EV_FT={falta:{t:'Sumiu',d:'saiu mais do que as fichas explicam',v:r=>r.valor},sobra:{t:'Sem entrada',d:'vendido sem entrada registrada (central/EverLoja)',v:r=>-r.valor},semficha:{t:'Fora da ficha',d:'usado sem ficha (falta ficha ou uso operacional)',v:r=>r.vReal}};
+// detalhe: Desperdício (lançado como perda) · Quebra total (desperdício + sumiu além das fichas + fora da ficha) · Sem entrada (à parte)
+function evQuebraItens(){
+  const X=EV._F; if(!X) return {desp:[],quebra:[]}; const {F,ids,M}=X, c=EV.c, m={};
+  const o=(k,nome,u,grupo)=>m[k]||(m[k]={cod:k,nome,u,grupo,desp:{q:0,v:0},sumiu:{q:0,v:0},fora:{q:0,v:0},v:0,lojas:{}});
+  const lj=(x,id,v)=>{x.lojas[id]=(x.lojas[id]||0)+v};
+  if(typeof dpValorar==='function'&&c&&M) dpValorar(c).filter(x=>ids.includes(x.loja_id)&&String(x.data).slice(0,7)===M&&x.valor!=null).forEach(x=>{
+    const cz=x.codigo&&c.itens[x.codigo]; const k=cz?String(x.codigo):'P:'+String(x.descricao).trim().toUpperCase();
+    const r=o(k,cz?(c.itens[x.codigo].n||x.descricao):evCap(String(x.descricao).toLowerCase()),cz?(c.itens[x.codigo].u||x.un):(x.un||'un'),cz?evGrupoEst(String(x.codigo)):'Pratos prontos');
+    r.desp.q+=x.q; r.desp.v+=x.valor; lj(r,x.loja_id,x.valor)});
+  F.itens.forEach(r0=>{if(r0.tipo==='falta'&&r0.valor>0){const r=o(String(r0.cod),r0.nome,r0.u,r0.grupo); r.sumiu.q+=r0.real-r0.teo; r.sumiu.v+=r0.valor; lj(r,r0.loja_id,r0.valor)}
+    else if(r0.tipo==='semficha'&&r0.vReal>0){const r=o(String(r0.cod),r0.nome,r0.u,r0.grupo); r.fora.q+=r0.real; r.fora.v+=r0.vReal; lj(r,r0.loja_id,r0.vReal)}});
+  const all=Object.values(m);
+  const fin=(xs,val)=>xs.map(x=>({...x,v:val(x),lojasArr:Object.entries(x.lojas).map(([id,v])=>({id,v})).sort((a,b)=>b.v-a.v)})).filter(x=>x.v>0).sort((a,b)=>b.v-a.v);
+  return {desp:fin(all,x=>x.desp.v), quebra:fin(all,x=>x.desp.v+x.sumiu.v+x.fora.v)};
+}
+function evSegHtml(ft){const X=EV._F, F=X.F, Q=evQuebraItens();
+  const B=[['desp','Desperdício',sum(Q.desp,x=>x.v),'lançado como perda'],['quebra','Quebra total',sum(Q.quebra,x=>x.v),'desperdício + o que sumiu além das fichas + o usado fora da ficha técnica'],['sobra','Sem entrada',sum(F.itens.filter(r=>r.tipo==='sobra'&&EV_FT.sobra.v(r)>0),EV_FT.sobra.v),EV_FT.sobra.d]];
+  return `<div class="ev-seg mt">${B.map(([k,t,v])=>`<button class="${k===ft?'on':''}" data-ft="${k}">${t} <b>${brlK(v)}</b></button>`).join('')}<span class="small muted">${(B.find(b=>b[0]===ft)||B[1])[3]}</span></div>`}
+function evQuebraPane(ft){
+  const X=EV._F, ids=X.ids, multi=ids.length>1, Q=evQuebraItens(), base=ft==='desp'?Q.desp:Q.quebra;
+  const GR=EV_GRUPOS_EST.concat(['Pratos prontos']);
+  const grupos=GR.map(g=>{const it=base.filter(x=>x.grupo===g); return {g,it,v:sum(it,x=>x.v),n:it.length}}).filter(g=>g.n).sort((a,b)=>b.v-a.v);
+  const total=sum(grupos,g=>g.v), mxG=Math.max(1,...grupos.map(g=>g.v));
+  const sel=EV.fg&&grupos.some(g=>g.g===EV.fg)?EV.fg:''; const its=sel?grupos.find(g=>g.g===sel).it:base;
+  const lim=EV.fall?its.length:12, mxI=its.length?its[0].v:1;
+  const tile=(g,nome,v,sub,on)=>`<button class="ev-gt${on?' on':''}" data-fg="${esc(g)}"><span class="ev-gtn"><b>${esc(nome)}</b><small>${sub}</small></span><span class="ev-gtv">${brl(v)}</span>${evBar(v,g?mxG:Math.max(1,total))}</button>`;
+  const parte=(t,p,u)=>p.v>0?`<span>${t} <b>${evQ(p.q,u)}</b> · ${brl(p.v)}${p.q>0?` · R$ ${nf2.format(p.v/p.q)}/${esc(u||'un')}`:''}</span>`:'';
+  const linha=(o,i)=>`<div class="ev-ir"><span class="ev-irk">${i+1}</span><span class="ev-irn"><b>${esc(o.nome)}</b><small class="ev-qp">${ft==='desp'?parte('desperdício',o.desp,o.u):[parte('desperdício',o.desp,o.u),parte('sumiu',o.sumiu,o.u),parte('fora da ficha',o.fora,o.u)].filter(Boolean).join(' · ')}${sel?'':` · ${esc(o.grupo)}`}</small>
+      ${multi?`<span class="ev-irl">${o.lojasArr.map(l=>`<i>${esc(lojaNome(l.id))} ${l.v>=1000?brlK(l.v).replace(' mil','k'):brl(l.v)}</i>`).join('')}</span>`:''}</span><span class="ev-irv">${brl(o.v)}</span>${evBar(o.v,mxI)}</div>`;
+  return `${evSegHtml(ft)}
+  ${grupos.length?`<div class="ev-pg mt">
+    <div class="ev-gl">${tile('','Todos os grupos',total,`${base.length} itens`,!sel)}${grupos.map(g=>tile(g.g,g.g,g.v,`${g.n} ${g.n>1?'itens':'item'}`,sel===g.g)).join('')}</div>
+    <div class="ev-il"><div class="ev-ih"><b>${ft==='desp'?'Itens desperdiçados':'Itens com mais quebra'} · ${esc(sel||'todos os grupos')}</b><span class="small muted">${its.length} itens · ${brl(sum(its,o=>o.v))}</span></div>
+      ${its.slice(0,lim).map(linha).join('')}
+      ${its.length>12?`<button class="btn sm mt" data-fall="1">${EV.fall?'Mostrar só os 12 maiores':`Mostrar todos os ${its.length}`}</button>`:''}</div>
+  </div>`:`<div class="empty mt">Nada nesta categoria no período.</div>`}`;
+}
 function evPerdasPane(){
-  const X=EV._F; if(!X) return ''; const {F,ids}=X, ft=EV.ft||'falta', T=EV_FT[ft], multi=ids.length>1;
+  const X=EV._F; if(!X) return ''; let ft0=EV.ft||'quebra'; if(ft0==='falta'||ft0==='semficha') ft0='quebra'; if(ft0!=='sobra') return evQuebraPane(ft0);
+  const {F,ids}=X, ft='sobra', T=EV_FT[ft], multi=ids.length>1;
   const doTipo=F.itens.filter(r=>r.tipo===ft&&T.v(r)>0);
   const agrega=xs=>{const m={}; xs.forEach(r=>{const o=m[r.cod]||(m[r.cod]={cod:r.cod,nome:r.nome,u:r.u,grupo:r.grupo,teo:0,real:0,v:0,lojas:[]}); o.teo+=r.teo; o.real+=Math.max(r.real,0); o.v+=T.v(r); o.lojas.push({id:r.loja_id,v:T.v(r)})});
     return Object.values(m).map(o=>({...o,lojas:o.lojas.sort((a,b)=>b.v-a.v)})).sort((a,b)=>b.v-a.v)};
@@ -324,7 +362,7 @@ function evPerdasPane(){
   const linha=(o,i)=>{const p=pctAcima(o.real,o.teo);
     return `<div class="ev-ir"><span class="ev-irk">${i+1}</span><span class="ev-irn"><b>${esc(o.nome)}</b><small>${ft==='semficha'?`saíram ${evQ(o.real,o.u)}${o.teo?` · fichas explicam ${evQ(o.teo,o.u)}`:' · nenhuma ficha usa'}`:`ficha ${evQ(o.teo,o.u)} → real ${evQ(o.real,o.u)}${p!=null?` <span class="ev-var ${p>0?'up':'dn'}">${p>0?'+':'−'}${nf0.format(Math.abs(p))}%</span>`:''}${(()=>{const d=o.real-o.teo; if(!(Math.abs(d)>0)) return ''; const cu=o.v&&d?Math.abs(o.v/d):null; return ` · <b>${d>0?'perda de ':'faltou entrada de '}${evQ(Math.abs(d),o.u)}</b>${cu?` · R$ ${nf2.format(cu)} por ${esc(o.u||'un')}`:''}`})()}`}${sel?'':` · ${esc(o.grupo)}`}</small>
       ${multi?`<span class="ev-irl">${o.lojas.map(l=>`<i>${esc(lojaNome(l.id))} ${l.v>=1000?brlK(l.v).replace(' mil','k'):brl(l.v)}</i>`).join('')}</span>`:''}</span><span class="ev-irv">${brl(o.v)}</span>${evBar(o.v,mxI)}</div>`};
-  return `<div class="ev-seg mt">${Object.entries(EV_FT).map(([k,o])=>`<button class="${k===ft?'on':''}" data-ft="${k}">${o.t} <b>${brlK(sum(F.itens.filter(r=>r.tipo===k&&o.v(r)>0),o.v))}</b></button>`).join('')}<span class="small muted">${T.d}</span></div>
+  return `${evSegHtml(ft)}
   ${grupos.length?`<div class="ev-pg mt">
     <div class="ev-gl">${tile('','Todos os grupos',total,`${its.length&&!sel?its.length:sum(grupos,g=>g.n)} itens`,!sel)}${grupos.map(g=>tile(g.g,g.g,g.v,`${g.n} ${g.n>1?'itens':'item'}${ft==='falta'?(t=>t>0?` · +${nf0.format((sum(g.it,o=>o.real)-t)/t*100)}% acima da ficha`:'')(sum(g.it,o=>o.teo)):''}`,sel===g.g)).join('')}</div>
     <div class="ev-il"><div class="ev-ih"><b>Itens que mais perdem · ${esc(sel||'todos os grupos')}</b><span class="small muted">${its.length} itens · ${brl(sum(its,o=>o.v))}</span></div>
@@ -341,7 +379,7 @@ function evFaltasBind(onMes){
 }
 function evFaltasHtml(c,ids,M,onde,vendas){
   if(!P.gestor) return '';
-  const F=evFaltas(c,ids,M); EV._F={F,ids};
+  const F=evFaltas(c,ids,M); EV._F={F,ids,M};
   if(!F.lojas.length) return `<div class="card mt"><h3>Onde o estoque está sumindo <small>${esc(onde)}</small></h3><div class="empty">${F.semProd.length?`${esc(F.semProd.map(lojaNome).join(', '))} ainda não tem a saída de produtos do PDV, então não dá para comparar o consumo com as fichas.`:`Precisa do inventário do dia 1 e de uma contagem no fim do mês das lojas de ${esc(onde)}.`}</div></div>`;
   const vL=sum(F.lojas,l=>lojaStats(l.id,M).fat||0)||vendas, pv=v=>vL?` · ${evPct(v/vL*100)} da venda`:'';
   const disp=x=>x.teo?(x.real-x.teo)/x.teo*100:null, dTxt=v=>v==null?'—':`<span class="ev-var ${v>0?'up':'dn'}">${v>0?'+':'−'}${nf0.format(Math.abs(v))}%</span>`;
