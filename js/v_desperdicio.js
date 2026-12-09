@@ -66,7 +66,7 @@ async function renderDesperdicio(){
   if(vX1&&venda1&&venda&&vX/venda>vX1/venda1*1.3) add('warn','Desperdício subindo',`${pct(vX)} contra ${evPct(vX1/venda1*100)} em ${mesTxt(M1).toLowerCase()}.`);
   if(tipos[0]&&vX) add('warn',`Principal motivo: ${dpCap(tipos[0].t)} (${nf0.format(tipos[0].v/vX*100)}% do valor)`,`${brl(tipos[0].v)} em ${tipos[0].n} registros. ${/QUEIM|ERRO|PADR/.test(tipos[0].t)?'É falha de execução: treinar a praça e conferir tempo e temperatura.':/ESTRAG|VENC|VALID/.test(tipos[0].t)?'É compra ou produção acima do giro: ajustar o pedido e o padrão de produção do dia.':''}`);
   if(itens[0]&&itens[0].v) add('warn',`Item que mais desperdiça: ${itens[0].n}`,`${nf2.format(itens[0].q).replace(/,00$/,'')} ${itens[0].un} · ${brl(itens[0].v)} · ${[...itens[0].ls].join(', ')}.`);
-  if(sumiu!=null&&sumiu>vX*2&&sumiu>2000) add('bad','O que some do estoque é muito maior do que o lançado como perda',`Lançado como perda: ${brl(vX)}. Sumiu do estoque além das fichas: ${brl(sumiu)}. A diferença é perda sem registro (porcionamento, descarte não lançado ou desvio).`);
+  if(sumiu!=null&&sumiu>vX*2&&sumiu>2000) add('bad','A quebra de estoque é muito maior do que o lançado como perda',`Lançado como perda: ${brl(vX)}. Quebra de estoque (além das fichas): ${brl(sumiu)}. A diferença é perda sem registro (porcionamento, descarte não lançado ou desvio).`);
   const semReg=lojas.filter(l=>ids.includes(l.id)&&!X.some(x=>x.loja_id===l.id));
   if(semReg.length) add('info',`Sem perda lançada no mês: ${semReg.map(l=>l.nome).join(', ')}`,'Loja sem nenhum descarte lançado quase sempre é perda que não está sendo registrada.');
   if(susp.length) add('bad',`${susp.length} lançamento(s) de perda para conferir no EverLoja`,`Quantidade fora do normal, deixada fora da conta: ${susp.slice(0,4).map(x=>`${lojaNome(x.loja_id)} nº ${x.numero} (${fmtD(x.data).slice(0,5)}): ${x.descricao} ${nf2.format(x.q)} ${x.un}, daria ${brl(x.valorLancado)}`).join(' · ')}. Provável erro de digitação (ex.: gramas lançadas como quilos).`);
@@ -80,7 +80,7 @@ async function renderDesperdicio(){
     ${kp('Desperdício no mês',vX,'brl',`${esc(onde)} · ${regs} registro(s) · ${brl(vX/diasM)} por dia`,venda&&vX/venda>0.01?'bad':'')}
     ${kp('% da venda',venda?vX/venda*100:null,'pct1',`venda de ${brlK(venda)}${vX1&&venda1?` · ${mesTxt(M1).toLowerCase()}: ${evPct(vX1/venda1*100)}`:''}`,venda&&vX/venda>0.01?'bad':venda&&vX/venda>0.006?'warn':'')}
     ${kp(`${mesTxt(M1)}`,vX1,'brl',venda1?`${evPct(vX1/venda1*100)} da venda`:'')}
-    ${kp('Sumiu sem registro',sumiu,'brl',sumiu!=null?'estoque × fichas no mesmo mês, além do lançado · <b>toque para ver item a item</b>':'precisa de contagem no início e no fim do mês',sumiu>vX?'warn':'').replace('class="card kpi','data-dpsumiu="1" style="cursor:pointer" class="card kpi')}
+    ${kp('Quebra de estoque',sumiu,'brl',sumiu!=null?'estoque × fichas no mesmo mês, além do lançado · <b>toque para ver item a item</b>':'precisa de contagem no início e no fim do mês',sumiu>vX?'warn':'').replace('class="card kpi','data-dpsumiu="1" style="cursor:pointer" class="card kpi')}
   </div>
   ${an.length?`<div class="card mt"><h3>Leitura do desperdício</h3><div class="rs-an">${an.map(a=>`<div class="rs-ai ${a.n}"><b>${esc(a.t)}</b><p>${esc(a.x)}</p></div>`).join('')}</div></div>`:''}
   <div class="grid g2 mt">
