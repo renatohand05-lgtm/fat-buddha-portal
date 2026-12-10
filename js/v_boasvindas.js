@@ -17,7 +17,7 @@ function boasVindas(forcar){
     const t=k=>sum(L,x=>x[k]), vo=t('vo'), mo=t('mo'), vm=t('vm'), ma=t('ma'), mh=t('mh');
     const al=(typeof alertasVisiveis==='function'?alertasVisiveis():[]).filter(a=>!a.resolvido&&(!a.loja_id||ids.includes(a.loja_id)));
     const crit=al.filter(a=>a.nivel==='critico').length;
-    const h=new Date().getHours(), oi=h<12?'Bom dia':h<18?'Boa tarde':'Boa noite', nome=String((S.perfil&&S.perfil.nome)||'').trim().split(/\s+/)[0];
+    const h=new Date().getHours(), oi=h<12?'Bom dia':h<18?'Boa tarde':'Boa noite', nome=String((S.perfil&&S.perfil.nome)||'').trim().split(/\s+/)[0].toLowerCase().replace(/^\p{L}/u,c=>c.toUpperCase());
     const pc=v=>v==null?'—':nf1.format(v)+'%', onde=ids.length>1?'a rede':L[0].nome;
     const itens=[];
     if(vo) itens.push(['📈',`Ontem (${SEM[new Date(ontem+'T12:00').getDay()]}, ${fmtD(ontem).slice(0,5)}): ${brl(vo)}`,mo?`${pc(vo/mo*100)} da meta do dia (${brl(mo)})`+(ids.length>1?` · melhor: ${(L.filter(x=>x.po!=null).sort((a,b)=>b.po-a.po)[0]||{}).nome||'—'}`:''):'sem meta para o dia']);
