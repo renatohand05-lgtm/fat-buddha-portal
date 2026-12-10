@@ -5,7 +5,7 @@
    Desconhecido = null, nunca zero.
    ===================================================================== */
 let GD={sub:'ini',jan:'d7',de:'',ate:'',snap:null,carregado:false,itLoja:'',itOrd:'gmv',revLoja:''};
-const GD_SUBS=[['ini','Início'],['comp','Comparar lojas'],['vendas','Vendas e pedidos'],['funil','Funil e conversão'],['oper','Operação e entrega'],['aval','Avaliações'],['super','Super Restaurante'],
+const GD_SUBS=[['ini','Início'],['comp','Comparar lojas'],['vendas','Vendas e pedidos'],['funil','Funil e conversão'],['oper','Operação e entrega'],['aval','Avaliações'],['super','Super Restaurante'],['canc','Cancelamentos'],
   ['card','Cardápio'],['camp','Campanhas'],['fin','Financeiro'],['cli','Clientes e mercado'],['opp','Oportunidades'],['fontes','Fontes e importação']];
 const gdN=v=>typeof v==='number'&&isFinite(v);
 const gdSum=(a,f)=>{let t=0,n=0;a.forEach(x=>{const v=f(x);if(gdN(v)){t+=v;n++}});return n?t:null};
@@ -33,6 +33,7 @@ async function gdCarregar(force){
   try{const {data:rr}=await sb.from('rel_ruptura_itens').select('*').order('semana',{ascending:false}).limit(1000); GD.rupRel=rr||[]}catch(e){GD.rupRel=[]}
   try{const {data:cp}=await sb.from('ifood_campanhas').select('loja_id,periodo,fim,inicio,resumo,atualizado_em').order('fim',{ascending:false}).limit(600); GD.campHist=cp||[]}catch(e){GD.campHist=[]}
   try{const {data:fm}=await sb.from('ifood_financeiro_mes').select('loja_id,mes,dados,atualizado_em').order('mes',{ascending:false}).limit(600); GD.finHist=fm||[]}catch(e){GD.finHist=[]}
+  try{const [c1,c2]=await Promise.all([pagTudo(o=>sb.from('ifood_cancelamentos').select('loja_id,pedido,data_hora,data,turno,faixa,status,motivo,impactou_super,valor_cancelado,origem',o).order('data_hora',{ascending:true})),sb.from('ifood_canc_cobertura').select('*')]); GD.canc=c1||[]; GD.cancCob=(c2&&c2.data)||[]}catch(e){GD.canc=[];GD.cancCob=[]}
   try{const {data:su}=await sb.from('ifood_super').select('*').order('capturado_em',{ascending:false}).limit(500); GD.super=su||[]}catch(e){GD.super=[]}
   GD.carregado=true;
 }
@@ -210,7 +211,7 @@ function renderGD(){
   let corpo='';
   if(!GD.snap) corpo=gdVazio(`Nenhum arquivo do Toqan importado ainda. ${P.gestor?'Vá em <b>Fontes e importação</b> e envie o index.html do app Gestão de Delivery.':'Peça para um gestor importar o arquivo do Toqan.'}`);
   else if(!ids.length&&GD.sub!=='fontes') corpo=gdVazio('As lojas que você acompanha não estão no arquivo importado.');
-  if(GD.sub==='fontes'||(!corpo)) corpo=({ini:gdIni,comp:gdComp,vendas:gdVendas,funil:gdFunil,oper:gdOper,aval:gdAval,super:(i,w)=>typeof gdSuper==='function'?gdSuper(i,w):gdVazio('Recarregue a página.'),card:gdCard_,camp:gdCamp,fin:gdFin,cli:gdCli,opp:gdOpp,fontes:gdFontes})[GD.sub](ids,w);
+  if(GD.sub==='fontes'||(!corpo)) corpo=({ini:gdIni,comp:gdComp,vendas:gdVendas,funil:gdFunil,oper:gdOper,aval:gdAval,canc:(i,w)=>typeof gdCanc==='function'?gdCanc(i,w):gdVazio('Recarregue a página.'),super:(i,w)=>typeof gdSuper==='function'?gdSuper(i,w):gdVazio('Recarregue a página.'),card:gdCard_,camp:gdCamp,fin:gdFin,cli:gdCli,opp:gdOpp,fontes:gdFontes})[GD.sub](ids,w);
   root.innerHTML=topo+corpo; animateKpis(root);
   $$('#gdNav [data-s]').forEach(b=>b.onclick=()=>{GD.sub=b.dataset.s;renderGD()});
   $$('#gdJan [data-j]').forEach(b=>b.onclick=()=>{GD.jan=b.dataset.j;if(GD.jan==='per')gdPerJan();renderGD()});

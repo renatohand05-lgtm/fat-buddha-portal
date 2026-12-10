@@ -1751,3 +1751,29 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--gold);outline-offse
 .sr-regra{grid-column:1/-1;border-radius:18px;padding:14px 18px;background:rgba(255,255,255,.03);border:1px solid var(--line)}
 .sr-regra summary{cursor:pointer;font-weight:600;font-size:13px;color:var(--beige)}
 .sr-regra .sr-t{margin-top:8px}.sr-regra .sr-t td{font-size:13px}
+
+/* ===== Gestão de Delivery › Cancelamentos ===== */
+.cc-hero h2 small{font-size:15px;font-weight:600;color:var(--muted);margin-left:8px;letter-spacing:0}
+.sr-ic.cc{background:linear-gradient(145deg,#ff6a74,#b5172a)}
+.cc-ok{margin-top:14px;padding:12px 16px;border-radius:14px;background:rgba(63,197,142,.1);border:1px solid rgba(63,197,142,.3);color:#9ce8c6;font-size:13px}
+.cc-main{grid-template-columns:repeat(auto-fill,minmax(430px,1fr))}
+.cc-wide{grid-column:1/-1}
+.cc-stack{display:flex;height:14px;border-radius:9px;overflow:hidden;gap:2px;margin:12px 0 10px;background:rgba(255,255,255,.05)}
+.cc-stack i{display:block;height:100%}
+.cc-leg{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:12.5px;color:var(--muted)}
+.cc-leg span{display:inline-flex;align-items:center;gap:6px}.cc-leg b{color:var(--text)}.cc-leg small{color:var(--dim)}
+.cc-leg em{width:9px;height:9px;border-radius:3px;display:inline-block}
+.o-cliente{background:#8a7c72}.o-logistica{background:#4f9cf0}.o-loja{background:#ff5c68}.o-ifood{background:#b98cf0}.o-outros{background:#555}
+.cc-sep{height:1px;background:var(--line);margin:16px 0 14px}
+.cc-big{font-size:34px;font-weight:800;letter-spacing:-.03em;margin:8px 0 0}.cc-big small{font-size:12.5px;font-weight:500;color:var(--muted);letter-spacing:0;margin-left:8px}
+.cc-top{padding:12px 14px;border-radius:14px;background:rgba(229,48,63,.08);border:1px solid rgba(255,92,104,.3);margin-bottom:12px}
+.cc-top small{display:block;font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--red2);font-weight:700}
+.cc-top b{display:block;font-size:16px;margin:3px 0 2px}.cc-top span{font-size:12px;color:var(--muted)}
+.cc-mot{display:flex;flex-direction:column;gap:9px}
+.cc-mr{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) 34px;gap:10px;align-items:center}
+.cc-ml span{display:block;font-size:12.5px;line-height:1.25}.cc-ml small{display:block;font-size:11px;color:var(--dim)}
+.cc-mb{height:8px;border-radius:9px;background:rgba(255,255,255,.06);overflow:hidden}.cc-mb i{display:block;height:100%;border-radius:9px}
+.cc-mr>b{text-align:right;font-variant-numeric:tabular-nums}
+.cc-hm th{text-align:center}.cc-hm td{text-align:center;padding:6px 4px}.cc-hm td.sr-k{text-align:left}
+.cc-cell{display:inline-grid;place-items:center;min-width:34px;height:28px;border-radius:8px;font-weight:700;font-size:12.5px}
+.cc-ult{font-size:12px;padding:8px 0;border-bottom:1px solid rgba(255,236,220,.06);color:var(--muted)}.cc-ult b{color:var(--text)}.cc-ult span{color:var(--beige)}.cc-ult em{font-style:normal;color:var(--red2);margin-left:4px}
