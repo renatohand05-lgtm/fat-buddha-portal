@@ -95,6 +95,48 @@ F.logistica=async function(ids=Object.keys(NOMES)){
   try{ if(orig&&lojaAtual()!==orig) await trocar(orig) }catch(e){}
   return out;
 };
+/* histórico da logística dia a dia: o iFood deixa escolher datas dos últimos ~60 dias (Personalizado, um dia por vez).
+   FBDel.logHist(['brooklyn',...], 'AAAA-MM-DD', 'AAAA-MM-DD') → guarda em localStorage 'fblog' (retoma de onde parou) e em FBDel.hist;
+   FBDel.botaoLog() → botão "Enviar ao Portal Fat Buddha" com a logística (grava via ifood_logistica_importar). */
+const MES_EN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const rotDia=d=>{const [y,m,dd]=d.split('-');return `${MES_EN[+m-1]} ${dd} ${y}`};
+async function abrirPeriodo(){const lab=[...document.querySelectorAll('label')].find(l=>l.innerText.trim()==='Período');const bt=lab&&lab.parentElement.parentElement.querySelector('[aria-label="Abrir lista de opções"]');if(!bt)throw new Error('filtro Período não encontrado');bt.click();await sl(700)}
+async function periodoDia(d){
+  await abrirPeriodo(); const op=[...document.querySelectorAll('[role=option]')].find(o=>o.innerText.trim()==='Personalizado'); if(!op) throw new Error('opção Personalizado não encontrada'); op.click(); await sl(900);
+  const alvo=d.slice(0,7);
+  for(let k=0;k<6;k++){const c=[...document.querySelectorAll('.DayPicker-Day[aria-label]')].find(x=>!/outside/.test(x.className)); if(!c) throw new Error('calendário não abriu');
+    const [mm,,yy]=c.getAttribute('aria-label').slice(4).split(' '), cur=yy+'-'+String(MES_EN.indexOf(mm)+1).padStart(2,'0'); if(cur===alvo) break;
+    document.querySelector(cur>alvo?'[aria-label="Mês anterior"]':'[aria-label="Próximo mês"]').click(); await sl(350)}
+  const dia=()=>[...document.querySelectorAll('.DayPicker-Day')].find(x=>(x.getAttribute('aria-label')||'').endsWith(rotDia(d))&&!/outside/.test(x.className));
+  let el=dia(); if(!el||el.getAttribute('aria-disabled')==='true') throw new Error(d+' fora do período que o iFood deixa escolher');
+  el.click(); await sl(300); el=dia(); if(el) el.click(); await sl(400);
+  const ex=[...document.querySelectorAll('button')].find(b=>/^Exportar$/.test(b.innerText.trim())), todos=[...document.querySelectorAll('button')], ap=ex?todos[todos.indexOf(ex)-1]:null;
+  const antes=resumo(); if(ap) ap.click(); for(let i=0;i<10;i++){await sl(400); if(resumo()!==antes) break} await sl(1800);
+}
+F.hist=(()=>{try{return JSON.parse(localStorage.getItem('fblog')||'{}')}catch(e){return {}}})();
+F.logHist=async function(ids,de,ate){
+  F.histLog=[]; F.parar=false; const orig=lojaAtual();
+  for(const l of ids){ if(F.parar) break;
+    try{ await trocar(NOMES[l]); await irLog() }catch(e){F.histLog.push(l+': erro '+e.message);continue}
+    for(let d=de;d<=ate&&!F.parar;d=new Date(Date.parse(d+'T12:00:00Z')+864e5).toISOString().slice(0,10)){
+      const k=l+'|'+d; if(F.hist[k]!==undefined) continue;
+      try{ F.estado='logística '+l+' '+d; await periodoDia(d); const r=lerResumo(); F.hist[k]=(!r.ent&&!r.prep)?null:{l,d,...r};
+        localStorage.setItem('fblog',JSON.stringify(F.hist)) }catch(e){F.histLog.push(k+': '+e.message)} }
+    F.histLog.push(l+': ok') }
+  try{ if(orig&&lojaAtual()!==orig) await trocar(orig) }catch(e){}
+  F.estado='histórico pronto'; return Object.values(F.hist).filter(Boolean).length;
+};
+F.botaoLog=function(){
+  const dias=Object.values(F.hist).filter(Boolean); let b=document.getElementById('fbLogEnviar'); if(b) b.remove();
+  b=document.createElement('button'); b.id='fbLogEnviar'; b.textContent='Enviar ao Portal Fat Buddha';
+  b.style.cssText='position:fixed;right:20px;bottom:20px;z-index:2147483647;padding:14px 18px;background:#e5303f;color:#fff;border:0;border-radius:10px;font:600 15px sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.3);cursor:pointer';
+  b.onclick=()=>{ const w=window.open(PORTAL+'/?t='+Date.now()+'#ponte','fbponte'); b.textContent='Abrindo o portal…';
+    const h=e=>{ if(e.origin!==PORTAL) return;
+      if(e.data&&e.data.tipo==='fb-pronto'){ w.postMessage({tipo:'fb-importar',fonte:'ifood_log',p:{dias}},PORTAL); b.textContent='Gravando no portal…' }
+      if(e.data&&e.data.tipo==='fb-resultado'){ F.resultadoLog=e.data; b.textContent=e.data.ok?'Gravado ✓':'Erro: '+e.data.erro; window.removeEventListener('message',h) } };
+    window.addEventListener('message',h) };
+  document.body.appendChild(b); return dias.length+' dias prontos';
+};
 F.botao=function(){
   let b=document.getElementById('fbDelEnviar'); if(b) b.remove();
   b=document.createElement('button'); b.id='fbDelEnviar'; b.textContent='Enviar ao Portal Fat Buddha';
