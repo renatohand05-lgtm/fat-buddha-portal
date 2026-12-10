@@ -118,9 +118,10 @@ async function entrar(){
   let atualizar=null;
   if(cache&&cache.db){Object.assign(S.db,cache.db); indexar(); atualizar=load().then(()=>{CACHE={}; const f=document.activeElement, digitando=f&&/INPUT|SELECT|TEXTAREA/.test(f.tagName)&&f.closest('main,#app'); if(!digitando&&RENDER[S.tab]){const y=scrollY; Promise.resolve(RENDER[S.tab]()).then(()=>scrollTo(0,y)).catch(()=>{})} try{pintarSino()}catch(e){}}).catch(e=>console.warn(e))}
   else await load();
-  $('#login').classList.add('hidden'); $('#app').classList.remove('hidden');
+  $('#login').classList.add('hidden'); $('#app').classList.remove('hidden'); if(typeof splashSai==='function') splashSai();
   const nome=pf.nome||user.email;
-  $('#userBox').innerHTML=`<div class="av">${esc(nome.trim()[0]||'?').toUpperCase()}</div><div><b>${esc(nome)}</b><span>${PAPEL_TXT[pf.papel]}</span></div><button id="btnSair" title="Sair">Sair</button>`;
+  $('#userBox').innerHTML=`<div class="av" title="Ver o resumo do dia" style="cursor:pointer" data-bvabrir="1">${esc(nome.trim()[0]||'?').toUpperCase()}</div><div><b>${esc(nome)}</b><span>${PAPEL_TXT[pf.papel]}</span></div><button id="btnSair" title="Sair">Sair</button>`;
+  {const av=$('#userBox [data-bvabrir]'); if(av) av.onclick=()=>typeof boasVindas==='function'&&boasVindas(true)}
   $('#btnSair').onclick=async()=>{await cacheLimpar();await sb.auth.signOut();location.hash='';location.reload()};
   // abre no mês atual se ele já tem venda (dia a dia ou acumulado do caixa); senão, no último mês com venda
   {const mv=(S.db.vendas_diarias||[]).map(r=>ymOf(r.data)).concat((S.db.vendas_hora_mes||[]).map(r=>r.mes));
@@ -130,6 +131,8 @@ async function entrar(){
   aplicarDemo();
   const start=(location.hash||'').slice(1); go(TITLES[start]?start:(P.papel==='gerente'?'loja':['regional','admin','consultor'].includes(P.papel)?'painel':abasPermitidas()[0]));
   setInterval(async()=>{await load(['alertas','alertas_lidos']);pintarSino()},5*60*1000);
+  // mensagem de boas-vindas (uma vez por dia): espera os dados novos quando abriu pela cópia local
+  if(typeof boasVindas==='function') Promise.resolve(atualizar).then(()=>setTimeout(()=>boasVindas(),600)).catch(()=>{});
   // gestão: já deixa os dados do CMV (compras, contagens, central, saídas) carregando em segundo plano e fecha as semanas novas
   // (só depois que a tela abriu e os dados novos chegaram, para não disputar com a primeira carga)
   const depois=fn=>Promise.resolve(atualizar).then(()=>new Promise(r=>(window.requestIdleCallback||setTimeout)(r,{timeout:3000}))).then(fn);
@@ -138,6 +141,7 @@ async function entrar(){
   if(P.gestor&&typeof mnCarregar==='function') depois(()=>mnCarregar()).catch(()=>{});
 }
 async function mostrarLogin(modo){
+  if(typeof splashSai==='function') splashSai();
   $('#app').classList.add('hidden'); $('#login').classList.remove('hidden');
   $('#fLogin').classList.toggle('hidden',modo==='espera'); $('#lgEspera').classList.toggle('hidden',modo!=='espera'); $('#fPrimeiro').classList.add('hidden');
   if(modo!=='espera'){const {data}=await sb.rpc('existe_admin'); if(data===false){$('#fLogin').classList.add('hidden');$('#fPrimeiro').classList.remove('hidden')}}

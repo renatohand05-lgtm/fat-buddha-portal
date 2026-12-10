@@ -157,7 +157,11 @@ const TABLES = {
   rel_semanas:{order:'semana'}, rel_kpis:{order:'semana',ord2:['grupo','indicador','loja']}, rel_ruptura_itens:{}, log_operacoes:{order:'data'}, rel_vendas_dia:{order:'data',ord2:['loja_id','fonte']}, clima_cache:{}, mydash_mes:{order:'mes'},
   rh_destaques:{order:'mes'}, rh_vagas_rh:{order:'ordem'}, rh_recrutamento:{order:'semana'}
 };
-function busy(on){const l=$('#loading');if(on){l.classList.add('on');l.style.width='70%'}else{l.style.width='100%';setTimeout(()=>{l.classList.remove('on');l.style.width='0'},300)}}
+// carga demorada: além da barra no topo, o logo girando no canto (aparece só se passar de 0,4 s)
+let BUSYN=0, BUSYT=null;
+function busy(on){const l=$('#loading'), mi=document.getElementById('fbMini');
+  if(on){BUSYN++; clearTimeout(busy.w); busy.w=setTimeout(()=>{if(BUSYN){BUSYN=1;busy(false)}},30000); l.classList.add('on');l.style.width='70%'; if(mi&&!BUSYT) BUSYT=setTimeout(()=>{if(BUSYN>0)mi.classList.add('on')},400)}
+  else{BUSYN=Math.max(0,BUSYN-1); if(BUSYN) return; l.style.width='100%';setTimeout(()=>{l.classList.remove('on');l.style.width='0'},300); clearTimeout(BUSYT); BUSYT=null; if(mi) mi.classList.remove('on')}}
 // lê a tabela inteira em páginas de 1000 linhas: a primeira traz o total e as demais vão todas ao mesmo tempo
 async function pagTudo(mk,page=1000){
   // primeira página sem contar a tabela; só conta quando ela vem cheia

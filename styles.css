@@ -1644,3 +1644,36 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--gold);outline-offse
 .dp-k{grid-template-columns:repeat(4,minmax(0,1fr))}@media(max-width:900px){.dp-k{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 .ev-qp span{white-space:nowrap}
+
+/* ===== carregamento: logo com anel girando (padrão Gestão no Foco) ===== */
+.fb-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.fb-splash{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:#120b0c;animation:fbsp-in .35s ease-out both;transition:opacity .35s ease}
+.fb-splash.sai{opacity:0;pointer-events:none}
+.fb-splash::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 35%,rgba(5,3,4,.6) 100%);pointer-events:none}
+.fb-sp-glow{position:absolute;left:50%;top:50%;width:min(28rem,70vw);height:min(28rem,70vw);transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle,rgba(229,48,63,.22),rgba(242,179,61,.06) 45%,transparent 68%)}
+.fb-sp-wrap{position:relative;display:flex;align-items:center;justify-content:center;z-index:1}
+.fb-sp-mark{position:relative;z-index:1;width:clamp(4rem,9vw,7rem);height:clamp(4rem,9vw,7rem);object-fit:contain;border-radius:50%;filter:drop-shadow(0 8px 28px rgba(0,0,0,.5));animation:fbsp-mark .45s ease-out both,fbsp-pulse 1.7s ease-in-out .45s infinite;user-select:none}
+.fb-sp-halo{position:absolute;inset:-18%;border-radius:50%;background:conic-gradient(from 0deg,transparent 0deg,rgba(242,179,61,.28) 40deg,transparent 90deg,transparent 360deg);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 2px),#000 calc(100% - 1px));mask:radial-gradient(farthest-side,transparent calc(100% - 2px),#000 calc(100% - 1px));animation:fbsp-spin 8s linear infinite;opacity:.75}
+.fb-sp-ring{position:absolute;inset:-22%;border-radius:50%;border:3px solid transparent;border-top-color:var(--red);border-right-color:rgba(242,179,61,.6);animation:fbsp-spin .85s cubic-bezier(.55,.05,.45,.95) infinite;will-change:transform}
+.fb-mini{position:fixed;right:18px;bottom:18px;width:38px;height:38px;z-index:70;display:flex;align-items:center;justify-content:center;opacity:0;transform:scale(.8);transition:opacity .25s,transform .25s;pointer-events:none}
+.fb-mini.on{opacity:1;transform:none}
+.fb-mini img{width:26px;height:26px;border-radius:50%;animation:fbsp-pulse 1.7s ease-in-out infinite}
+.fb-mini .fb-sp-ring{inset:0;border-width:2px}
+@keyframes fbsp-in{from{opacity:0}to{opacity:1}}
+@keyframes fbsp-mark{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:scale(1)}}
+@keyframes fbsp-pulse{0%,100%{filter:brightness(1) drop-shadow(0 8px 28px rgba(0,0,0,.5));opacity:1}50%{filter:brightness(1.1) drop-shadow(0 8px 28px rgba(0,0,0,.5));opacity:.92}}
+@keyframes fbsp-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.fb-sp-halo{animation:none;opacity:.35}.fb-sp-ring{animation-duration:2.2s}.fb-sp-mark{animation:fbsp-mark .25s ease-out both}}
+/* ===== mensagem de boas-vindas ===== */
+.fb-bv{position:fixed;inset:0;z-index:95;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(8,5,6,.55);backdrop-filter:blur(6px);animation:fbsp-in .3s ease-out both}
+.fb-bv .card{width:min(560px,100%);max-height:88vh;overflow:auto;animation:fbbv-up .35s ease-out both}
+.fb-bv h2{margin:0 0 2px;font-size:22px}
+.fb-bv .sub{opacity:.7;font-size:13px;margin-bottom:14px}
+.fb-bv ul{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.fb-bv li{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.045)}
+.fb-bv li i{font-style:normal;font-size:18px;line-height:1.2}
+.fb-bv li b{display:block}
+.fb-bv li span{opacity:.78;font-size:13px}
+.fb-bv .dica{margin-top:12px;padding:12px;border-radius:12px;border:1px solid rgba(242,179,61,.35);background:rgba(242,179,61,.08)}
+.fb-bv .acoes{display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap}
+@keyframes fbbv-up{from{opacity:0;transform:translateY(14px) scale(.99)}to{opacity:1;transform:none}}
