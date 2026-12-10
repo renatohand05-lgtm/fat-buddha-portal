@@ -40,8 +40,59 @@ F.coletar=async function(){
   // o iFood só consolida o dia anterior ao longo da manhã: se o último dia vier zerado, as janelas ainda não fecharam
   const ult=Object.values(lojas).flatMap(o=>o.daily||[]).filter(d=>d.date===ate).reduce((t,d)=>t+d.orders,0);
   if(!W){F.estado='erro: nenhuma loja lida';return null}
-  if(!ult){F.estado='iFood ainda não consolidou '+ate;F.pacote=null;return null}
-  F.pacote={fonte:'delivery_upd',data_ate:ate,windows:W,lojas}; F.estado='pronto: '+Object.keys(lojas).length+' lojas até '+ate; return F.pacote;
+  // dia com as lojas fechadas (confraternização, Natal, Ano-Novo) vem zerado mesmo consolidado: não trava a leitura
+  const FECH=window.FB_FECHADOS||F.fechados;
+  if(!ult&&!FECH.includes(ate)){F.estado='iFood ainda não consolidou '+ate;F.pacote=null;return null}
+  F.pacote={fonte:'delivery_upd',data_ate:ate,windows:W,lojas};
+  // logística do dia anterior (Desempenho › Logística, período "Ontem"), loja a loja
+  if(F.comLogistica!==false){ try{ F.estado='lendo a logística'; const dl=await F.logistica(); if(dl.length) F.pacote.logistica={dias:dl} }catch(e){ F.logErro=e.message } }
+  F.estado='pronto: '+Object.keys(lojas).length+' lojas até '+ate+(F.pacote.logistica?' · logística de '+F.pacote.logistica.dias.length+' loja(s)':''); return F.pacote;
+};
+F.fechados=['2026-12-08','2026-12-24','2026-12-25','2026-12-31'];
+const NOMES={brooklyn:'Fat Buddha - Brooklin',perdizes:'Fat Buddha - Perdizes',vilamariana:'Fat Buddha Vila Mariana',tatuape:'Fat Buddha - Tatuapé',butanta:'Fat Buddha - Butantã'};
+const lojaAtual=()=>{const b=[...document.querySelectorAll('button')].find(x=>/^Fat Buddha/.test(x.innerText.trim()));return b?b.innerText.trim():''};
+const ontemSP=()=>new Date(Date.now()-3*3600e3-864e5).toISOString().slice(0,10);
+async function trocar(nome){
+  if(lojaAtual()===nome) return;
+  [...document.querySelectorAll('button')].find(b=>/^Fat Buddha/.test(b.innerText.trim())).click(); await sl(1500);
+  const tl=[...document.querySelectorAll('button,a,li,div,span')].filter(e=>e.innerText&&e.innerText.trim()==='Trocar loja').pop(); if(tl) tl.click(); await sl(3000);
+  const acha=()=>[...document.querySelectorAll('*')].filter(e=>e.children.length===0&&e.innerText&&e.innerText.trim()===nome).pop();
+  let el=acha(); for(let i=0;i<8&&!el;i++){ document.querySelectorAll('*').forEach(x=>{if(x.scrollHeight>x.clientHeight+20&&getComputedStyle(x).overflowY!=='visible') x.scrollTop+=400}); await sl(600); el=acha() }
+  if(!el) throw new Error('loja '+nome+' não encontrada'); el.scrollIntoView({block:'center'}); await sl(300); el.click();
+  for(let i=0;i<20&&lojaAtual()!==nome;i++) await sl(700); await sl(5000);
+  if(lojaAtual()!==nome) throw new Error('não trocou para '+nome);
+}
+async function irLog(){
+  if(location.pathname!=='/performance-v2/logistic'){history.pushState({},'','/performance-v2/logistic');dispatchEvent(new PopStateEvent('popstate',{state:{}}))}
+  for(let i=0;i<50&&!document.body.innerText.includes('Resumo logístico');i++) await sl(500); await sl(1500);
+  if(!document.body.innerText.includes('Resumo logístico')) throw new Error('tela de Logística não abriu');
+}
+const resumo=()=>{const t=document.body.innerText, i=t.indexOf('Resumo logístico'); return i<0?'':t.slice(i,i+900)};
+async function periodoOntem(){
+  const perto=(el,txt)=>{let p=el;for(let k=0;k<5&&p;k++){p=p.parentElement;if(p&&p.innerText&&p.innerText.includes(txt))return p}return null};
+  const bts=[...document.querySelectorAll('button')].filter(b=>/Abrir lista/i.test(b.getAttribute('aria-label')||b.title||''));
+  const bt=bts.find(b=>{const c=perto(b,'Período');return c&&!c.innerText.includes('Raio de entrega')})||bts[1];
+  if(!bt) throw new Error('filtro Período não encontrado'); bt.click(); await sl(800);
+  const op=[...document.querySelectorAll('[role=option]')].find(o=>o.innerText.trim()==='Ontem'); if(!op) throw new Error('opção Ontem não encontrada'); op.click(); await sl(600);
+  const ex=[...document.querySelectorAll('button')].find(b=>/^Exportar$/.test(b.innerText.trim())), todos=[...document.querySelectorAll('button')], ap=ex?todos[todos.indexOf(ex)-1]:null;
+  const antes=resumo(); if(ap&&!ap.innerText.trim()) ap.click();
+  for(let i=0;i<24;i++){await sl(500); if(resumo()!==antes) break} await sl(2500);
+}
+function lerResumo(){
+  const s=resumo().split('\n').map(x=>x.trim()).filter(Boolean), mn=x=>{const m=String(x||'').match(/^([+-]?\d+)\s*min$/);return m?+m[1]:null};
+  const v=lbl=>{const i=s.indexOf(lbl);if(i<0)return [null,null];const a=mn(s[i+1]),d=mn(s[i+2]);return [a,d]};
+  const [ent,dEnt]=v('Tempo médio real de entrega'), [prep,dPrep]=v('Tempo médio de preparo do pedido'), [canc]=v('Pedidos cancelados por atraso');
+  const [aloc]=v('iFood alocou o entregador'), [ateL]=v('Entregador foi à caminho da loja'), [esp]=v('Entregador esperou na loja'), [ateC]=v('Entregador foi ao cliente');
+  return {ent,prom:ent!=null?ent-(dEnt||0):null,prep,cfg:prep!=null?prep-(dPrep||0):null,canc,aloc,ate_loja:ateL,esp,ate_cli:ateC};
+}
+F.logistica=async function(ids=Object.keys(NOMES)){
+  const d=ontemSP(), orig=lojaAtual(), out=[]; F.logLog=[];
+  for(const l of ids){ try{ await trocar(NOMES[l]); await irLog(); await periodoOntem(); const r=lerResumo();
+      if(!r.ent&&!r.prep){F.logLog.push(l+': '+d+' ainda sem logística no iFood');continue}
+      out.push({l,d,...r}); F.logLog.push(l+': entrega '+r.ent+' min · preparo '+r.prep+' min');
+    }catch(e){F.logLog.push(l+': erro '+e.message)} }
+  try{ if(orig&&lojaAtual()!==orig) await trocar(orig) }catch(e){}
+  return out;
 };
 F.botao=function(){
   let b=document.getElementById('fbDelEnviar'); if(b) b.remove();

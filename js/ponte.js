@@ -66,7 +66,9 @@
       if(p.perdas_docs&&p.perdas_docs.length){let n=0; for(let i=0;i<p.perdas_docs.length;i+=150){const {data,error}=await sb.rpc('everloja_perdas_itens_importar',{p:{docs:p.perdas_docs.slice(i,i+150)}}); if(error) throw new Error(error.message); n+=(data&&data.itens)||0} out={...out,itens_perdas:n}}
       return out}
     if(fonte==='cardapio'){const {data,error}=await sb.rpc('cardapio_importar',{p}); if(error) throw new Error(error.message); return data}
-    if(fonte==='delivery_upd'){const {data,error}=await sb.rpc('delivery_atualizar',{p}); if(error) throw new Error(error.message); return data}
+    if(fonte==='delivery_upd'){const lg=p.logistica; delete p.logistica; const {data,error}=await sb.rpc('delivery_atualizar',{p}); if(error) throw new Error(error.message);
+      if(lg){const r2=await sb.rpc('ifood_logistica_importar',{p:lg}); if(r2.error) throw new Error(r2.error.message); return {...(data||{}),logistica:r2.data}} return data}
+    if(fonte==='ifood_log'){const {data,error}=await sb.rpc('ifood_logistica_importar',{p}); if(error) throw new Error(error.message); return data}
     throw new Error('fonte desconhecida');
   }
   window.addEventListener('message',async e=>{

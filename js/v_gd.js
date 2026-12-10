@@ -175,7 +175,8 @@ function gdSerie(ids){
 
 /* logística diária lida direto do Portal do Parceiro (ifood_diario, Entrega Parceira) */
 function gdLog(ids,dias,iniP,fimP){
-  const rs=(S.db.ifood_diario||[]).filter(r=>ids.includes(r.loja_id)&&!r.demo&&+r.pedidos_entrega>0&&r.entrega_min!=null);
+  // peso: pedidos da Entrega Parceira; sem ele (logística lida do resumo do dia), os pedidos do dia
+  const rs=(S.db.ifood_diario||[]).filter(r=>ids.includes(r.loja_id)&&!r.demo&&r.entrega_min!=null&&(+r.pedidos_entrega>0||+r.pedidos>0)).map(r=>+r.pedidos_entrega>0?r:{...r,pedidos_entrega:+r.pedidos});
   if(!rs.length) return {fim:null,ini:null,por:{},serie:[]};
   const fim=fimP||rs.reduce((a,r)=>r.data>a?r.data:a,''), ini=iniP||addDia(fim,-(dias-1)), dentro=rs.filter(r=>r.data>=ini&&r.data<=fim);
   const ag=g=>{const n=gdSum(g,r=>+r.pedidos_entrega);if(!n)return null;const w=f=>{const v=g.filter(r=>r[f]!=null);const nn=gdSum(v,r=>+r.pedidos_entrega);return nn?gdSum(v,r=>r[f]*r.pedidos_entrega)/nn:null};
@@ -276,9 +277,13 @@ function gdComp(ids,w){
   const LGc=gdLogW(ids,w);
   const rows=ids.map(id=>{const c=gdCmp([id],w), L=gdL(id), f=(L.funnel||[])[0], av=(L.availability||[])[0], lg=L.logistics||[], ped=gdSum(lg,x=>x.orders);
     const late=ped?gdSum(lg,x=>gdN(x.lateRate)?x.lateRate*x.orders:null)/ped:null, prep=ped?gdSum(lg,x=>gdN(x.prepMin)?x.prepMin*x.orders:null)/ped:null, ent=ped?gdSum(lg,x=>gdN(x.deliveryMin)?x.deliveryMin*x.orders:null)/ped:null;
-    const lgr=LGc.por[id]; return {id,c,s:gdSemaforo(id,w,als),conv:f?gdDiv(f.orders,f.visits):null,av:av?av.pct:null,late,prep:lgr?lgr.prep:prep,ent:lgr?lgr.ent:ent,custo:lgr?lgr.custoMed:null,paus:((L.catalog||[])[0]||{}).paused}});
+    const lgr=LGc.por[id], per=w==='per';
+    // período escolhido: só a logística dia a dia daquele período (o resumo de 30 dias do snapshot não vale para ele)
+    return {id,c,s:gdSemaforo(id,w,als),conv:f?gdDiv(f.orders,f.visits):null,av:av?av.pct:null,late:per?(lgr&&lgr.atr!=null&&lgr.n?lgr.atr/lgr.n:null):late,prep:lgr?lgr.prep:per?null:prep,ent:lgr?lgr.ent:per?null:ent,custo:lgr?lgr.custoMed:null,paus:((L.catalog||[])[0]||{}).paused}});
   const cel=(v,ok,warn,inv,txt)=>!gdN(v)?'—':poCel(txt,inv?(v<=ok?'ok':v<=warn?'warn':'bad'):(v>=ok?'ok':v>=warn?'warn':'bad'));
-  return `<div class="card"><h3>Comparar lojas <small>${gdJn(w)} · conversão, disponibilidade e logística em 30 dias</small></h3>${gdTab(
+  const ultLog=(S.db.ifood_diario||[]).filter(r=>ids.includes(r.loja_id)&&!r.demo&&r.entrega_min!=null).reduce((m,r)=>r.data>m?r.data:m,''), ultFat=(S.db.ifood_diario||[]).filter(r=>ids.includes(r.loja_id)&&!r.demo&&r.faturamento!=null).reduce((m,r)=>r.data>m?r.data:m,'');
+  const fimJ=w==='per'?gdPerJan().per.end:null, aviso=fimJ&&((ultLog&&fimJ>ultLog)||(ultFat&&fimJ>ultFat))?`<p class="small muted" style="margin:-4px 0 10px">O iFood só publica o dia anterior no fim da manhã. Neste momento a logística vai até <b>${ultLog?fmtD(ultLog):'—'}</b> e as vendas e cancelamentos do iFood até <b>${ultFat?fmtD(ultFat):'—'}</b>; os dias depois disso aparecem com "—" até a próxima leitura (11h e 14h).</p>`:'';
+  return `<div class="card"><h3>Comparar lojas <small>${gdJn(w)} · conversão, disponibilidade e logística em 30 dias</small></h3>${aviso}${gdTab(
     [['Loja'],['Score','num'],['Faturamento','num'],['Δ','num'],['Pedidos','num'],['Ticket','num'],['Cancelamento','num'],['Nota','num'],['Conversão','num'],['Aberta','num'],['Preparo','num'],['Entrega','num'],['Atraso','num'],['Custo/entrega','num'],['Itens pausados','num']],
     rows.map(r=>`<tr><td><i class="gd-dot ${r.s.lv}"></i> <b>${esc(lojaNome(r.id))}</b></td><td class="num">${r.s.score??'—'}</td><td class="num">${brl(r.c.cur.gmv)}</td><td class="num">${gdDelta(r.c.delta.gmv)}</td><td class="num">${gdInt(r.c.cur.orders)}</td><td class="num">${gdBRL(r.c.cur.ticket)}</td>
       <td class="num">${cel(r.c.cur.cancelRate,0.02,0.04,true,gdPct(r.c.cur.cancelRate))}</td><td class="num">${cel(r.c.cur.rating,4.75,4.6,false,gdN(r.c.cur.rating)?nf2.format(r.c.cur.rating):'')}</td><td class="num">${gdPct(r.conv)}</td>
