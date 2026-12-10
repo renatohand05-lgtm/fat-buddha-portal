@@ -115,8 +115,7 @@ const premiumFx={id:'premiumFx',
   },
   beforeDatasetDraw(chart,args){
     const ds=chart.data.datasets[args.index], t=ds.type||chart.config.type;
-    if(document.body.classList.contains('lite')) return;
-    const c=chart.ctx;
+    const c=chart.ctx; // volume e sombra valem também no modo leve (custo só no desenho do gráfico)
     if(t==='line'){c.save(); c.shadowColor=_rgba(typeof ds.borderColor==='string'?ds.borderColor:'#e5303f',.55); c.shadowBlur=14; c.shadowOffsetY=4; ds._sh=1}
     else if(t==='bar'||t==='doughnut'||t==='pie'){c.save(); c.shadowColor='rgba(0,0,0,.5)'; c.shadowBlur=t==='bar'?10:18; c.shadowOffsetY=t==='bar'?5:8; ds._sh=1}
   },
