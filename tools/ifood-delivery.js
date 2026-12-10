@@ -49,11 +49,11 @@ F.coletar=async function(){
   if(F.comLogistica!==false){ try{ F.estado='lendo a logística'; const dl=await F.logistica(); if(dl.length) F.pacote.logistica={dias:dl} }catch(e){ F.logErro=e.message } }
   F.estado='pronto: '+Object.keys(lojas).length+' lojas até '+ate+(F.pacote.logistica?' · logística de '+F.pacote.logistica.dias.length+' loja(s)':''); return F.pacote;
 };
-/* dia a dia dos últimos 30 dias (pedidos, venda, cancelados e avaliações do iFood) para completar o ifood_diario */
+/* dia a dia dos últimos 7 dias (o iFood agrupa por semana em 30 dias) (pedidos, venda, cancelados e avaliações do iFood) para completar o ifood_diario */
 F.diario30=async function(){
   const out=[];
   for(const [l,id] of Object.entries(LOJAS)){
-    const B='https://portal-api.ifood.com.br/next-web-bff/merchants/'+id+'/performance/', q='?period=LAST_30_DAYS&platform=IFOOD';
+    const B='https://portal-api.ifood.com.br/next-web-bff/merchants/'+id+'/performance/', q='?period=LAST_7_DAYS&platform=IFOOD'; // 30 dias vem por semana: dia a dia só nos 7 dias
     const [s,c]=await Promise.all([G(B+'sales'+q),G(B+'operation/cancellation'+q+'&includePartial=true')]); if(!s.periods) continue;
     const g=async t=>(await G(B+'sales/report'+q+'&type='+t)).report||[]; const [rn,rv]=await Promise.all([g('TOTAL_SALES'),g('TOTAL_AMOUNT')]);
     const cd=Object.fromEntries((c.report||[]).map(x=>[x.currentStartAtDate,x.currentValue]));
