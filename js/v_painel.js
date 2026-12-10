@@ -486,8 +486,8 @@ function poTabelaHtml(L,mes){
     <td class="num po-gs"><b>${brlK(x.real)}</b></td><td class="num muted">${brlK(x.metaAte)}</td><td class="num">${x.pMtd!=null?poCel(poVar(x.pMtd-100),poSt(x.pMtd)):'—'}</td>
     <td class="num po-gs">${brlK(x.proj)}</td><td class="num muted">${brlK(x.meta)}</td><td class="num">${x.pProj!=null?poCel(poPct(x.pProj),poSt(x.pProj)):'—'}</td>
     <td class="num po-gs">${x.ped!=null?nf0.format(x.ped):'—'}</td><td class="num">${x.ticket?'R$ '+nf2.format(x.ticket):'—'}</td>
-    <td class="num po-gs">${rede?'—':ind(x.ifood,fNota)}</td><td class="num">${rede?'—':ind(x.preparo,fMin)}</td><td class="num">${rede?'—':ind(x.cancel,fP)}</td><td class="num">${rede?'—':ind(x.online,fP)}</td>
-    <td class="num po-gs">${rede?'—':x.google.v!=null?poCel(nf1.format(x.google.v)+'★',x.google.st):'—'}</td><td class="num">${rede?'—':x.visita.v!=null?poCel(nf0.format(x.visita.v)+'%',x.visita.st)+(x.visita.mes?'':`<div class="small muted">${poDM(x.visita.data)}</div>`):'—'}</td>
+    <td class="num po-gs">${ind(x.ifood,fNota)}</td><td class="num">${ind(x.preparo,fMin)}</td><td class="num">${ind(x.cancel,fP)}</td><td class="num">${ind(x.online,fP)}</td>
+    <td class="num po-gs">${x.google.v!=null?poCel(nf1.format(x.google.v)+'★',x.google.st):'—'}</td><td class="num">${x.visita.v!=null?poCel(nf0.format(x.visita.v)+'%',x.visita.st)+(!rede&&!x.visita.mes?`<div class="small muted">${poDM(x.visita.data)}</div>`:''):'—'}</td>
     <td class="num po-gs">${rede?(x.cmvRede!=null?`<b>${poPct(x.cmvRede)}</b><div class="small muted">média ponderada</div>`:'—'):ind(x.cmv,fP)}</td>
     <td class="num po-gs">${x.quadro.prev?poCel(`${x.quadro.atv}/${x.quadro.prev}`,x.quadro.st):x.quadro.atv||'—'}</td><td class="num">${x.vagas||'—'}</td><td class="num">${x.prod&&x.prod.rsH?'R$ '+nf0.format(x.prod.rsH):'—'}</td>
   </tr>`;
@@ -498,6 +498,19 @@ function poTabelaHtml(L,mes){
     quadro:{atv:tt(x=>x.quadro.atv),prev:tt(x=>x.quadro.prev)},vagas:tt(x=>x.vagas)};
   rede.pMtd=rede.metaAte&&rede.real!=null?rede.real/rede.metaAte*100:null; rede.pProj=rede.meta&&rede.proj?rede.proj/rede.meta*100:null; rede.pD1=rede.m1&&rede.d1!=null?rede.d1/rede.m1*100:null;
   rede.ticket=rede.ped?rede.real/rede.ped:null; rede.quadro.st=rede.quadro.prev?(rede.quadro.atv>=rede.quadro.prev?'ok':rede.quadro.atv>=rede.quadro.prev*.8?'warn':'bad'):'neu';
+  // Rede no delivery e na qualidade: média das lojas ponderada pelos pedidos do iFood no mês (até o dia escolhido);
+  // Google pelo número de avaliações; visita pela média simples. A cor segue a meta da rede.
+  {const dS=poDiaSel(mes), pi=new Map(); (S.db.ifood_diario||[]).forEach(r=>{if(r.demo||ymOf(r.data)!==mes||(dS&&r.data>dS)) return; pi.set(r.loja_id,(pi.get(r.loja_id)||0)+(+r.pedidos||0))});
+    const msR=Object.fromEntries(METAS(null,mes).map(m=>[m.k,m]));
+    const med=(k,peso)=>{const v=L.filter(x=>x[k]&&x[k].v!=null); if(!v.length) return {v:null,st:'neu'};
+      const w=x=>peso?(pi.get(x.id)||0):1, W=sum(v,w), val=W?sum(v,x=>x[k].v*w(x))/W:sum(v,x=>x[k].v)/v.length;
+      return {v:val,st:msR[k]?status(msR[k],val):'neu'}};
+    rede.ifood=med('ifood',true); rede.preparo=med('preparo',true); rede.cancel=med('cancel',true); rede.online=med('online',false);
+    const gv=L.filter(x=>x.google&&x.google.v!=null), gw=sum(gv,x=>x.google.total||0), gm=typeof ggMeta==='function'?ggMeta():4.5;
+    const gn=gv.length?(gw?sum(gv,x=>x.google.v*(x.google.total||0))/gw:sum(gv,x=>x.google.v)/gv.length):null;
+    rede.google={v:gn,st:gn==null?'neu':gn>=gm?'ok':gn>=gm-.3?'warn':'bad'};
+    const vv=L.filter(x=>x.visita&&x.visita.v!=null), vn=vv.length?sum(vv,x=>x.visita.v)/vv.length:null, mq=metaQual(null,mes);
+    rede.visita={v:vn,mes:true,st:vn==null?'neu':vn>=mq?'ok':vn>=mq-10?'warn':'bad'}}
   const hs=L.filter(x=>x.prod&&x.prod.horas); rede.prod=hs.length?{rsH:sum(hs,x=>x.prod.fat)/sum(hs,x=>x.prod.horas)}:null;
   return `<table class="po-tbl"><thead>
     <tr><th class="po-fix"></th>${g(poDiaSel(mes)?'Vendas do dia '+poDM(poDiaSel(mes)):'Vendas ontem (D-1)',3,'c1')}${g(poDiaSel(mes)?'Acumulado até '+poDM(poDiaSel(mes)):'Acumulado no mês',3,'c2')}${g('Projeção do mês',3,'c3')}${g('Pedidos',2,'c4')}${g('Delivery',4,'c5')}${g('Qualidade',2,'c6')}${g('Custo',1,'c7')}${g('Pessoas',3,'c8')}</tr>
