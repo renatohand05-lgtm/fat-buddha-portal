@@ -1,3 +1,5 @@
 -- Logística diária do iFood (Desempenho › Logística, período "Ontem"), lida pelo coletor tools/ifood-delivery.js (FBDel.logistica)
 -- e gravada pela ponte junto com a Gestão de Delivery. Dia ainda não consolidado (tudo zero) não é gravado.
 -- Corpo completo aplicado no banco como migration 67_ifood_logistica_importar (security definer, só gestor; grant a authenticated).
+-- 68: a logística do relatório semanal (minutos com decimais) não é sobrescrita; só completa dias sem logística ou já lidos do iFood.
+-- 69: ifood_diario_completar(p) — pedidos, venda, cancelados e avaliações dia a dia dos últimos 30 dias (FBDel.diario30), completando o ifood_diario.
