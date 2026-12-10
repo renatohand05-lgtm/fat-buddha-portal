@@ -44,7 +44,7 @@ function supPrioridades(ids){
       let m=supMargem(k,vp); if(m==null) return;
       if(np!=null&&np<5) m=-1+m; // já fora da faixa na parcial
       if(m>=0.5&&!(no!=null&&no<5)) return;
-      if(no!=null&&no<5&&m>=0.5) m=0.45; // oficial fora do Super puxa para a lista mesmo com a parcial boa
+      if(no!=null&&no<5) m=Math.min(m,-0.5); // fora do Super no oficial (o cliente já não vê o selo): vem primeiro
       c.push({id,k,n,m,par,of,vp,np,no})})});
   return c.sort((a,b)=>a.m-b.m).slice(0,3);
 }
