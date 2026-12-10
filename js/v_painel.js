@@ -298,8 +298,38 @@ function poCompMes(ls,mes,dSel){
     <div class="tbl-wrap"><table><thead><tr><th>Loja</th><th class="num">Este ano</th><th class="num">Ano anterior</th><th class="num">Comp</th><th class="num">iFood este ano</th><th class="num">iFood ano anterior</th><th class="num">Comp iFood</th><th class="num">Ticket este ano</th><th class="num">Ticket ano anterior</th></tr></thead><tbody>
     ${L.map(lin).join('')}
     <tr class="tot"><td><b>Rede</b></td><td class="num"><b>${RT?brlK(RT.v):'—'}</b></td><td class="num"><b>${AF?brlK(AF.v):'—'}</b></td><td class="num">${cel(cF)}</td><td class="num"><b>${ci.length?brlK(I):'—'}</b></td><td class="num"><b>${ci.length?brlK(IA):'—'}</b></td><td class="num">${cel(cI)}</td><td class="num">${RT&&RT.n?'R$ '+nf2.format(RT.v/RT.n):'—'}</td><td class="num">${AF&&AF.n?'R$ '+nf2.format(AF.v/AF.n):'—'}</td></tr>${linM}</tbody></table></div>
-    <p class="small muted" style="margin-top:8px">Venda completa (salão, iFood, 99, app próprio e demais canais): este ano vem do caixa, ou do fechamento oficial do DRE nos meses fechados; o ano anterior vem do fechamento do grupo no DRE (planilha de fechamento, "Faturamento Total" do mês), distribuído nos dias pelo peso de cada dia no iFood do mês. Esse fechamento é do grupo (Brooklin, Perdizes e Vila Mariana) e não tem a divisão por loja, por isso o comp completo aparece só na linha da rede; loja a loja, o comp é o do iFood × iFood.</p></div>`;
+    <p class="small muted" style="margin-top:8px">Venda completa (salão, iFood, 99, app próprio e demais canais): este ano vem do caixa, ou do fechamento oficial do DRE nos meses fechados; o ano anterior vem do fechamento do grupo no DRE (planilha de fechamento, "Faturamento Total" do mês), distribuído nos dias pelo peso de cada dia no iFood do mês. Esse fechamento é do grupo (Brooklin, Perdizes e Vila Mariana) e não tem a divisão por loja, por isso o comp completo aparece só na linha da rede; loja a loja, o comp é o do iFood × iFood.</p>${temGrp?poCompAnoHtml(ids,gl,mes,fim):''}</div>`;
   animateKpis(box);
+}
+
+/* comp mês a mês e acumulado do ano: venda completa deste ano (caixa ou fechamento do DRE) × fechamento do grupo no ano anterior.
+   Mês fechado: mês inteiro × mês inteiro do ano anterior (como no DRE). Mês em andamento: até ontem, contra os mesmos dias da semana do ano anterior. */
+function poCompAnoHtml(ids,gl,mes,fim){
+  const ano=mes.slice(0,4), c=poGrpCfg(); if(!c) return '';
+  const meses=[]; for(let k=1;k<=+mes.slice(5,7);k++) meses.push(ano+'-'+String(k).padStart(2,'0'));
+  const mg=gl.filter(id=>ids.includes(id)), aa=d=>addDia(d,-364);
+  let aT=0,aM=0,aA=0, linhas=[];
+  for(const m of meses){
+    const fech=m<mes, ini=iniMes(m), f=fech?fimMes(m):fim, ds=poDias(ini,f);
+    const T=poSoma(ids,ds,poVendaDia), M=poSoma(mg,ds,poVendaDia);
+    const ma=(+m.slice(0,4)-1)+m.slice(4), A=fech?(c.meses[ma]&&c.meses[ma].fat>0?{v:+c.meses[ma].fat}:null):poGrpSoma(ds.map(aa));
+    if(!T||!A){linhas.push({m,T,M,A,cT:null,cM:null,acT:null,acM:null,fech});continue}
+    aT+=T.v; aM+=M?M.v:0; aA+=A.v;
+    linhas.push({m,T,M,A,cT:T.v/A.v*100-100,cM:M?M.v/A.v*100-100:null,acT:aT/aA*100-100,acM:aM/aA*100-100,fech});
+  }
+  if(!linhas.some(x=>x.A)) return '';
+  const vst=v=>v==null?'':v>=0?'ok':v>=-5?'warn':'bad', pv=v=>v==null?'—':(v>0?'+':'')+nf1.format(v)+'%';
+  const cel=v=>v==null?'<span class="muted">—</span>':poCel(pv(v),vst(v)), dif=x=>x.T&&x.A?x.T.v-x.A.v:null;
+  const lin=x=>`<tr><td><b>${esc(mesTxt(x.m))}</b>${x.fech?'':`<div class="small muted">até ${fmtD(fim).slice(0,5)}</div>`}</td>
+    <td class="num">${x.T?brlK(x.T.v):'—'}</td><td class="num">${x.M?brlK(x.M.v):'—'}</td><td class="num">${x.A?brlK(x.A.v):'—'}</td>
+    <td class="num">${cel(x.cM)}</td><td class="num">${cel(x.cT)}</td><td class="num">${dif(x)!=null?brlK(dif(x)):'—'}</td>
+    <td class="num po-gs">${cel(x.acM)}</td><td class="num">${cel(x.acT)}</td></tr>`;
+  const tot={T:aT,M:aM,A:aA};
+  return `<h3 style="margin-top:18px">Comp mês a mês e acumulado do ano <small>venda completa · ${ano} × ${+ano-1} · ano anterior pelo fechamento do grupo no DRE</small></h3>
+    <div class="tbl-wrap"><table><thead><tr><th>Mês</th><th class="num">Este ano · todas as lojas</th><th class="num">Este ano · mesmas lojas</th><th class="num">Ano anterior</th><th class="num">Comp mesmas lojas</th><th class="num">Comp total</th><th class="num">Crescimento em reais</th><th class="num po-gs">Acumulado · mesmas lojas</th><th class="num">Acumulado · total</th></tr></thead><tbody>
+    ${linhas.map(lin).join('')}
+    <tr class="tot"><td><b>Acumulado ${ano}</b></td><td class="num"><b>${brlK(tot.T)}</b></td><td class="num"><b>${brlK(tot.M)}</b></td><td class="num"><b>${brlK(tot.A)}</b></td><td class="num">${cel(tot.A?tot.M/tot.A*100-100:null)}</td><td class="num">${cel(tot.A?tot.T/tot.A*100-100:null)}</td><td class="num"><b>${brlK(tot.T-tot.A)}</b></td><td></td><td></td></tr></tbody></table></div>
+    <p class="small muted" style="margin-top:8px">Mesmas lojas = ${esc(mg.map(lojaNome).join(', '))}, as lojas que já existiam no ano anterior (o fechamento do grupo é delas). Total = todas as lojas abertas este ano contra o mesmo fechamento. Meses fechados comparam o mês inteiro com o mês inteiro do ano anterior, como no DRE; o mês em andamento compara até ontem com os mesmos dias da semana do ano anterior.</p>`;
 }
 
 /* ---------- período livre (de/até), janeiro até hoje e comp com o ano anterior ---------- */
