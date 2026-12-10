@@ -71,6 +71,7 @@
       if(dd){const r3=await sb.rpc('ifood_diario_completar',{p:dd}); if(r3.error) throw new Error(r3.error.message); out.diario=r3.data}
       if(lg){const r2=await sb.rpc('ifood_logistica_importar',{p:lg}); if(r2.error) throw new Error(r2.error.message); out.logistica=r2.data} return out}
     if(fonte==='ifood_dia'){const {data,error}=await sb.rpc('ifood_diario_completar',{p}); if(error) throw new Error(error.message); return data}
+    if(fonte==='ifood_super'){const {data,error}=await sb.rpc('ifood_super_importar',{p}); if(error) throw new Error(error.message); return data}
     if(fonte==='ifood_log'){const {data,error}=await sb.rpc('ifood_logistica_importar',{p}); if(error) throw new Error(error.message); return data}
     throw new Error('fonte desconhecida');
   }

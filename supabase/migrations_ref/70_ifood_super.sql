@@ -1,0 +1,3 @@
+-- 70: tabela ifood_super (registro do programa Super do iFood por loja: 'oficial' = nível atual / ciclo avaliado,
+-- 'parcial' = próxima avaliação em andamento) e função ifood_super_importar(p) (security definer, só gestor).
+-- Aplicada pelo Supabase MCP em 10/12/2026; ver o banco para o corpo completo.
