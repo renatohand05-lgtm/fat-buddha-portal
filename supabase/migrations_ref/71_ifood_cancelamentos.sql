@@ -1,0 +1,3 @@
+-- 71: tabela ifood_cancelamentos (cada pedido cancelado, total ou parcial, do relatório iFood › Relatórios › Cancelamentos:
+-- data/hora, turno, faixa de 2h, motivo, origem, impacto no Super, valor, contestação) e função ifood_cancelamentos_importar(p)
+-- (security definer, só gestor). Aplicada pelo Supabase MCP em 10/12/2026; ver o banco para o corpo completo.
