@@ -62,6 +62,24 @@ async function renderDesperdicio(){
   const semHtml=`<div class="tbl-wrap"><table class="ev-t"><thead><tr><th>Loja</th>${segs.map(s=>`<th class="num">${fmtD(s).slice(0,5)}</th>`).join('')}</tr></thead><tbody>
     ${lojas.filter(l=>ids.includes(l.id)).map(l=>`<tr><td><b>${esc(l.nome)}</b></td>${segs.map(s=>{const r=semRow(l.id,s); return `<td class="num">${r.v?`${brl(r.v)}<div class="small muted">${r.vd?evPct(r.v/r.vd*100):''}</div>`:'<span class="small muted">—</span>'}</td>`}).join('')}</tr>`).join('')}
     <tr><td><b>Rede</b></td>${segs.map(s=>{const rs=ids.map(id=>semRow(id,s)), v=sum(rs,r=>r.v), vd=sum(rs,r=>r.vd); return `<td class="num"><b>${v?brl(v):'—'}</b>${v&&vd?`<div class="small muted">${evPct(v/vd*100)}</div>`:''}</td>`}).join('')}</tr></tbody></table></div>`;
+  // dia a dia do mês: valor lançado por loja e % da venda do dia
+  const SEM=['dom','seg','ter','qua','qui','sex','sáb'], lsD=lojas.filter(l=>ids.includes(l.id));
+  const diasD=diasDoMes(M).filter(d=>d<=hoje).reverse();
+  const vdDia=(id,d)=>(lojaStatsPer(id,d,d)||{}).fat||0;
+  const DD=diasD.map(d=>{const Y=X.filter(x=>x.data===d), por={}; lsD.forEach(l=>{const v=sum(Y.filter(x=>x.loja_id===l.id),x=>x.valor||0); por[l.id]={v,vd:vdDia(l.id,d),n:uniq(Y.filter(x=>x.loja_id===l.id).map(x=>x.numero)).length}});
+    const v=sum(Y,x=>x.valor||0), vd=sum(lsD,l=>por[l.id].vd); return {d,Y,por,v,vd,n:uniq(Y.map(x=>x.loja_id+'|'+x.numero)).length,fech:typeof lojaFechada==='function'&&lojaFechada(d)}});
+  const comV=DD.filter(o=>o.v>0), mediaD=comV.length?sum(comV,o=>o.v)/comV.length:0, pico=comV.slice().sort((a,b)=>b.v-a.v)[0];
+  const celD=(v,vd)=>v?`${brl(v)}${vd?`<div class="small muted">${evPct(v/vd*100)}</div>`:''}`:'<span class="small muted">—</span>';
+  const itensDia=o=>{const g={}; o.Y.forEach(x=>{const k=x.loja_id+'|'+x.descricao.trim().toUpperCase()+'|'+x.tipo; const r=g[k]||(g[k]={l:x.loja_id,n:x.descricao,un:x.un,t:x.tipo,q:0,v:0,susp:false}); r.q+=x.q; r.v+=x.valor||0; if(x.suspeito) r.susp=true});
+    return Object.values(g).sort((a,b)=>b.v-a.v||b.q-a.q).map(r=>`<div class="ev-fr"><span class="ev-fn"><b>${esc(r.n)}</b><small class="muted">${esc(lojaNome(r.l))} · ${nf2.format(r.q).replace(/,00$/,'')} ${esc(r.un)} · ${esc(dpCap(r.t))}${r.susp?' · quantidade fora do normal, fora da conta':''}</small></span><b>${r.v?brl(r.v):'sem valor'}</b></div>`).join('')};
+  const diaHtml=`<div class="card mt"><h3>Dia a dia <small>${mesTxt(M)} · desperdício lançado por dia e % da venda do dia · toque no dia para ver os itens</small></h3>
+    <div class="grid g3" style="margin-bottom:10px">${kpi('Média por dia com lançamento',mediaD||null,'brl',`${comV.length} de ${DD.filter(o=>!o.fech).length} dias com perda lançada`)}${kpi('Dia de maior desperdício',pico?pico.v:null,'brl',pico?`${SEM[new Date(pico.d+'T12:00').getDay()]} ${fmtD(pico.d).slice(0,5)}${pico.vd?' · '+evPct(pico.v/pico.vd*100)+' da venda':''}`:'—')}${kpi('Dias sem nenhum lançamento',DD.filter(o=>!o.v&&!o.fech&&o.vd>0).length,'int','dias com venda e sem perda lançada: costuma ser perda não registrada')}</div>
+    <div class="chart"><canvas id="cDpDia"></canvas></div>
+    <div class="tbl-wrap mt"><table class="ev-t"><thead><tr><th>Dia</th>${lsD.length>1?lsD.map(l=>`<th class="num">${esc(l.nome)}</th>`).join(''):''}<th class="num">${lsD.length>1?'Rede':esc(onde)}</th><th class="num hm">Registros</th></tr></thead><tbody>
+    ${DD.map(o=>`<tr data-dpdia="${o.d}" style="${o.Y.length?'cursor:pointer':''}"><td><b>${fmtD(o.d).slice(0,5)}</b> <span class="small muted">${SEM[new Date(o.d+'T12:00').getDay()]}</span>${o.fech?' <span class="tag">lojas fechadas</span>':''}</td>
+      ${lsD.length>1?lsD.map(l=>`<td class="num">${celD(o.por[l.id].v,o.por[l.id].vd)}</td>`).join(''):''}<td class="num"><b>${o.v?brl(o.v):'—'}</b>${o.v&&o.vd?`<div class="small muted">${evPct(o.v/o.vd*100)}</div>`:''}</td><td class="num hm">${o.n||'—'}</td></tr>
+      <tr class="dp-dia-det" data-det="${o.d}" style="display:none"><td colspan="${lsD.length>1?lsD.length+3:3}"><div class="ev-forn">${o.Y.length?itensDia(o):''}</div></td></tr>`).join('')}
+    <tr><td><b>Mês</b></td>${lsD.length>1?lsD.map(l=>{const v=sum(DD,o=>o.por[l.id].v), vd=sum(DD,o=>o.por[l.id].vd);return `<td class="num"><b>${v?brl(v):'—'}</b>${v&&vd?`<div class="small muted">${evPct(v/vd*100)}</div>`:''}</td>`}).join(''):''}<td class="num"><b>${brl(sum(DD,o=>o.v))}</b>${sum(DD,o=>o.vd)?`<div class="small muted">${evPct(sum(DD,o=>o.v)/sum(DD,o=>o.vd)*100)}</div>`:''}</td><td class="num hm">${regs||'—'}</td></tr></tbody></table></div></div>`;
   // análises
   const an=[]; const add=(n,t,x)=>an.push({n,t,x});
   if(venda&&vX/venda>0.01) add('bad',`Desperdício de ${pct(vX)} da venda em ${mesTxt(M).toLowerCase()}`,`${brl(vX)} em ${regs} registros. Referência de mercado para restaurante: até 1% da venda.`);
@@ -84,6 +102,7 @@ async function renderDesperdicio(){
     ${kp('Desperdício',vX,'brl',`lançado como perda · ${regs} registro(s) · ${brl(vX/diasM)} por dia${vX1&&venda1?` · ${mesTxt(M1).toLowerCase()}: ${brl(vX1)}`:''}`,venda&&vX/venda>0.01?'bad':'')}
     ${kp('Quebra',sumiu,'brl',sumiu!=null?`sumiu ${brl(qSumiu)} + fora da ficha técnica ${brl(qFora)} · <b>toque para ver item a item</b>`:'precisa de contagem no início e no fim do mês',sumiu>vX?'warn':'').replace('class="card kpi','data-dpsumiu="1" style="cursor:pointer" class="card kpi')}
   </div>
+  ${diaHtml}
   <div class="card mt"><h3>Quebra total por loja <small>${mesTxt(M)} · desperdício (lançado) + quebra (sumiu e fora da ficha técnica)</small></h3><div class="tbl-wrap"><table class="ev-t"><thead><tr><th>Loja</th><th class="num">Desperdício</th><th class="num">Quebra</th><th class="num">Quebra total</th><th class="num">% venda</th><th class="num hm">Desperdício / quebra</th></tr></thead><tbody>
     ${pLoja.map(o=>`<tr><td><b>${esc(o.l.nome)}</b></td><td class="num">${o.q?brl(o.q):'—'}${o.vd&&o.q?`<div class="small muted">${evPct(o.q/o.vd*100)}</div>`:''}</td><td class="num">${o.f!=null?brl(o.f):'<span class="small muted">sem contagem/PDV</span>'}${o.vd&&o.f?`<div class="small muted">${evPct(o.f/o.vd*100)}</div>`:''}</td><td class="num"><b>${brl(o.t)}</b></td><td class="num">${o.vd?`<span class="tag ${o.t/o.vd>0.02?'bad':o.t/o.vd>0.01?'warn':'ok'}">${evPct(o.t/o.vd*100)}</span>`:'—'}</td><td class="num hm">${o.t?`${nf0.format(o.q/o.t*100)}% / ${nf0.format((o.f||0)/o.t*100)}%`:'—'}</td></tr>`).join('')}
     <tr><td><b>${esc(onde==='rede'?'Rede':onde)}</b></td><td class="num"><b>${brl(vX)}</b></td><td class="num"><b>${sumiu!=null?brl(sumiu):'—'}</b></td><td class="num"><b>${brl(tot)}</b></td><td class="num"><b>${venda?evPct(tot/venda*100):'—'}</b></td><td class="num hm">${tot?`${nf0.format(vX/tot*100)}% / ${nf0.format((sumiu||0)/tot*100)}%`:'—'}</td></tr></tbody></table></div>
@@ -100,6 +119,10 @@ async function renderDesperdicio(){
     ${itens.length>15?`<button class="btn sm mt" id="dpTodos">${DP.todos?'Mostrar só os 15 maiores':`Mostrar os ${itens.length}`}</button>`:''}</div>
   <div class="card mt"><h3>Semana a semana <small>últimas 8 semanas · valor e % da venda da semana</small></h3>${semHtml}</div>`;
   animateKpis(el);
+  { const ds=DD.slice().reverse();
+    mk('cDpDia',{type:'bar',data:{labels:ds.map(o=>+o.d.slice(8,10)),datasets:[{label:'Desperdício',data:ds.map(o=>o.v||null),backgroundColor:ds.map(o=>o.vd&&o.v/o.vd>0.01?'rgba(229,48,63,.75)':'rgba(229,48,63,.4)'),borderRadius:4}]},
+      options:{plugins:{legend:{display:false},tooltip:{callbacks:{title:t=>{const o=ds[t[0].dataIndex];return `${SEM[new Date(o.d+'T12:00').getDay()]} ${fmtD(o.d).slice(0,5)}`},label:c=>{const o=ds[c.dataIndex];return ` ${brl(o.v)}${o.vd?` · ${evPct(o.v/o.vd*100)} da venda`:''} · ${o.n} registro(s)`}}}},scales:{y:yR,x:xG}}});
+    el.querySelectorAll('[data-dpdia]').forEach(tr=>tr.onclick=()=>{const det=el.querySelector(`[data-det="${tr.dataset.dpdia}"]`); if(det&&det.querySelector('.ev-fr')) det.style.display=det.style.display==='none'?'':'none'}); }
   // detalhe do "sumiu sem registro": item a item, por loja (mesma análise da aba de CMV)
   const abrirSumiu=()=>{const box=$('#dpSumiu'); if(!box) return; if(box.innerHTML){box.innerHTML='';return}
     ['#cm-ever','#cm-plan','#cm-evl'].forEach(id=>{const o=$(id); if(o&&o.querySelector('#evFaltas')) o.innerHTML=''});
