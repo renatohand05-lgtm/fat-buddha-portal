@@ -64,7 +64,7 @@ async function renderDesperdicio(){
     <tr><td><b>Rede</b></td>${segs.map(s=>{const rs=ids.map(id=>semRow(id,s)), v=sum(rs,r=>r.v), vd=sum(rs,r=>r.vd); return `<td class="num"><b>${v?brl(v):'—'}</b>${v&&vd?`<div class="small muted">${evPct(v/vd*100)}</div>`:''}</td>`}).join('')}</tr></tbody></table></div>`;
   // dia a dia do mês: valor lançado por loja e % da venda do dia
   const SEM=['dom','seg','ter','qua','qui','sex','sáb'], lsD=lojas.filter(l=>ids.includes(l.id));
-  const diasD=diasDoMes(M).filter(d=>d<=hoje).reverse();
+  const diasD=diasDoMes(M).filter(d=>d<hoje).reverse();
   const vdDia=(id,d)=>(lojaStatsPer(id,d,d)||{}).fat||0;
   const DD=diasD.map(d=>{const Y=X.filter(x=>x.data===d), por={}; lsD.forEach(l=>{const v=sum(Y.filter(x=>x.loja_id===l.id),x=>x.valor||0); por[l.id]={v,vd:vdDia(l.id,d),n:uniq(Y.filter(x=>x.loja_id===l.id).map(x=>x.numero)).length}});
     const v=sum(Y,x=>x.valor||0), vd=sum(lsD,l=>por[l.id].vd); return {d,Y,por,v,vd,n:uniq(Y.map(x=>x.loja_id+'|'+x.numero)).length,fech:typeof lojaFechada==='function'&&lojaFechada(d)}});
@@ -121,7 +121,7 @@ async function renderDesperdicio(){
   animateKpis(el);
   { const ds=DD.slice().reverse();
     mk('cDpDia',{type:'bar',data:{labels:ds.map(o=>+o.d.slice(8,10)),datasets:[{label:'Desperdício',data:ds.map(o=>o.v||null),backgroundColor:ds.map(o=>o.vd&&o.v/o.vd>0.01?'rgba(229,48,63,.75)':'rgba(229,48,63,.4)'),borderRadius:4}]},
-      options:{plugins:{legend:{display:false},tooltip:{callbacks:{title:t=>{const o=ds[t[0].dataIndex];return `${SEM[new Date(o.d+'T12:00').getDay()]} ${fmtD(o.d).slice(0,5)}`},label:c=>{const o=ds[c.dataIndex];return ` ${brl(o.v)}${o.vd?` · ${evPct(o.v/o.vd*100)} da venda`:''} · ${o.n} registro(s)`}}}},scales:{y:yR,x:xG}}});
+      options:{plugins:{legend:{display:false},tooltip:{callbacks:{title:t=>{const o=ds[t[0].dataIndex];return `${SEM[new Date(o.d+'T12:00').getDay()]} ${fmtD(o.d).slice(0,5)}`},label:c=>{const o=ds[c.dataIndex];return ` ${brl(o.v)}${o.vd?` · ${evPct(o.v/o.vd*100)} da venda`:''} · ${o.n} registro(s)`}}}},scales:{y:{...yR,ticks:{callback:v=>'R$ '+nf0.format(v)}},x:xG}}});
     el.querySelectorAll('[data-dpdia]').forEach(tr=>tr.onclick=()=>{const det=el.querySelector(`[data-det="${tr.dataset.dpdia}"]`); if(det&&det.querySelector('.ev-fr')) det.style.display=det.style.display==='none'?'':'none'}); }
   // detalhe do "sumiu sem registro": item a item, por loja (mesma análise da aba de CMV)
   const abrirSumiu=()=>{const box=$('#dpSumiu'); if(!box) return; if(box.innerHTML){box.innerHTML='';return}
