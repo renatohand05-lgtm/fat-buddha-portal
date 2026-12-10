@@ -2,10 +2,40 @@
    A mensagem aparece uma vez por dia para cada pessoa, só com números reais do portal (venda de ontem, mês até ontem, meta de hoje,
    alertas abertos) e uma sugestão do que olhar primeiro. Dá para abrir de novo pelo nome no menu. */
 
-function splashSai(){const s=document.getElementById('fbSplash'); if(!s||s.classList.contains('sai')) return; s.classList.add('sai'); setTimeout(()=>s.remove(),450)}
+// abertura: o logo fica girando pelo menos 1,6 s (dá para ver mesmo quando o portal abre na hora pela cópia do aparelho)
+const FB_SPLASH_MIN=1600;
+function splashSai(){const s=document.getElementById('fbSplash'); if(!s||s.dataset.saindo) return; s.dataset.saindo='1';
+  const falta=Math.max(0,FB_SPLASH_MIN-performance.now()); setTimeout(()=>{s.classList.add('sai'); setTimeout(()=>s.remove(),450)},falta)}
 setTimeout(splashSai,25000); // nunca deixa a tela presa no carregamento
+// segurança para aparelhos que ainda rodam a versão anterior do portal: some quando a tela de entrada ou o portal aparecem,
+// e chama as boas-vindas se ninguém chamou
+(function vigia(){let n=0; const t=setInterval(()=>{n++; const app=document.getElementById('app'), lg=document.getElementById('login');
+  const pronto=(app&&!app.classList.contains('hidden'))||(lg&&!lg.classList.contains('hidden'));
+  if(pronto) splashSai();
+  if(app&&!app.classList.contains('hidden')&&n>=20&&!window.__fbBV&&typeof goC==='undefined'&&typeof S!=='undefined'&&S.user&&typeof OPER!=='undefined'&&OPER.length){window.__fbBV=1; boasVindas()}
+  if(n>=20&&(window.__fbBV||(lg&&!lg.classList.contains('hidden')))||n>120) clearInterval(t)},250)})();
+
+// troca de tela: o mesmo logo girando sobre a área da tela enquanto ela monta (como no Gestão no Foco)
+let FBC=null;
+function fbCarga(fn){
+  const m=document.querySelector('main'); if(!m) return fn();
+  const r=m.getBoundingClientRect();
+  if(!FBC){FBC=document.createElement('div'); FBC.className='fb-carga'; FBC.setAttribute('role','status'); FBC.setAttribute('aria-live','polite');
+    FBC.innerHTML='<span class="fb-sr">Carregando</span><div class="fb-sp-glow"></div><div class="fb-sp-wrap"><div class="fb-sp-halo"></div><div class="fb-sp-ring"></div><img src="logo.png" alt="" class="fb-sp-mark"></div>'; document.body.appendChild(FBC)}
+  FBC.style.left=Math.max(0,r.left)+'px'; FBC.classList.remove('sai'); FBC.classList.add('on');
+  const t0=performance.now(), meu=(fbCarga.n=(fbCarga.n||0)+1);
+  // espera o logo aparecer na tela antes de montar (montar trava a página por um instante)
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    try{fn()}catch(e){console.error(e)}
+    const pr=Promise.race([Promise.resolve(typeof S!=='undefined'?S.ultRender:null).catch(()=>{}),new Promise(ok=>setTimeout(ok,8000))]);
+    pr.then(()=>{if(meu!==fbCarga.n) return; const falta=Math.max(0,550-(performance.now()-t0));
+      setTimeout(()=>{if(meu!==fbCarga.n) return; FBC.classList.add('sai'); setTimeout(()=>{if(meu===fbCarga.n) FBC.classList.remove('on','sai')},300)},falta)});
+  }));
+}
 
 function boasVindas(forcar){
+  window.__fbBV=1;
+  if(!forcar&&document.querySelector('.fb-bv')) return;
   try{
     const hoje=isoHoje(), chave='fbBV|'+((S.user&&S.user.id)||'')+'|'+hoje;
     if(!forcar){try{if(localStorage.getItem(chave)) return}catch(e){}}

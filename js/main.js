@@ -33,13 +33,15 @@ const subDe=t=>t==='painel'?PO.sub:t==='cmv'?cmSub:t==='cc'?ccSub:t==='qualidade
 function setSub(t,v){if(v==null)return;if(t==='painel')PO.sub=v;else if(t==='cmv')cmSub=v;else if(t==='cc')ccSub=v;else if(t==='qualidade')qSub=v}
 const itensDe=G=>{const ok=abasPermitidas();return G.it.filter(i=>i.h||(ok.includes(i.t)&&(!i.ok||i.ok())))};
 const ULT={};
+// navegação pelo menu e pela barra do grupo: mostra o logo girando sobre a área da tela enquanto ela monta
+const goC=t=>typeof fbCarga==='function'?fbCarga(()=>go(t)):go(t);
 function irItem(i){
-  if(i.t==='painel'&&i.s==='res'&&PO.lojaSel&&PO.lojaSel!=='rede'){mlSel=PO.lojaSel;go('loja');return}
+  if(i.t==='painel'&&i.s==='res'&&PO.lojaSel&&PO.lojaSel!=='rede'){mlSel=PO.lojaSel;goC('loja');return}
   if(i.t==='painel'&&PO.lojaSel&&PO.lojaSel!=='rede'){PO.prLoja=PO.lojaSel;PO.vcLoja=PO.lojaSel}
-  setSub(i.t,i.s);go(i.t);
+  setSub(i.t,i.s);goC(i.t);
 }
 function goGrupo(g){const G=GRUPOS.find(x=>x.g===g), its=itensDe(G).filter(i=>!i.h);if(!its.length)return;
-  const u=ULT[g]; if(u&&abasPermitidas().includes(u.t)){if(u.t==='loja'){mlSel=u.ml||mlSel;go('loja');return}setSub(u.t,u.s);go(u.t);return}
+  const u=ULT[g]; if(u&&abasPermitidas().includes(u.t)){if(u.t==='loja'){mlSel=u.ml||mlSel;goC('loja');return}setSub(u.t,u.s);goC(u.t);return}
   irItem(its[0])}
 function grupoBarra(t){
   const G=grupoDe(t), el=$('#grpBar'); if(!G){el.classList.add('hidden');return}
@@ -59,14 +61,14 @@ function grupoBarra(t){
   el.innerHTML=sel+(reais.length<2?'':`<div class="subnav grp-nav">${its.map((i,k)=>i.h?`<span class="grp-h">${esc(i.h)}</span>`:`<button data-k="${k}" class="${ativo(i)?'on':''}">${esc(i.l)}</button>`).join('')}</div>`);
   el.classList.remove('hidden');
   el.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>irItem(its[+b.dataset.k]));
-  const gp=$('#grpPer'); if(gp) gp.onchange=()=>{PO.per=gp.value;if(PO.per!=='mes')PO.dia='';go(t)};
-  const gde=$('#grpDe'), gat=$('#grpAte'); const svP=()=>{}; if(gde&&gat){gde.onchange=()=>{PO.de=gde.value;PO.per='per';PO.dia='';svP();go(t)};gat.onchange=()=>{PO.ate=gat.value;PO.per='per';PO.dia='';svP();go(t)}}
-  const gd=$('#grpDia'); if(gd){const set=v=>{if(v&&ymOf(v)!==S.mes){S.mes=ymOf(v);S.mesEscolhido=true;CACHE={};const pm=$('#pMonth');if(pm)pm.value=S.mes}PO.dia=v&&ymOf(v)===S.mes?v:'';if(t==='loja'){const md=$('#mlDia');if(md)md.value=PO.dia}go(t)};
+  const gp=$('#grpPer'); if(gp) gp.onchange=()=>{PO.per=gp.value;if(PO.per!=='mes')PO.dia='';goC(t)};
+  const gde=$('#grpDe'), gat=$('#grpAte'); const svP=()=>{}; if(gde&&gat){gde.onchange=()=>{PO.de=gde.value;PO.per='per';PO.dia='';svP();goC(t)};gat.onchange=()=>{PO.ate=gat.value;PO.per='per';PO.dia='';svP();goC(t)}}
+  const gd=$('#grpDia'); if(gd){const set=v=>{if(v&&ymOf(v)!==S.mes){S.mes=ymOf(v);S.mesEscolhido=true;CACHE={};const pm=$('#pMonth');if(pm)pm.value=S.mes}PO.dia=v&&ymOf(v)===S.mes?v:'';if(t==='loja'){const md=$('#mlDia');if(md)md.value=PO.dia}goC(t)};
     gd.onchange=()=>set(gd.value); const gx=$('#grpDiaX'); if(gx)gx.onclick=()=>set('')}
   const gl=$('#grpLoja'); if(gl){gl.value=PO.lojaSel;gl.onchange=()=>{PO.lojaSel=gl.value;const v=gl.value;
-    if(t==='loja'||(t==='painel'&&PO.sub==='res')){if(v==='rede'){PO.sub='res';go('painel')}else{mlSel=v;go('loja')}}
-    else if(t==='painel'){if(v!=='rede'){PO.prLoja=v;PO.vcLoja=v}else PO.vcLoja='';go('painel')}
-    else go(t)}}
+    if(t==='loja'||(t==='painel'&&PO.sub==='res')){if(v==='rede'){PO.sub='res';goC('painel')}else{mlSel=v;goC('loja')}}
+    else if(t==='painel'){if(v!=='rede'){PO.prLoja=v;PO.vcLoja=v}else PO.vcLoja='';goC('painel')}
+    else goC(t)}}
 }
 function go(t){
   const ok=abasPermitidas(); if(!ok.includes(t)) t=ok[0];
@@ -78,7 +80,7 @@ function go(t){
   $$('.tab').forEach(s=>s.classList.toggle('on',s.id==='tab-'+t));
   const G=grupoDe(t);
   $('#pTitle').textContent=G&&G.it.length>1?G.n:TITLES[t][0]; $('#pSub').textContent=TITLES[t][1];
-  try{RENDER[t]()}catch(e){console.error(e);toast('Erro ao montar a tela: '+e.message)}
+  try{S.ultRender=RENDER[t]()}catch(e){S.ultRender=null;console.error(e);toast('Erro ao montar a tela: '+e.message)}
   try{grupoBarra(t)}catch(e){console.error(e)}
   try{poBasesPill()}catch(e){}
   if(t==='geral'||t==='loja') liveAtualizar();

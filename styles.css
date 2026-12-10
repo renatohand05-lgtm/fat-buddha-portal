@@ -1677,3 +1677,10 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--gold);outline-offse
 .fb-bv .dica{margin-top:12px;padding:12px;border-radius:12px;border:1px solid rgba(242,179,61,.35);background:rgba(242,179,61,.08)}
 .fb-bv .acoes{display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap}
 @keyframes fbbv-up{from{opacity:0;transform:translateY(14px) scale(.99)}to{opacity:1;transform:none}}
+
+/* troca de tela: logo girando sobre a área do conteúdo */
+.fb-carga{position:fixed;top:0;right:0;bottom:0;left:0;z-index:60;display:none;align-items:center;justify-content:center;background:rgba(18,11,12,.82);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);opacity:1;transition:opacity .28s ease}
+.fb-carga.on{display:flex;animation:fbsp-in .18s ease-out both}
+.fb-carga.sai{opacity:0}
+.fb-carga .fb-sp-mark{width:clamp(3.5rem,7vw,5.5rem);height:clamp(3.5rem,7vw,5.5rem)}
+.fb-carga .fb-sp-glow{width:min(22rem,60vw);height:min(22rem,60vw)}
