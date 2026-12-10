@@ -70,8 +70,9 @@ async function irLog(){
 const resumo=()=>{const t=document.body.innerText, i=t.indexOf('Resumo logístico'); return i<0?'':t.slice(i,i+900)};
 async function periodoOntem(){
   const perto=(el,txt)=>{let p=el;for(let k=0;k<5&&p;k++){p=p.parentElement;if(p&&p.innerText&&p.innerText.includes(txt))return p}return null};
-  const bts=[...document.querySelectorAll('button')].filter(b=>/Abrir lista/i.test(b.getAttribute('aria-label')||b.title||''));
-  const bt=bts.find(b=>{const c=perto(b,'Período');return c&&!c.innerText.includes('Raio de entrega')})||bts[1];
+  const lab=[...document.querySelectorAll('label')].find(l=>l.innerText.trim()==='Período');
+  const bt=(lab&&lab.parentElement&&lab.parentElement.parentElement&&lab.parentElement.parentElement.querySelector('[aria-label="Abrir lista de opções"]'))
+    ||[...document.querySelectorAll('[aria-label="Abrir lista de opções"]')].find(b=>{const c=perto(b,'Período');return c&&!c.innerText.includes('Raio de entrega')});
   if(!bt) throw new Error('filtro Período não encontrado'); bt.click(); await sl(800);
   const op=[...document.querySelectorAll('[role=option]')].find(o=>o.innerText.trim()==='Ontem'); if(!op) throw new Error('opção Ontem não encontrada'); op.click(); await sl(600);
   const ex=[...document.querySelectorAll('button')].find(b=>/^Exportar$/.test(b.innerText.trim())), todos=[...document.querySelectorAll('button')], ap=ex?todos[todos.indexOf(ex)-1]:null;
