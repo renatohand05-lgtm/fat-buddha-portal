@@ -365,7 +365,8 @@ function poAno(){
   // venda completa do ano anterior: fechamento do grupo no DRE (só quando a visão tem as lojas do grupo)
   const gl=poGrpLojas(), temGrp=gl.every(id=>ids.includes(id)), AF=temGrp?poGrpSoma(diasAA):null, cF=AF&&R&&AF.v>0?R.v/AF.v*100-100:null;
   const RM=poSoma(gl.filter(id=>ids.includes(id)),dias,poVendaDia), cM=AF&&RM&&AF.v>0?RM.v/AF.v*100-100:null, novas=ls.filter(l=>!gl.includes(l.id)&&L.find(x=>x.id===l.id&&x.R)).map(l=>l.nome);
-  const soIfGrp=L.some(x=>gl.includes(x.id)&&x.R&&x.R.f.has('ifood'));
+  const ifGrp=[]; gl.filter(id=>ids.includes(id)).forEach(id=>dias.forEach(d=>{const x=poVendaDia(id,d);if(x&&x.f==='ifood')ifGrp.push(lojaNome(id)+' '+fmtD(d).slice(0,5))}));
+  const soIfGrp=ifGrp.length?(ifGrp.length<=3?ifGrp.join(', '):ifGrp.length+' dias')+' sem caixa: só o iFood':'';
   const vst=v=>v==null?'':v>=0?'ok':v>=-5?'warn':'bad';
   const box=$('#poAnoBox'), titulo=PO.per==='ano'?'Janeiro até ontem':'Período escolhido';
   box.innerHTML=`<div class="card" style="margin-bottom:14px"><div class="small"><b>${titulo}:</b> ${fmtD(ini)} a ${fmtD(fim)} · ${N} dia${N>1?'s':''} · comparado com ${fmtD(aa(ini))} a ${fmtD(aa(fim))} (mesmos dias da semana do ano anterior) e com ${fmtD(diasPA[0])} a ${fmtD(diasPA.at(-1))} (período anterior)</div>${comDre.length?`<div class="small muted" style="margin-top:4px">Meses com fechamento oficial no DRE usam o faturamento do fechamento, igual ao DRE: ${esc(comDre.join(', '))}.</div>`:''}${soIfood.length?`<div class="small muted" style="margin-top:4px">Dias sem caixa e sem fechamento no DRE usam o resumo de vendas do iFood (só o canal iFood): ${esc(soIfood.join(', '))}.</div>`:''}${parc?'<div class="small muted" style="margin-top:4px">O histórico do iFood começa em 11/11/2025. Quando o ano anterior não tem todos os dias, o comp usa só os dias com venda nos dois anos.</div>':''}</div>
@@ -378,7 +379,7 @@ function poAno(){
   $('#poAnoKpis').innerHTML=
     kp('Realizado',R?R.v:null,'brlK',`${fmtD(ini).slice(0,5)} a ${fmtD(fim).slice(0,5)} · ${L.filter(x=>x.R).length} lojas`,null,meta&&R?R.v/meta*100:null)+
     kp('Versus meta',meta&&R?R.v/meta*100:null,'pct1',meta?`meta do período: ${brlK(meta)}`:'meta não cadastrada no período',meta&&R?poSt(R.v/meta*100):'')+
-    (AF?kp('Comp · venda completa',cF,'var',`${brlK(R.v)} × ${brlK(AF.v)} · todas as lojas × fechamento do grupo no DRE${novas.length?` · mesmas lojas: ${cM==null?'—':(cM>0?'+':'')+nf1.format(cM)+'%'}`:''}${soIfGrp?' · este ano tem dias só com o iFood (sem caixa e sem fechamento no DRE)':''}`,vst(cF)):
+    (AF?kp('Comp · venda completa',cF,'var',`${brlK(R.v)} × ${brlK(AF.v)} · todas as lojas × fechamento do grupo no DRE${novas.length?` · mesmas lojas: ${cM==null?'—':(cM>0?'+':'')+nf1.format(cM)+'%'}`:''}${soIfGrp?' · '+soIfGrp:''}`,vst(cF)):
     kp('Comp · ano anterior',compR,'var',compR!=null?`${brlK(Rc.v)} × ${brlK(A.v)} · ${cmp.length} loja${cmp.length>1?'s':''} com venda nos dois anos${aaIfood?' · ano anterior só com iFood (o caixa começa em 2026)':''}${parc?' · só os dias com venda nos dois anos':''}`:'sem venda no mesmo período do ano anterior',vst(compR)))+
     kp('Comp iFood × iFood',compI,'var',compI!=null?`${cmpI.length} loja${cmpI.length>1?'s':''} · só o canal iFood`:'sem iFood no ano anterior',vst(compI))+
     kp('Versus período anterior',compP,'var',compP!=null?`${fmtD(diasPA[0]).slice(0,5)} a ${fmtD(diasPA.at(-1)).slice(0,5)}`:'sem venda no período anterior',vst(compP))+
