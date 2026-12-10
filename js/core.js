@@ -115,15 +115,51 @@ const premiumFx={id:'premiumFx',
   },
   beforeDatasetDraw(chart,args){
     const ds=chart.data.datasets[args.index], t=ds.type||chart.config.type;
-    if(t!=='line'||document.body.classList.contains('lite')) return;
-    const c=chart.ctx; c.save(); c.shadowColor=_rgba(typeof ds.borderColor==='string'?ds.borderColor:'#e5303f',.55); c.shadowBlur=14; c.shadowOffsetY=4;
+    if(document.body.classList.contains('lite')) return;
+    const c=chart.ctx;
+    if(t==='line'){c.save(); c.shadowColor=_rgba(typeof ds.borderColor==='string'?ds.borderColor:'#e5303f',.55); c.shadowBlur=14; c.shadowOffsetY=4; ds._sh=1}
+    else if(t==='bar'||t==='doughnut'||t==='pie'){c.save(); c.shadowColor='rgba(0,0,0,.5)'; c.shadowBlur=t==='bar'?10:18; c.shadowOffsetY=t==='bar'?5:8; ds._sh=1}
   },
   afterDatasetDraw(chart,args){
     const ds=chart.data.datasets[args.index], t=ds.type||chart.config.type;
-    if(t!=='line'||document.body.classList.contains('lite')) return;
-    chart.ctx.restore();
+    if(!ds._sh) return; ds._sh=0; const c=chart.ctx; c.restore();
+    if(t!=='bar') return;
+    // volume: luz na face esquerda, sombra na direita e reflexo no topo (barra cilíndrica)
+    const meta=chart.getDatasetMeta(args.index), horiz=chart.options.indexAxis==='y';
+    c.save();
+    meta.data.forEach(el=>{
+      if(!el||el.hidden) return; const p=el.getProps(['x','y','base','width','height'],true);
+      let l,r,tp,bt; if(horiz){tp=p.y-p.height/2;bt=p.y+p.height/2;l=Math.min(p.x,p.base);r=Math.max(p.x,p.base)}else{l=p.x-p.width/2;r=p.x+p.width/2;tp=Math.min(p.y,p.base);bt=Math.max(p.y,p.base)}
+      const w=r-l,h=bt-tp; if(!(w>2&&h>2)) return;
+      const rad=Math.min(6,w/2,h/2);
+      const g=horiz?c.createLinearGradient(0,tp,0,bt):c.createLinearGradient(l,0,r,0);
+      g.addColorStop(0,'rgba(255,255,255,.22)');g.addColorStop(.28,'rgba(255,255,255,.06)');g.addColorStop(.55,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,.30)');
+      c.beginPath(); if(c.roundRect) c.roundRect(l,tp,w,h,rad); else c.rect(l,tp,w,h); c.fillStyle=g; c.fill();
+      const cap=horiz?c.createLinearGradient(r-6,0,r,0):c.createLinearGradient(0,tp,0,tp+6);
+      cap.addColorStop(horiz?1:0,'rgba(255,255,255,.38)'); cap.addColorStop(horiz?0:1,'rgba(255,255,255,0)');
+      c.beginPath(); if(horiz){if(c.roundRect) c.roundRect(r-6,tp,6,h,rad); else c.rect(r-6,tp,6,h)} else {if(c.roundRect) c.roundRect(l,tp,w,Math.min(6,h),rad); else c.rect(l,tp,w,Math.min(6,h))}
+      c.fillStyle=cap; c.fill();
+    });
+    c.restore();
   }
 };
+// barras com cantos arredondados e pontos com anel, por padrão
+Chart.defaults.datasets.bar.borderRadius=6; Chart.defaults.datasets.bar.borderSkipped='start';
+Chart.defaults.elements.point.hoverRadius=6; Chart.defaults.elements.point.hoverBorderWidth=2; Chart.defaults.elements.point.hoverBorderColor='#fff';
+Chart.defaults.plugins.tooltip.backgroundColor='rgba(24,17,16,.96)'; Chart.defaults.plugins.tooltip.borderColor='rgba(255,236,220,.18)'; Chart.defaults.plugins.tooltip.cornerRadius=12; Chart.defaults.plugins.tooltip.padding=12; Chart.defaults.plugins.tooltip.caretSize=7;
+Chart.defaults.plugins.tooltip.titleFont={weight:750,size:12.5}; Chart.defaults.plugins.tooltip.bodyFont={size:12};
+// cartões pequenos: inclinação 3D leve e brilho que segue o mouse (só com mouse, sem modo leve e sem movimento reduzido)
+(function(){ if(!matchMedia('(hover:hover)').matches||matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const SEL='.kpi,.sr-pc,.sr-facts>div'; let alvo=null, raf=0, ev=null;
+  const solta=el=>{el.style.transform='';el.classList.remove('fb-tilt');el.style.removeProperty('--mx');el.style.removeProperty('--my')};
+  document.addEventListener('pointermove',e=>{ if(document.body.classList.contains('lite')) return; const el=e.target.closest&&e.target.closest(SEL);
+    if(alvo&&alvo!==el) solta(alvo); alvo=el; if(!el) return; ev=e; if(raf) return;
+    raf=requestAnimationFrame(()=>{raf=0; if(!alvo||!ev) return; const r=alvo.getBoundingClientRect(), x=(ev.clientX-r.left)/r.width, y=(ev.clientY-r.top)/r.height;
+      const k=r.width>300?2.2:4; alvo.style.transform=`perspective(900px) rotateX(${((.5-y)*k).toFixed(2)}deg) rotateY(${((x-.5)*k).toFixed(2)}deg) translateY(-3px)`;
+      alvo.style.setProperty('--mx',(x*100).toFixed(1)+'%'); alvo.style.setProperty('--my',(y*100).toFixed(1)+'%'); alvo.classList.add('fb-tilt')})},{passive:true});
+  document.addEventListener('pointerout',e=>{if(!e.relatedTarget&&alvo){solta(alvo);alvo=null}});
+  document.addEventListener('scroll',()=>{if(alvo){solta(alvo);alvo=null}},{passive:true,capture:true});
+})();
 Chart.register(premiumFx);
 if(document.fonts&&document.fonts.ready) document.fonts.ready.then(()=>{Chart.defaults.font.family=getComputedStyle(document.body).fontFamily;Object.values(charts).forEach(c=>{try{c.update('none')}catch(e){}})});
 const charts={};

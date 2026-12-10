@@ -1777,3 +1777,35 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--gold);outline-offse
 .cc-hm th{text-align:center}.cc-hm td{text-align:center;padding:6px 4px}.cc-hm td.sr-k{text-align:left}
 .cc-cell{display:inline-grid;place-items:center;min-width:34px;height:28px;border-radius:8px;font-weight:700;font-size:12.5px}
 .cc-ult{font-size:12px;padding:8px 0;border-bottom:1px solid rgba(255,236,220,.06);color:var(--muted)}.cc-ult b{color:var(--text)}.cc-ult span{color:var(--beige)}.cc-ult em{font-style:normal;color:var(--red2);margin-left:4px}
+
+/* ===== acabamento 3D premium (v2): profundidade em camadas, bisel, brilho que acompanha o mouse, barras cilíndricas ===== */
+body{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-rendering:optimizeLegibility}
+:root{--bevel:inset 0 1px 0 rgba(255,246,238,.09),inset 0 -1px 0 rgba(0,0,0,.45);
+  --depth:0 1px 1px rgba(0,0,0,.25),0 4px 8px -2px rgba(0,0,0,.35),0 18px 34px -14px rgba(0,0,0,.6),0 40px 70px -30px rgba(0,0,0,.55)}
+.card,.sr-card,.sr-pc,.sr-hero,.sr-facts>div,.sr-regra{box-shadow:var(--bevel),var(--depth)}
+.sr-card,.sr-pc{background:linear-gradient(180deg,rgba(255,246,238,.085),rgba(255,246,238,.03) 38%,rgba(0,0,0,.12)),linear-gradient(180deg,rgba(40,30,28,.92),rgba(24,18,17,.92))}
+.sr-hero{box-shadow:var(--bevel),var(--depth),0 0 0 1px rgba(229,48,63,.18),0 30px 80px -40px rgba(229,48,63,.55)}
+.kpi,.sr-pc,.sr-facts>div{transform-style:preserve-3d;will-change:transform;transition:transform .45s cubic-bezier(.2,.8,.2,1),box-shadow .45s}
+.kpi{background-image:radial-gradient(160px circle at var(--mx,50%) var(--my,-40%),rgba(255,240,228,.10),transparent 60%),linear-gradient(180deg,rgba(40,30,28,.90),rgba(27,20,19,.88))}
+.sr-pc{background-image:radial-gradient(220px circle at var(--mx,50%) var(--my,-40%),rgba(255,240,228,.09),transparent 60%),linear-gradient(180deg,rgba(255,246,238,.085),rgba(255,246,238,.03) 38%,rgba(0,0,0,.12)),linear-gradient(180deg,rgba(40,30,28,.92),rgba(24,18,17,.92))}
+.fb-tilt{box-shadow:var(--bevel),0 2px 2px rgba(0,0,0,.25),0 12px 20px -6px rgba(0,0,0,.45),0 34px 60px -22px rgba(0,0,0,.7),0 0 0 1px rgba(229,48,63,.14)!important}
+.kpi .val,.sr-n,.sr-big,.cc-big,.sr-facts b,.sr-hero h2{color:#fffaf5;text-shadow:0 1px 0 rgba(0,0,0,.55),0 8px 24px rgba(0,0,0,.35)}
+.kpi .val{font-size:26px;font-weight:750;letter-spacing:-.6px;font-variant-numeric:tabular-nums}
+/* trilhos afundados e barras cilíndricas */
+.kpi .bar,.sr-bar,.cc-mb,.cc-stack,.po-mini{box-shadow:inset 0 1px 2px rgba(0,0,0,.6),inset 0 -1px 0 rgba(255,255,255,.04),0 1px 0 rgba(255,255,255,.04)}
+.kpi .bar i,.sr-bar i,.cc-mb i,.cc-stack i,.po-mini i{position:relative;overflow:hidden}
+.kpi .bar i::after,.sr-bar i::after,.cc-mb i::after,.cc-stack i::after,.po-mini i::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  background:linear-gradient(180deg,rgba(255,255,255,.42),rgba(255,255,255,.08) 45%,rgba(0,0,0,.05) 55%,rgba(0,0,0,.28))}
+.sr-bar{height:10px}.sr-bar em{box-shadow:0 0 0 2px rgba(0,0,0,.45),0 0 10px rgba(255,255,255,.35)}
+/* selos e etiquetas com brilho de vidro */
+.sr-chip,.sr-pill,.sr-lv,.sem,.tag{box-shadow:inset 0 1px 0 rgba(255,255,255,.14),inset 0 -1px 0 rgba(0,0,0,.25),0 1px 2px rgba(0,0,0,.35)}
+.sr-ic{box-shadow:0 0 0 3px rgba(229,48,63,.16),0 8px 22px rgba(229,48,63,.5),inset 0 1px 0 rgba(255,255,255,.35),inset 0 -2px 4px rgba(0,0,0,.25)}
+.cc-cell{box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 2px 6px -2px rgba(0,0,0,.6)}
+.sr-c.out{box-shadow:inset 0 0 0 1.5px rgba(255,92,104,.8),0 0 22px -6px rgba(255,92,104,.55)}
+.sr-fi{box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 6px 14px -6px rgba(0,0,0,.6)}
+/* área do gráfico com um piso sutil */
+.chart{position:relative}
+.chart::after{content:"";position:absolute;left:4%;right:4%;bottom:-6px;height:14px;border-radius:50%;pointer-events:none;background:radial-gradient(ellipse at center,rgba(0,0,0,.35),transparent 70%);filter:blur(4px);z-index:-1}
+.lite .kpi,.lite .sr-pc,.lite .sr-facts>div{transform:none!important}
+@media (prefers-reduced-motion:reduce){.kpi,.sr-pc,.sr-facts>div{transition:none;transform:none!important}}
+@media print{.kpi .bar i::after,.sr-bar i::after,.cc-mb i::after,.cc-stack i::after,.chart::after{display:none}}
