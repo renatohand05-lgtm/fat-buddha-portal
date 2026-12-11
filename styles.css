@@ -1809,3 +1809,6 @@ body{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-r
 .lite .kpi,.lite .sr-pc,.lite .sr-facts>div{transform:none!important}
 @media (prefers-reduced-motion:reduce){.kpi,.sr-pc,.sr-facts>div{transition:none;transform:none!important}}
 @media print{.kpi .bar i::after,.sr-bar i::after,.cc-mb i::after,.cc-stack i::after,.chart::after{display:none}}
+
+/* treinamento: guia provisório */
+.kz-rasc{display:inline-block;margin:4px 0 8px;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:600;background:rgba(242,179,61,.16);color:#f2b33d;border:1px solid rgba(242,179,61,.35)}

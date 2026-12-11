@@ -341,7 +341,7 @@ function kzModulo(el){
 function kzTopoLicao(){const c=$('#kzLC');if(c&&c.getBoundingClientRect().top<70)c.scrollIntoView({block:'start',behavior:'smooth'})}
 function kzLicaoGuia(l){
   const g=l.g, f=KZ.fb[g.ficha];
-  return `<div class="kz-lh">${kzFoto(g.foto,'kz-dbg')}${kzFoto(g.foto,'kz-limg')}<div class="kz-lht"><span class="kz-eyebrow">${g.praca==='wok'?'Praça Wok':'Fritadeira e chapa'} · lição ${KZ.lic+1}</span><h2>${esc(g.t)}</h2>${f?`<button class="btn sm" id="kzFicha" data-f="${f.id}">Ver ficha técnica</button>`:''}</div></div>
+  return `<div class="kz-lh">${kzFoto(g.foto,'kz-dbg')}${kzFoto(g.foto,'kz-limg')}<div class="kz-lht"><span class="kz-eyebrow">${g.praca==='wok'?'Praça Wok':'Fritadeira e chapa'} · lição ${KZ.lic+1}</span><h2>${esc(g.t)}</h2>${g.rascunho?`<span class="kz-rasc">Guia provisório montado a partir da ficha técnica · confirmar com o chef</span>`:''}${f?`<button class="btn sm" id="kzFicha" data-f="${f.id}">Ver ficha técnica</button>`:''}</div></div>
     <div class="kz-l2">
       <section><h4>Execução</h4>${g.ex.length?`<ol class="kz-steps kz-big">${g.ex.map(kzPasso).join('')}</ol>`:'<p class="muted">Item pronto da produção: não vai à wok nem à fritadeira, só a montagem.</p>'}</section>
       <section><h4>Montagem <small>de baixo para cima</small></h4>${kzMontagem(g.mo)}
@@ -385,12 +385,13 @@ function kzGerarQuiz(){
     Q.push({q:`Qual destes ingredientes vai no ${f.n}?`,ops:kzSh([certo,...err]),c:certo,x:`A ficha do ${f.n} leva: ${[...tem].join(', ')}.`,foto:f.foto})});
   // 2) montagem
   const el=g=>uniq(g.mo.flatMap(m=>String(m).split('+')).map(s=>kzCap(s.replace(/\(.*?\)/g,'').replace(/>/g,''))).filter(s=>s.length>2&&!/embrulh|cortar|caixa|lacre|papel|complementar|bowl kraft|sobre o|a parte|à parte/i.test(s)));
-  const todosEl={}; D.guias.forEach(g=>el(g).forEach(e=>todosEl[e]=(todosEl[e]||0)+1));
-  kzSh(D.guias.filter(g=>g.mo.length>=3)).slice(0,3).forEach(g=>{const E=el(g), raros=E.filter(e=>todosEl[e]<=3), certo=kzSh(raros.length?raros:E)[0];
+  const GO=D.guias.filter(g=>!g.rascunho); // guia provisório não entra no quiz
+  const todosEl={}; GO.forEach(g=>el(g).forEach(e=>todosEl[e]=(todosEl[e]||0)+1));
+  kzSh(GO.filter(g=>g.mo.length>=3)).slice(0,3).forEach(g=>{const E=el(g), raros=E.filter(e=>todosEl[e]<=3), certo=kzSh(raros.length?raros:E)[0];
     const err=kzSh(Object.keys(todosEl).filter(e=>!E.includes(e)&&todosEl[e]<=4)).slice(0,3); if(!certo||err.length<3) return;
     Q.push({q:`Na montagem do ${g.t}, qual destes itens entra?`,ops:kzSh([certo,...err]),c:certo,x:`Montagem do ${g.t}: ${g.mo.map(kzCap).join(' → ')}.`,foto:g.foto})});
   // 3) caixa dos sandos
-  const sd=D.guias.filter(g=>g.mo.some(m=>/CAIXA (VERMELHA|AMARELA|VERDE)/.test(m)));
+  const sd=GO.filter(g=>g.mo.some(m=>/CAIXA (VERMELHA|AMARELA|VERDE)/.test(m)));
   if(sd.length){const g=kzSh(sd)[0], cor=kzCap(g.mo.join(' ').match(/CAIXA (VERMELHA|AMARELA|VERDE)/)[0]);
     Q.push({q:`Em qual caixa vai o ${g.t}?`,ops:kzSh(['Caixa vermelha','Caixa amarela','Caixa verde','Caixinha de fritura']),c:cor,x:`O ${g.t} é embrulhado e vai na ${cor.toLowerCase()}.`,foto:g.foto})}
   // 4) validade e rendimento das receitas
@@ -398,6 +399,14 @@ function kzGerarQuiz(){
   kzSh(recs).slice(0,2).forEach(r=>{const c=kzCap(r.info.validade);Q.push({q:`Qual é a validade de ${r.n}?`,ops:kzSh([c,...kzSh(vals.filter(v=>v!==c)).slice(0,3)]),c,x:`${r.n}: validade de ${r.info.validade}${r.info.armazenagem?', armazenar em '+r.info.armazenagem.toLowerCase():''}.`})});
   const rr=kzSh(D.receitas.filter(r=>r.info&&r.info.rendimento));
   if(rr.length>3){const r=rr[0],c=kzCap(r.info.rendimento);Q.push({q:`Quanto rende uma receita de ${r.n}?`,ops:kzSh([c,...uniq(rr.slice(1).map(x=>kzCap(x.info.rendimento)).filter(v=>v!==c)).slice(0,3)]),c,x:`Uma receita de ${r.n} rende ${r.info.rendimento}.`})}
+  // 5) tempos e cortes, tirados do passo a passo dos guias e do livro de receitas
+  const passos=[...GO.map(g=>({n:g.t,ps:g.ex||[],foto:g.foto})),...D.receitas.map(r=>({n:r.n,ps:(r.mp||[]).flatMap(p=>p.p||[])}))];
+  const RX={tempo:/(\d+:\d{2}\s*(?:min(?:utos)?)?|\d+\s*minutos)/i, corte:/(\d+(?:[.,]\d+)?\s*(?:x\s*\d+(?:[.,]\d+)?\s*)?(?:mm|cm))(?![a-z])/i};
+  const nv=v=>v.toLowerCase().replace(/\s+/g,' ').replace(/(\d)\s*(mm|cm)/,'$1 $2').trim();
+  const ach={tempo:[],corte:[]};
+  passos.forEach(o=>o.ps.forEach(st=>Object.entries(RX).forEach(([k,re])=>{const m=String(st).match(re); if(m&&!(k==='corte'&&/profundidade|recipiente|gn /i.test(st))) ach[k].push({n:o.n,s:String(st),v:m[1],foto:o.foto})})));
+  Object.values(ach).forEach(L=>{const vals=uniq(L.map(x=>nv(x.v))); kzSh(L).slice(0,2).forEach(x=>{const c=nv(x.v), err=kzSh(vals.filter(v=>v!==c)).slice(0,3); if(err.length<3) return;
+    Q.push({q:`${x.n}: qual é o padrão neste passo? "${kzCap(x.s.replace(x.v,'____'))}"`,ops:kzSh([c,...err]),c,x:`O padrão é: ${kzCap(x.s)}.`,foto:x.foto})})});
   return kzSh(Q).slice(0,10);
 }
 function kzQuiz(el){
