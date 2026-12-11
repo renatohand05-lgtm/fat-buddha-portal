@@ -14,12 +14,12 @@
       const b64=raw.replace(/-/g,'+').replace(/_/g,'/'), bin=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));
       const txt=await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
       const pk=JSON.parse(txt);
-      if(!['colibri','ifood_vendas','everloja','central'].includes(pk.fonte)) throw new Error('fonte não aceita');
+      if(!['colibri','ifood_vendas','everloja','central','relatorio'].includes(pk.fonte)) throw new Error('fonte não aceita');
       for(let i=0;i<60&&!document.body;i++) await espera(200);
       const it=(pk.p&&(pk.p.itens||(pk.p.blocos&&pk.p.blocos.length?pk.p.blocos.map(b=>({l:b.l,d:b.mes})):(pk.p.abas||[]).map(x=>({l:x.l,d:x.data})))))||[], lojas=[...new Set(it.map(x=>x.l))], dias=[...new Set(it.map(x=>x.d))].sort();
       const box=document.createElement('div'); box.id='fbPonteBox';
       box.style.cssText='position:fixed;top:24px;left:50%;transform:translateX(-50%);z-index:2147483647;background:#1d1412;color:#f6e9dd;border:1px solid #e5303f;border-radius:14px;padding:18px 22px;font:500 14px system-ui;box-shadow:0 10px 40px rgba(0,0,0,.5);max-width:520px';
-      box.innerHTML=`<b style="font-size:16px">Importar dados do ${pk.fonte==='colibri'?'Colibri':pk.fonte==='everloja'?'EverLoja':pk.fonte==='central'?'Requerimento das lojas (cozinha central)':'iFood'}</b><div style="margin:8px 0 14px;opacity:.85">${it.length} blocos · ${lojas.length} loja(s) · ${dias.length?dias[0].split('-').reverse().join('/')+(dias.length>1?' a '+dias.at(-1).split('-').reverse().join('/'):''):''}</div>
+      box.innerHTML=`<b style="font-size:16px">Importar dados do ${pk.fonte==='colibri'?'Colibri':pk.fonte==='everloja'?'EverLoja':pk.fonte==='central'?'Requerimento das lojas (cozinha central)':pk.fonte==='relatorio'?'relatório semanal de operações':'iFood'}</b><div style="margin:8px 0 14px;opacity:.85">${it.length} blocos · ${lojas.length} loja(s) · ${dias.length?dias[0].split('-').reverse().join('/')+(dias.length>1?' a '+dias.at(-1).split('-').reverse().join('/'):''):''}</div>
         <button id="fbPonteOk" style="background:#e5303f;color:#fff;border:0;border-radius:9px;padding:10px 18px;font:600 15px system-ui;cursor:pointer">Gravar no portal</button>
         <button id="fbPonteNo" style="background:transparent;color:#f6e9dd;border:1px solid #6e4c43;border-radius:9px;padding:10px 16px;font:500 14px system-ui;margin-left:8px;cursor:pointer">Cancelar</button><div id="fbPonteMsg" style="margin-top:10px"></div>`;
       document.body.appendChild(box);
@@ -71,6 +71,7 @@
       if(dd){const r3=await sb.rpc('ifood_diario_completar',{p:dd}); if(r3.error) throw new Error(r3.error.message); out.diario=r3.data}
       if(lg){const r2=await sb.rpc('ifood_logistica_importar',{p:lg}); if(r2.error) throw new Error(r2.error.message); out.logistica=r2.data} return out}
     if(fonte==='ifood_dia'){const {data,error}=await sb.rpc('ifood_diario_completar',{p}); if(error) throw new Error(error.message); return data}
+    if(fonte==='relatorio'){const {data,error}=await sb.rpc('importar_relatorio',{p}); if(error) throw new Error(error.message); return data}
     if(fonte==='ifood_canc'){const {data,error}=await sb.rpc('ifood_cancelamentos_importar',{p}); if(error) throw new Error(error.message); return data}
     if(fonte==='ifood_super'){const {data,error}=await sb.rpc('ifood_super_importar',{p}); if(error) throw new Error(error.message); return data}
     if(fonte==='ifood_log'){const {data,error}=await sb.rpc('ifood_logistica_importar',{p}); if(error) throw new Error(error.message); return data}
