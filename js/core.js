@@ -34,6 +34,8 @@ const WK = ['dom','seg','ter','qua','qui','sex','sab'];
 const wkOfIso = iso => WK[new Date(iso+'T12:00').getDay()];
 const semanaDe = iso => {const d=new Date(iso+'T12:00');d.setDate(d.getDate()-((d.getDay()+6)%7));return isoD(d)};
 const semTxt = s => {const d=new Date(s+'T12:00');return d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})};
+// semana do CMV: da contagem de segunda até a contagem da segunda seguinte (ex.: 30/11 → 07/12)
+const semCmvTxt = s => semTxt(s)+' → '+semTxt(addDia(s,7));
 const sum = (a,f=x=>x) => a.reduce((s,x)=>s+(+f(x)||0),0);
 const uniq = a => [...new Set(a)];
 const num = v => v===''||v==null?null:+v;

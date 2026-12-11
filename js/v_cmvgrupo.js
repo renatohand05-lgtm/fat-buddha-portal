@@ -32,7 +32,7 @@ function renderCmvGrupo(reg,sems,lojas,metaCmv){
   const last=sems.at(-1), prev=sems.at(-2), mesRef=last?last.slice(0,7):S.mes;
   const w=s=>reg.filter(r=>r.semana===s), rede=s=>{const x=w(s),v=sum(x,r=>r.vendas);return v?{v,real:sum(x,cmvRealR)/v*100,teo:sum(x,r=>r.vendas*r.cmv_teorico/100)/v*100,perda:sum(x,r=>cmvRealR(r)-r.vendas*r.cmv_teorico/100)}:null};
   const provS=x=>reg.some(r=>r.semana===x&&/^Provis/.test(r.obs||''));
-  const R=last?rede(last):null, Rp=prev?rede(prev):null, labs=sems.map(x=>semTxt(x)+(provS(x)?'*':''));
+  const R=last?rede(last):null, Rp=prev?rede(prev):null, labs=sems.map(x=>semCmvTxt(x)+(provS(x)?'*':''));
   const semMes=sems.filter(s=>s.slice(0,7)===mesRef), perdaMes=sum(semMes,s=>(rede(s)||{}).perda), perda12=sum(sems,s=>(rede(s)||{}).perda);
   const st=R?(R.real<=metaCmv?'ok':R.real<=metaCmv+1?'warn':'bad'):'neu';
   const stTxt={ok:'Na meta',warn:'Perto da meta',bad:'Acima da meta',neu:'Sem contagem'}[st];
@@ -40,7 +40,7 @@ function renderCmvGrupo(reg,sems,lojas,metaCmv){
   const mAc=serie.filter(v=>v!=null&&v>metaCmv).length;
   $('#cmgHero').innerHTML=!R?'<div class="empty">Nenhuma contagem semanal lançada até este mês.</div>':`
     <div class="cmg-hero-l">
-      <div class="cmg-eyebrow">${lojas.length===1?"CMV real · "+esc(lojaNome(lojas[0])):"CMV real do grupo"} · semana de ${semTxt(last)}${provS(last)?' · <span title="Já tem a contagem final; pode mudar quando entrarem as notas e os envios da central da semana">provisória*</span>':''}</div>
+      <div class="cmg-eyebrow">${lojas.length===1?"CMV real · "+esc(lojaNome(lojas[0])):"CMV real do grupo"} · semana ${semCmvTxt(last)}${provS(last)?' · <span title="Já tem a contagem final; pode mudar quando entrarem as notas e os envios da central da semana">provisória*</span>':''}</div>
       <div class="cmg-big">${nf1.format(R.real)}<small>%</small> <span class="sem s-${st}">${stTxt}</span></div>
       <div class="cmg-sub">${cmgDelta(Rp?R.real-Rp.real:null)} vs semana anterior · teórico ${nf1.format(R.teo)}% · dispersão <b>${R.real-R.teo>0?'+':''}${nf1.format(R.real-R.teo)} p.p.</b></div>
       ${cmgBullet(R.real,R.teo,metaCmv)}
