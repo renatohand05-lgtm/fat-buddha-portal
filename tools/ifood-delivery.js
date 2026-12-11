@@ -8,13 +8,17 @@ const PORTAL='https://portalfatbuddha.com.br';
 const F=window.FBDel={pacote:null,resultado:null,estado:'parado'};
 const sl=ms=>new Promise(r=>setTimeout(r,ms));
 const G=async u=>{for(let i=0;i<4;i++){const r=await fetch(u,{credentials:'include'});if(r.status===429){await sl(8000);continue}return r.ok?r.json():{}}return {}};
-F.coletar=async function(){
+// período: padrão = últimos 7 e 30 dias do iFood; com {ate:'AAAA-MM-DD'} as janelas terminam nesse dia (period=CUSTOM)
+const addD=(d,n)=>{const x=new Date(d+'T12:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)};
+const QP=(per,ate)=>ate?`?period=CUSTOM&startDay=${addD(ate,per==='LAST_7_DAYS'?-6:-29)}&finalDay=${ate}&platform=IFOOD`:'?period='+per+'&platform=IFOOD';
+F.coletar=async function(opt){
+  opt=opt||{}; F.ate=opt.ate||null;
   F.estado='lendo'; const lojas={}; let W=null, ate=null;
   for(const [l,id] of Object.entries(LOJAS)){
     const B='https://portal-api.ifood.com.br/next-web-bff/merchants/'+id+'/performance/', k={}, o=lojas[l]={};
     let p7=null,p30=null;
     for(const [w,per] of [['d7','LAST_7_DAYS'],['d30','LAST_30_DAYS']]){
-      const q='?period='+per+'&platform=IFOOD';
+      const q=QP(per,F.ate);
       const [s,c,a]=await Promise.all([G(B+'sales'+q),G(B+'operation/cancellation'+q+'&includePartial=true'),G(B+'operation/availability'+q)]);
       if(!s.totalAmount){F.estado='erro: '+l+' sem vendas (sessão do iFood?)';continue}
       const v=s.totalAmount.value, vc=s.totalAmount.comparativePercentage, n=s.totalSales.value, nc=s.totalSales.comparativePercentage, rep=c.report||[];
@@ -46,7 +50,10 @@ F.coletar=async function(){
   // consolidando aos poucos (de madrugada vem só uma parte dos pedidos): menos da metade da média dos 6 dias anteriores ainda não fechou
   {const ds=Object.values(lojas).flatMap(o=>o.daily||[]), ant=[...new Set(ds.map(d=>d.date))].filter(d=>d<ate&&!FECH.includes(d)).sort().slice(-6);
    const med=ant.length?ant.reduce((t,d)=>t+ds.filter(x=>x.date===d).reduce((s,x)=>s+x.orders,0),0)/ant.length:0;
-   if(ult&&med&&ult<med*0.5&&!FECH.includes(ate)){F.estado=`iFood ainda consolidando ${ate} (${ult} de ~${Math.round(med)} pedidos)`;F.pacote=null;return null}}
+   if(ult&&med&&ult<med*0.5&&!FECH.includes(ate)){
+     // volta um dia: manda as janelas até o último dia já fechado
+     if(!opt.ate&&!opt.semVoltar){F.log=(F.log||[]).concat(`${ate} ainda consolidando (${ult} de ~${Math.round(med)} pedidos): lendo até ${addD(ate,-1)}`); return F.coletar({ate:addD(ate,-1),semVoltar:true})}
+     F.estado=`iFood ainda consolidando ${ate} (${ult} de ~${Math.round(med)} pedidos)`;F.pacote=null;return null}}
   F.pacote={fonte:'delivery_upd',data_ate:ate,windows:W,lojas};
   try{ const dd=await F.diario30(); if(dd.length) F.pacote.diario={dias:dd} }catch(e){ F.diaErro=e.message }
   // logística do dia anterior (Desempenho › Logística, período "Ontem"), loja a loja
@@ -57,7 +64,7 @@ F.coletar=async function(){
 F.diario30=async function(){
   const out=[];
   for(const [l,id] of Object.entries(LOJAS)){
-    const B='https://portal-api.ifood.com.br/next-web-bff/merchants/'+id+'/performance/', q='?period=LAST_7_DAYS&platform=IFOOD'; // 30 dias vem por semana: dia a dia só nos 7 dias
+    const B='https://portal-api.ifood.com.br/next-web-bff/merchants/'+id+'/performance/', q=QP('LAST_7_DAYS',F.ate); // 30 dias vem por semana: dia a dia só nos 7 dias
     const [s,c]=await Promise.all([G(B+'sales'+q),G(B+'operation/cancellation'+q+'&includePartial=true')]); if(!s.periods) continue;
     const g=async t=>(await G(B+'sales/report'+q+'&type='+t)).report||[]; const [rn,rv]=await Promise.all([g('TOTAL_SALES'),g('TOTAL_AMOUNT')]);
     const cd=Object.fromEntries((c.report||[]).map(x=>[x.currentStartAtDate,x.currentValue]));
@@ -116,8 +123,8 @@ function lerResumo(){
   return {ent,prom:ent!=null?ent-(dEnt||0):null,prep,cfg:prep!=null?prep-(dPrep||0):null,canc,aloc,ate_loja:ateL,esp,ate_cli:ateC};
 }
 F.logistica=async function(ids=Object.keys(NOMES)){
-  const d=ontemSP(), orig=lojaAtual(), out=[]; F.logLog=[];
-  for(const l of ids){ try{ await trocar(NOMES[l]); await irLog(); await periodoOntem(); const r=lerResumo();
+  const d=F.ate&&F.ate<ontemSP()?F.ate:ontemSP(), orig=lojaAtual(), out=[]; F.logLog=[];
+  for(const l of ids){ try{ await trocar(NOMES[l]); await irLog(); if(d===ontemSP()) await periodoOntem(); else await periodoDia(d); const r=lerResumo();
       if(!r.ent&&!r.prep){F.logLog.push(l+': '+d+' ainda sem logística no iFood');continue}
       out.push({l,d,...r}); F.logLog.push(l+': entrega '+r.ent+' min · preparo '+r.prep+' min');
     }catch(e){F.logLog.push(l+': erro '+e.message)} }
