@@ -43,6 +43,10 @@ F.coletar=async function(){
   // dia com as lojas fechadas (confraternização, Natal, Ano-Novo) vem zerado mesmo consolidado: não trava a leitura
   const FECH=window.FB_FECHADOS||F.fechados;
   if(!ult&&!FECH.includes(ate)){F.estado='iFood ainda não consolidou '+ate;F.pacote=null;return null}
+  // consolidando aos poucos (de madrugada vem só uma parte dos pedidos): menos da metade da média dos 6 dias anteriores ainda não fechou
+  {const ds=Object.values(lojas).flatMap(o=>o.daily||[]), ant=[...new Set(ds.map(d=>d.date))].filter(d=>d<ate&&!FECH.includes(d)).sort().slice(-6);
+   const med=ant.length?ant.reduce((t,d)=>t+ds.filter(x=>x.date===d).reduce((s,x)=>s+x.orders,0),0)/ant.length:0;
+   if(ult&&med&&ult<med*0.5&&!FECH.includes(ate)){F.estado=`iFood ainda consolidando ${ate} (${ult} de ~${Math.round(med)} pedidos)`;F.pacote=null;return null}}
   F.pacote={fonte:'delivery_upd',data_ate:ate,windows:W,lojas};
   try{ const dd=await F.diario30(); if(dd.length) F.pacote.diario={dias:dd} }catch(e){ F.diaErro=e.message }
   // logística do dia anterior (Desempenho › Logística, período "Ontem"), loja a loja
