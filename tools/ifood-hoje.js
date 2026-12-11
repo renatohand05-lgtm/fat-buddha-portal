@@ -53,7 +53,11 @@ FB.hoje=async function(){
   });
   // dias fechados (ontem e anteontem) pelo resumo de vendas do iFood
   // o resumo oficial do iFood vale mais que a lista; dia ainda não consolidado (0 pedidos) fica com a lista
-  const fech=await FB.dias(addD(hoje,-2),addD(hoje,-1),true); const dFech=new Set(fech.map(x=>x.d));
+  // resumo ainda consolidando (bem menos pedidos que a lista do mesmo dia) não vale: fica a lista
+  let fech=await FB.dias(addD(hoje,-2),addD(hoje,-1),true);
+  fech=fech.filter(x=>{if(x.r!=='dia') return true; const li=itens.find(y=>y.d===x.d&&y.r==='dia'); if(li&&x.x[3]<li.x[3]*0.9){FB.log.push(x.d+': resumo do iFood ainda consolidando ('+x.x[3]+' de '+li.x[3]+' pedidos), fica a lista'); fech=fech; x._fora=1; return false} return true});
+  fech=fech.filter(x=>!(x.r==='modo'&&!fech.some(y=>y.r==='dia'&&y.d===x.d)));
+  const dFech=new Set(fech.map(x=>x.d));
   const final=itens.filter(x=>!dFech.has(x.d)||x.r==='hora'||x.r==='canal_hora'); itens.length=0; itens.push(...final,...fech);
   FB.pacote={fonte:'colibri',de:addD(hoje,-2),ate:hoje,itens}; FB.estado='pronto: '+itens.length+' blocos';
   return FB.log.slice(-3);
