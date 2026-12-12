@@ -87,6 +87,7 @@ function renderLoja(){
   const g=people().find(p=>p.loja_id===id&&p.cargo==='Gerente de loja');
   const oc=P.veOco(id)?(S.db.ocorrencias||[]).filter(o=>o.loja_id===id&&o.data>=addDia(isoHoje(),-30)).length:null;
   $('#mlEq').innerHTML=`<div class="metas-list"><div><span>Gerente</span><b>${g?esc(g.nome):'—'}</b></div><div><span>Quadro</span><b><span class="sem s-${at_>=prev?'ok':at_>=prev*.8?'warn':'bad'}" style="min-width:0">${at_}/${prev}</span></b></div><div><span>Turnover · absenteísmo</span><b>${rh?nf1.format(turnOf(rh))+'% · '+nf1.format(absOf(rh))+'%':'—'}</b></div>${oc!=null?`<div><span>Ocorrências (30 dias)</span><b>${oc}</b></div>`:''}</div>`;
+  try{if(typeof mlCompAno==='function') mlCompAno(id,ref)}catch(e){console.warn('comp da loja',e)}
 }
 
 /* ================= ALERTAS ================= */

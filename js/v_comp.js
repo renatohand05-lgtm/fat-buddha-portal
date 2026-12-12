@@ -81,6 +81,7 @@ async function renderComp(){
   const el=$('#cpBox'); if(!el) return;
   if(!CP.dias){el.innerHTML='<div class="card"><h3>Comparativo de vendas <small>carregando o histórico…</small></h3></div>';
     try{await cpCarrega()}catch(e){el.innerHTML=`<div class="card"><h3>Comparativo de vendas</h3><p class="muted">Não consegui ler o histórico: ${esc(e.message||e)}</p></div>`;return} if(PO.sub!=='comp') return}
+  cpVisao('loja');
   const ids=cpSel(CP.loja);
   if(!CP.a||!cpDia(ids,CP.a)) CP.a=cpUltimo(ids,CP.wd)||addDia(isoHoje(),-1);
   const wdA=cpWd(CP.a);
@@ -165,7 +166,7 @@ async function renderComp(){
     <p class="small muted mt">Fontes: ${esc(fonteTxt(A))} no dia, ${esc(fonteTxt(B))} na comparação. Histórico desde jan/2025 (Saipos) e Colibri a partir de 2026. Venda = itens − descontos, sem taxa de entrega; cupom = pedido não cancelado.</p>`;
   // eventos
   $('#cpLoja').value=CP.loja;
-  $('#cpLoja').onchange=e=>{CP.loja=e.target.value; CP.a=null; renderComp()};
+  $('#cpLoja').onchange=e=>{CP.loja=e.target.value; cpVisaoSet(CP.loja); CP.a=null; renderComp()};
   $('#cpA').onchange=e=>{if(e.target.value){CP.a=e.target.value; renderComp()}};
   const cb=$('#cpB'); if(cb) cb.onchange=e=>{if(e.target.value){CP.b=e.target.value; renderComp()}};
   $$('#cpBm button').forEach(b=>b.onclick=()=>{CP.bm=b.dataset.v; renderComp()});
@@ -211,6 +212,7 @@ async function renderCompProd(){
   const el=$('#cprBox'); if(!el) return;
   if(!CP.prod||!CP.dias){el.innerHTML='<div class="card"><h3>Comp por produto <small>carregando produtos e cupons…</small></h3></div>';
     try{await Promise.all([cpCarrega(),cpProdCarrega()])}catch(e){el.innerHTML=`<div class="card"><h3>Comp por produto</h3><p class="muted">Não consegui ler os produtos: ${esc(e.message||e)}</p></div>`;return} if(PO.sub!=='cprod') return}
+  cpVisao('pLoja');
   const ids=cpSel(CP.pLoja);
   const rows=CP.prod.filter(r=>ids.includes(r.loja_id)&&r.produto&&+r.valor>0); // complementos sem valor (ponto, molho à parte) ficam fora
   const catDe={}; CP.prod.forEach(r=>{if(r.fonte==='colibri'&&r.categoria) catDe[cpChave(r.produto)]=r.categoria});
@@ -282,7 +284,7 @@ async function renderCompProd(){
       </div></details></div>`;
   cpDetalhes(el);
   $('#cprLoja').value=CP.pLoja;
-  $('#cprLoja').onchange=e=>{CP.pLoja=e.target.value; CP.pa=CP.pb=null; renderCompProd()};
+  $('#cprLoja').onchange=e=>{CP.pLoja=e.target.value; cpVisaoSet(CP.pLoja); CP.pa=CP.pb=null; renderCompProd()};
   $('#cprA').onchange=e=>{CP.pa=e.target.value; renderCompProd()};
   $('#cprB').onchange=e=>{CP.pb=e.target.value; renderCompProd()};
   $('#cprCat').onchange=e=>{CP.pcat=e.target.value; renderCompProd()};
@@ -380,6 +382,7 @@ async function poCompAnoMet(ids,gl,mes,fim){
   const el=$('#poCompAnoTab'); if(!el) return; const met=PO.compMet||'v';
   if(met==='v'){el.innerHTML=poCompAnoHtml(ids,gl,mes,fim).replace('<h3 style="margin-top:18px">','<h3 style="margin-top:4px">'); return}
   el.innerHTML='<p class="muted small">carregando cupons…</p>';
+  return cpCompAnoTabela(el,ids,gl,mes,fim,met,false);
   try{await cpCarrega()}catch(e){el.innerHTML=`<p class="muted">Não consegui ler o histórico de cupons: ${esc(e.message||e)}</p>`;return}
   const ano=mes.slice(0,4), aa=d=>addDia(d,-364), mg=gl.filter(id=>ids.includes(id)), G=(id,d)=>CP.dias.get(id+'|'+d);
   const meses=[]; for(let k=1;k<=+mes.slice(5,7);k++) meses.push(ano+'-'+String(k).padStart(2,'0'));
@@ -410,4 +413,58 @@ async function poCompAnoMet(ids,gl,mes,fim){
     ${L.map(lin).join('')}
     <tr class="tot"><td><b>Acumulado ${ano}</b><div class="small muted">meses com ano anterior</div></td><td class="num"><b>${fm(tT)}</b></td><td class="num"><b>${fm(tM)}</b></td><td class="num"><b>${fm(tA)}</b></td><td class="num">${cel(comp(tM,tA))}</td><td class="num">${cel(comp(tT,tA))}</td><td class="num"><b>${dif(tT,tA)}</b></td><td></td><td></td></tr></tbody></table></div>
     <p class="small muted" style="margin-top:8px">${nome} do caixa nos dois anos (este ano Colibri; ano anterior Saipos, que começou em jan/2025). Mesmas lojas = ${esc(mg.map(lojaNome).join(', '))}, contadas no mês só quando venderam em pelo menos 80% dos dias do mesmo período do ano anterior (por isso janeiro e os primeiros meses da Vila Mariana podem ficar de fora). Total = todas as lojas abertas este ano contra o mesmo ano anterior. Meses fechados: mês inteiro × mês inteiro; mês em andamento: até ontem × mesmos dias da semana do ano anterior. Venda do caixa = itens − descontos, sem taxa de entrega.</p>`;
+}
+
+/* filtro "Visão" do Painel (rede ou uma loja) vale também no Comparativo e no Comp por produto, e vice-versa */
+function cpVisao(k){const v=PO.lojaSel; if(!v) return; const ok=v==='rede'||cpIds().includes(v); if(ok&&CP['_v'+k]!==v){CP['_v'+k]=v; CP[k]=v; if(k==='loja')CP.a=null; else CP.pa=CP.pb=null}}
+function cpVisaoSet(v){PO.lojaSel=v; CP._vloja=CP._vpLoja=v; CP.loja=CP.pLoja=v; if(v!=='rede'){PO.prLoja=v;PO.vcLoja=v} const g=$('#grpLoja'); if(g) g.value=v}
+
+/* Minha loja (Painel › Resultado com uma loja na Visão): o mesmo comp mês a mês da rede, só desta loja.
+   Venda, cupons e ticket do caixa nos dois anos (o fechamento do DRE do ano anterior é do grupo, sem divisão por loja). */
+function mlCompAno(id,ref){
+  const box=$('#mlCompBox'); if(!box) return;
+  const mes=S.mes, ontem=addDia(isoHoje(),-1), fim=ref&&ref.startsWith(mes)&&ref<=ontem?ref:(fimMes(mes)<ontem?fimMes(mes):ontem);
+  const m=PO.compMetL||'v';
+  box.innerHTML=`<div class="card mt"><div style="display:flex;justify-content:flex-end"><span class="seg" id="mlCompMet">${[['v','Venda'],['n','Cupons'],['t','Ticket médio']].map(([k,t])=>`<button data-v="${k}" class="${m===k?'on':''}">${t}</button>`).join('')}</span></div><div id="mlCompTab"><p class="muted small">carregando o comp da loja…</p></div></div>`;
+  $$('#mlCompMet button').forEach(b=>b.onclick=()=>{PO.compMetL=b.dataset.v; $$('#mlCompMet button').forEach(x=>x.classList.toggle('on',x===b)); cpCompAnoTabela($('#mlCompTab'),[id],[id],mes,fim,PO.compMetL,true)});
+  cpCompAnoTabela($('#mlCompTab'),[id],[id],mes,fim,m,true);
+}
+async function cpCompAnoTabela(el,ids,gl,mes,fim,met,loja){
+  if(!el) return;
+  try{await cpCarrega()}catch(e){el.innerHTML=`<p class="muted">Não consegui ler o histórico: ${esc(e.message||e)}</p>`;return}
+  const ano=mes.slice(0,4), aa=d=>addDia(d,-364), mg=gl.filter(id=>ids.includes(id)), G=(id,d)=>CP.dias.get(id+'|'+d);
+  const meses=[]; for(let k=1;k<=+mes.slice(5,7);k++) meses.push(ano+'-'+String(k).padStart(2,'0'));
+  const ac={T:{v:0,n:0},M:{v:0,n:0},A:{v:0,n:0}}, L=[];
+  for(const m of meses){
+    const fech=m<mes, ds=[]; for(let d=iniMes(m),f=fech?fimMes(m):fim;d<=f;d=addDia(d,1)) ds.push(d);
+    const ma=(+m.slice(0,4)-1)+m.slice(4), dsA=fech?(()=>{const o=[];for(let d=iniMes(ma);d<=fimMes(ma);d=addDia(d,1))o.push(d);return o})():ds.map(aa);
+    const soma=(ls,dd)=>{let v=0,n=0;ls.forEach(id=>dd.forEach(d=>{const r=G(id,d);if(r){v+=r.v;n+=r.n}}));return {v,n}};
+    const lm=mg.filter(id=>dsA.filter(d=>G(id,d)).length>=.8*dsA.length);
+    const T=soma(ids,ds), M=soma(lm,ds), A=soma(lm,dsA), ok=A.n>0;
+    if(ok){['T','M','A'].forEach(k=>{const x={T,M,A}[k];ac[k].v+=x.v;ac[k].n+=x.n})}
+    L.push({m,fech,T,M,A,ok,lm,acum:ok?JSON.parse(JSON.stringify(ac)):null});
+  }
+  const vst=v=>v==null?'':v>=0?'ok':v>=-5?'warn':'bad', pv=v=>v==null?'—':(v>0?'+':'')+nf1.format(v)+'%';
+  const cel=v=>v==null||!isFinite(v)?'<span class="muted">—</span>':poCel(pv(v),vst(v));
+  const val=x=>met==='v'?x.v:met==='n'?x.n:(x.n?x.v/x.n:null), fm=v=>v==null?'—':met==='v'?brlK(v):met==='n'?nf0.format(v):'R$ '+nf2.format(v);
+  const comp=(a,b)=>a!=null&&b?(a/b-1)*100:null;
+  const dif=(a,b)=>{if(a==null||b==null) return '—'; const d=a-b, s=d>=0?'+':'−'; return met==='v'?s+brlK(Math.abs(d)).replace('R$ ','R$ '):met==='n'?s+nf0.format(Math.abs(d)):s+'R$ '+nf2.format(Math.abs(d))};
+  const nome=met==='v'?'venda do caixa':met==='n'?'cupons (pedidos não cancelados)':'ticket médio = venda ÷ cupons';
+  if(loja&&!L.some(x=>x.ok)){el.innerHTML=`<h3 style="margin-top:4px">Comp mês a mês e acumulado do ano · ${esc(lojaNome(ids[0]))}</h3><p class="muted">Sem venda desta loja no ano anterior: loja nova (o comp começa quando ela completar um ano) ou anterior ao histórico do portal, que começa em jan/2025.</p>`;return}
+  const lin=x=>{const t=val(x.T), mm=val(x.M), a=val(x.A);
+    return loja?`<tr><td><b>${esc(mesTxt(x.m))}</b>${x.fech?'':`<div class="small muted">até ${fmtD(fim).slice(0,5)}</div>`}</td>
+      <td class="num">${x.T.n?fm(t):'—'}</td><td class="num">${x.ok?fm(a):'—'}</td><td class="num">${x.ok?cel(comp(t,a)):cel(null)}</td><td class="num">${x.ok?dif(t,a):'—'}</td>
+      <td class="num po-gs">${x.acum?cel(comp(val(x.acum.T),val(x.acum.A))):cel(null)}</td></tr>`
+    :`<tr><td><b>${esc(mesTxt(x.m))}</b>${x.fech?'':`<div class="small muted">até ${fmtD(fim).slice(0,5)}</div>`}${x.ok&&x.lm.length<mg.length?`<div class="small muted">mesmas: ${x.lm.map(lojaNome).join(', ')}</div>`:''}</td>
+      <td class="num">${x.T.n?fm(t):'—'}</td><td class="num">${x.ok?fm(mm):'—'}</td><td class="num">${x.ok?fm(a):'—'}</td>
+      <td class="num">${x.ok?cel(comp(mm,a)):cel(null)}</td><td class="num">${x.ok?cel(comp(t,a)):cel(null)}</td><td class="num">${x.ok?dif(t,a):'—'}</td>
+      <td class="num po-gs">${x.acum?cel(comp(val(x.acum.M),val(x.acum.A))):cel(null)}</td><td class="num">${x.acum?cel(comp(val(x.acum.T),val(x.acum.A))):cel(null)}</td></tr>`};
+  const tT=val(ac.T), tM=val(ac.M), tA=val(ac.A), difH=met==='v'?'Crescimento em reais':met==='n'?'Crescimento em cupons':'Diferença no ticket';
+  const head=loja?`<th>Mês</th><th class="num">Este ano</th><th class="num">Ano anterior</th><th class="num">Comp</th><th class="num">${difH}</th><th class="num po-gs">Acumulado do ano</th>`
+    :`<th>Mês</th><th class="num">Este ano · todas as lojas</th><th class="num">Este ano · mesmas lojas</th><th class="num">Ano anterior</th><th class="num">Comp mesmas lojas</th><th class="num">Comp total</th><th class="num">${difH}</th><th class="num po-gs">Acumulado · mesmas lojas</th><th class="num">Acumulado · total</th>`;
+  const totL=loja?`<tr class="tot"><td><b>Acumulado ${ano}</b><div class="small muted">meses com ano anterior</div></td><td class="num"><b>${fm(tT)}</b></td><td class="num"><b>${fm(tA)}</b></td><td class="num">${cel(comp(tT,tA))}</td><td class="num"><b>${dif(tT,tA)}</b></td><td></td></tr>`
+    :`<tr class="tot"><td><b>Acumulado ${ano}</b><div class="small muted">meses com ano anterior</div></td><td class="num"><b>${fm(tT)}</b></td><td class="num"><b>${fm(tM)}</b></td><td class="num"><b>${fm(tA)}</b></td><td class="num">${cel(comp(tM,tA))}</td><td class="num">${cel(comp(tT,tA))}</td><td class="num"><b>${dif(tT,tA)}</b></td><td></td><td></td></tr>`;
+  el.innerHTML=`<h3 style="margin-top:4px">Comp mês a mês e acumulado do ano${loja?' · '+esc(lojaNome(ids[0])):''} <small>${nome} · ${ano} × ${+ano-1} · caixa: Colibri este ano, Saipos no ano anterior</small></h3>
+    <div class="tbl-wrap"><table><thead><tr>${head}</tr></thead><tbody>${L.map(lin).join('')}${totL}</tbody></table></div>
+    <p class="small muted" style="margin-top:8px">${loja?'Caixa da loja nos dois anos (o fechamento do DRE do ano anterior é do grupo, sem divisão por loja). O mês só entra quando a loja vendeu em pelo menos 80% dos dias do mesmo período do ano anterior.':`Mesmas lojas = ${esc(mg.map(lojaNome).join(', '))}, contadas no mês só quando venderam em pelo menos 80% dos dias do mesmo período do ano anterior (por isso janeiro e os primeiros meses da Vila Mariana podem ficar de fora). Total = todas as lojas abertas este ano contra o mesmo ano anterior.`} Meses fechados: mês inteiro × mês inteiro; mês em andamento: até ontem × mesmos dias da semana do ano anterior. Venda do caixa = itens − descontos, sem taxa de entrega.</p>`;
 }
