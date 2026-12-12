@@ -18,6 +18,8 @@ const cpDelta=(a,b,inv)=>{if(!ok_(a)||!ok_(b)||!b) return '<span class="muted">�
 const cpIds=()=>OPER.map(l=>l.id).filter(id=>P.veTudo||S.minhas.includes(id));
 const cpSel=l=>l==='rede'?cpIds():[l];
 const cpNorm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
+/* mesma chave para o produto no Saipos e no Colibri: o Colibri corta o nome em 30 letras, o Saipos usa 'Diversos - ' nos itens do app e grafias diferentes */
+const cpChave=s=>cpNorm(s).replace(/^diversos /,'').replace(/ com /g,' c ').replace(/ sem /g,' s ').replace(/beringela/g,'berinjela').replace(/\s+/g,'').slice(0,24);
 
 async function cpTudo(tab,sel,campos,filtro){
   const out=[]; for(let de=0;;de+=1000){let q=sb.from(tab).select(campos); q=filtro(q).range(de,de+999); const {data,error}=await q; if(error) throw error; out.push(...(data||[])); if(!data||data.length<1000) break} return out;
@@ -173,17 +175,22 @@ async function renderCompProd(){
   if(!CP.prod||!CP.dias){el.innerHTML='<div class="card"><h3>Comp por produto <small>carregando produtos e cupons…</small></h3></div>';
     try{await Promise.all([cpCarrega(),cpProdCarrega()])}catch(e){el.innerHTML=`<div class="card"><h3>Comp por produto</h3><p class="muted">Não consegui ler os produtos: ${esc(e.message||e)}</p></div>`;return} if(PO.sub!=='cprod') return}
   const ids=cpSel(CP.pLoja);
-  const rows=CP.prod.filter(r=>ids.includes(r.loja_id)&&r.produto);
+  const rows=CP.prod.filter(r=>ids.includes(r.loja_id)&&r.produto&&+r.valor>0); // complementos sem valor (ponto, molho à parte) ficam fora
+  const catDe={}; CP.prod.forEach(r=>{if(r.fonte==='colibri'&&r.categoria) catDe[cpChave(r.produto)]=r.categoria});
   const meses=uniq(rows.map(r=>r.mes.slice(0,7))).sort();
   if(!meses.length){el.innerHTML='<div class="card"><h3>Comp por produto</h3><p class="muted">Sem produtos para esta seleção.</p></div>';return}
   const mAtual=ymOf(isoHoje()), fech=meses.filter(m=>m<mAtual);
   if(!CP.pa||!meses.includes(CP.pa)) CP.pa=fech.at(-1)||meses.at(-1);
   if(!CP.pb||!meses.includes(CP.pb)) CP.pb=meses.includes(addMes(CP.pa,-12))?addMes(CP.pa,-12):(meses.includes(addMes(CP.pa,-1))?addMes(CP.pa,-1):meses[0]);
   // lojas com produto em cada mês; cupons só dessas lojas
-  const lojasM=m=>uniq(rows.filter(r=>r.mes.slice(0,7)===m).map(r=>r.loja_id));
+  // rede: só as operações com produto nos dois meses (mesmas lojas)
+  const lojasM0=m=>uniq(rows.filter(r=>r.mes.slice(0,7)===m).map(r=>r.loja_id));
+  const comuns=CP.pLoja==='rede'?lojasM0(CP.pa).filter(id=>lojasM0(CP.pb).includes(id)):ids;
+  const lojasM=m=>lojasM0(m).filter(id=>comuns.includes(id));
+  const rowsC=rows.filter(r=>comuns.includes(r.loja_id));
   const cup=m=>{const ls=lojasM(m); let n=0,v=0; for(let d=iniMes(m);d<=fimMes(m);d=addDia(d,1)) ls.forEach(id=>{const r=CP.dias.get(id+'|'+d); if(r){n+=r.n;v+=r.v}}); return {n,v,ls}};
   const cA=cup(CP.pa), cB=cup(CP.pb);
-  const agg=m=>{const P={}; rows.filter(r=>r.mes.slice(0,7)===m).forEach(r=>{const k=cpNorm(r.produto); const o=P[k]||(P[k]={k,nome:r.produto,cat:r.categoria,q:0,v:0,f:new Set()}); o.q+=+r.qtd||0; o.v+=+r.valor||0; o.f.add(r.fonte); if(r.fonte==='colibri'){o.nome=r.produto; o.cat=r.categoria}}); return P};
+  const agg=m=>{const P={}; rowsC.filter(r=>r.mes.slice(0,7)===m).forEach(r=>{const k=cpChave(r.produto), nm=String(r.produto).replace(/^Diversos - /,''); const o=P[k]||(P[k]={k,nome:nm,cat:catDe[k]||String(r.categoria||'').toUpperCase(),q:0,v:0,f:new Set()}); o.q+=+r.qtd||0; o.v+=+r.valor||0; o.f.add(r.fonte); if(r.fonte==='saipos'&&nm.length>o.nome.length&&!/^Diversos/.test(r.produto)) o.nome=nm}); return P};
   const PA=agg(CP.pa), PB=agg(CP.pb);
   let L=uniq(Object.keys(PA).concat(Object.keys(PB))).map(k=>{const a=PA[k]||{q:0,v:0}, b=PB[k]||{q:0,v:0}, ref=PA[k]||PB[k];
     const pa=a.q?a.v/a.q:null, pb=b.q?b.v/b.q:null, ca=cA.n?a.v/cA.n:0, cb=cB.n?b.v/cB.n:0;
@@ -208,11 +215,11 @@ async function renderCompProd(){
       <label>Mês B (comparação)<select class="inp" id="cprB">${mOpt(CP.pb)}</select></label>
       <div class="cp-q"><button class="btn sm" data-cprq="m1">× mês anterior</button><button class="btn sm" data-cprq="m12">× mesmo mês do ano anterior</button></div>
     </div>
-    <div class="card mt"><h3>${mesLongo(CP.pa)} × ${mesLongo(CP.pb)} <small>${CP.pLoja==='rede'?`A: ${cA.ls.map(lojaNome).join(', ')} · B: ${cB.ls.map(lojaNome).join(', ')}`:esc(lojaNome(CP.pLoja))}</small></h3>
+    <div class="card mt"><h3>${mesLongo(CP.pa)} × ${mesLongo(CP.pb)} <small>${CP.pLoja==='rede'?`mesmas lojas nos dois meses: ${comuns.map(lojaNome).join(', ')||'nenhuma'}`:esc(lojaNome(CP.pLoja))} · fonte A: ${esc(uniq(rowsC.filter(r=>r.mes.slice(0,7)===CP.pa).map(r=>r.fonte==='saipos'?'Saipos':'Colibri')).join(' + ')||'—')} · B: ${esc(uniq(rowsC.filter(r=>r.mes.slice(0,7)===CP.pb).map(r=>r.fonte==='saipos'?'Saipos':'Colibri')).join(' + ')||'—')}</small></h3>
       <div class="cp-ks">
         <div class="cp-k"><span>Cupons</span><b>${cpN(cA.n)}</b><em>${cpN(cB.n)} · ${cpDelta(cA.n,cB.n)}</em></div>
         <div class="cp-k"><span>Ticket médio</span><b>${cpTk(tkA)}</b><em>${cpTk(tkB)} · ${cpDelta(tkA,tkB)}</em><small>${ok_(tkA)&&ok_(tkB)?dR(tkA,tkB)+' por cupom':''}</small></div>
-        <div class="cp-k"><span>Produtos por cupom</span><b>${cpTk(tpA)}</b><em>${cpTk(tpB)} · ${cpDelta(tpA,tpB)}</em><small>soma dos produtos ÷ cupons</small></div>
+        <div class="cp-k"><span>Produtos por cupom (preço cheio)</span><b>${cpTk(tpA)}</b><em>${cpTk(tpB)} · ${cpDelta(tpA,tpB)}</em><small>soma dos produtos ÷ cupons, antes dos descontos</small></div>
         <div class="cp-k"><span>Itens por cupom</span><b>${cA.n?nf2.format(sum(L,o=>o.qa)/cA.n):'—'}</b><em>${cB.n?nf2.format(sum(L,o=>o.qb)/cB.n):'—'} · ${cpDelta(cA.n?sum(L,o=>o.qa)/cA.n:null,cB.n?sum(L,o=>o.qb)/cB.n:null)}</em></div>
         <div class="cp-k"><span>Venda</span><b>${brl(cA.v)}</b><em>${brl(cB.v)} · ${cpDelta(cA.v,cB.v)}</em></div>
         <div class="cp-k"><span>Produtos vendidos</span><b>${cpN(L.filter(o=>o.qa).length)}</b><em>${cpN(L.filter(o=>o.qb).length)} itens diferentes</em></div>
@@ -222,7 +229,7 @@ async function renderCompProd(){
         <div class="small muted">R$ por cupom = venda do produto ÷ cupons do mês. A soma das barras de todos os produtos é a variação dos produtos por cupom (${ok_(tpA)&&ok_(tpB)?dR(tpA,tpB):'—'}).</div></div>
       <div class="card"><h3>Por categoria</h3><div class="tbl-wrap"><table class="po-tbl"><thead><tr><th>Categoria</th><th class="num">Qtd A</th><th class="num">Qtd B</th><th class="num">Δ</th><th class="num">R$/cupom A</th><th class="num">R$/cupom B</th><th class="num">Δ</th></tr></thead><tbody>
         ${CT.map(c=>`<tr><td>${esc(c.cat)}</td><td class="num">${cpN(c.qa)}</td><td class="num muted">${cpN(c.qb)}</td><td class="num">${cpDelta(c.qa,c.qb)}</td><td class="num">${cpTk(cA.n?c.va/cA.n:null)}</td><td class="num muted">${cpTk(cB.n?c.vb/cB.n:null)}</td><td class="num">${cA.n&&cB.n?dR(c.va/cA.n,c.vb/cB.n):'—'}</td></tr>`).join('')}</tbody></table></div>
-        <div class="small muted">Categorias do Saipos e do Colibri têm nomes diferentes; ao comparar meses de sistemas diferentes, olhe pelo produto.</div></div></div>
+        <div class="small muted">Nos meses do Saipos o produto entra na categoria do Colibri; itens que só existiram no Saipos ficam na categoria de lá. Complementos sem valor ficam fora.</div></div></div>
     <div class="card mt"><h3>Produto a produto <span style="display:flex;gap:8px;align-items:center"><input class="inp sm" id="cprQ" placeholder="buscar produto" value="${esc(CP.pq)}" style="width:170px"><select class="inp sm" id="cprCat" style="width:auto"><option value="">Todas as categorias</option>${cats.map(c=>`<option ${CP.pcat===c?'selected':''}>${esc(c)}</option>`).join('')}</select></span></h3>
       <div class="tbl-wrap"><table class="po-tbl cp-p"><thead><tr>${th('nome','Produto')}<th>Categoria</th>${th('qa','Qtd A',1)}<th class="num">Qtd B</th>${th('dq','Δ qtd',1)}<th class="num">Preço médio A</th><th class="num">Preço médio B</th>${th('dp','Δ preço',1)}<th class="num">Itens/100 cupons A</th><th class="num">B</th>${th('va','Venda A',1)}<th class="num">Venda B</th><th class="num">R$/cupom A</th><th class="num">B</th>${th('dc','Δ R$/cupom',1)}</tr></thead><tbody>
       ${T.map(o=>`<tr><td>${esc(o.nome)}</td><td class="muted small">${esc(o.cat)}</td><td class="num">${cpN(o.qa)}</td><td class="num muted">${cpN(o.qb)}</td><td class="num">${o.qb?cpDelta(o.qa,o.qb):o.qa?'<span class="tn-d up">novo</span>':'—'}</td><td class="num">${cpTk(o.pa)}</td><td class="num muted">${cpTk(o.pb)}</td><td class="num">${cpDelta(o.pa,o.pb)}</td><td class="num">${nf1.format(o.ia)}</td><td class="num muted">${nf1.format(o.ib)}</td><td class="num">${brl(o.va)}</td><td class="num muted">${brl(o.vb)}</td><td class="num">${cpTk(o.ca)}</td><td class="num muted">${cpTk(o.cb)}</td><td class="num">${dR(o.ca,o.cb)}</td></tr>`).join('')}</tbody></table></div>
