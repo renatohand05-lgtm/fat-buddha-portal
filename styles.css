@@ -1872,3 +1872,4 @@ table.cp-canal{max-width:620px}table.cp-canal td,table.cp-canal th{padding:7px 9
 .cp-det summary::before{content:'▸ ';}.cp-det[open] summary::before{content:'▾ '}.cp-det summary:hover{color:var(--text,#fff)}
 .cp-det-c{margin-top:10px}
 @media(max-width:820px){.cp-bigs{grid-template-columns:1fr}.cp-sems{grid-template-columns:repeat(2,minmax(0,1fr))}.cp-big b{font-size:24px}}
+#poCompMet button.on{background:rgba(229,48,63,.85);color:#fff}
