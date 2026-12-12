@@ -4,6 +4,7 @@
    Nunca usa "Novo", "Gerar", "Salvar", lançamentos ou exclusões.
    Uso:  await FBEver.coletar(['Mês Anterior','Mês Atual'])   → compras por item, notas recebidas e perdas das 5 lojas
          await FBEver.estoque()                               → saldo de estoque atual das 5 lojas (Suprimentos)
+         await FBEver.perdasItens(['Mês Atual'])              → itens de cada perda (selecionar a perda mostra os itens embaixo; só leitura)
          FBEver.botao()                                       → "Enviar ao Portal Fat Buddha" (o portal pede "Gravar no portal") */
 (function(){
 const PORTAL='https://portalfatbuddha.com.br';
@@ -65,9 +66,30 @@ F.estoque=async(lojas=LOJAS)=>{const hoje=new Date(Date.now()-3*3600e3).toISOStr
     }catch(e){F.log.push(`${l} estoque: erro ${e.message}`)} }
   F.estado='pronto'; return F.log};
 
+// itens de cada perda: em Consultas › Perdas, selecionar a linha mostra a tabela "Itens" (descrição com código e quantidade aplicada)
+F.docs=F.docs||{};
+F.perdasItensLoja=async(emp,l,per)=>{
+  await F.menu('Consultas','Perdas'); await filtros(emp,per); await F.consultar();
+  const g=[...main().querySelectorAll('.MuiDataGrid-root')].find(visivel); if(!g) return l+': sem grade';
+  const sc=g.querySelector('.MuiDataGrid-virtualScroller'); const rc=+(g.querySelector('[role=grid]')||{getAttribute:()=>0}).getAttribute('aria-rowcount')||0, esperado=rc?rc-1:null;
+  const feitos=new Set(); sc.scrollTop=0; await sl(600);
+  for(let guarda=0;guarda<600;guarda++){
+    const rows=[...g.querySelectorAll('.MuiDataGrid-row[data-id]')].filter(r=>!feitos.has(r.getAttribute('data-id')));
+    if(!rows.length){ if(sc.scrollTop+sc.clientHeight>=sc.scrollHeight-2) break; sc.scrollTop+=Math.max(120,Math.floor(sc.clientHeight/2)); await sl(500); continue }
+    const r=rows[0]; feitos.add(r.getAttribute('data-id'));
+    const v=[...r.querySelectorAll('[data-field]')].map(x=>x.innerText.trim()); const cell=r.querySelector('[data-field]');
+    r.scrollIntoView({block:'nearest'}); ['mousedown','mouseup','click'].forEach(t=>cell.dispatchEvent(new MouseEvent(t,{bubbles:true}))); await sl(1700);
+    const tb=[...document.querySelectorAll('table.MuiTable-root')].find(visivel);
+    const itens=tb?[...tb.querySelectorAll('tbody tr')].map(tr=>[...tr.querySelectorAll('td')].map(td=>td.innerText.trim()).filter(x=>x!=='')).filter(a=>a.length>=2).map(a=>[a[0],String(num(a[1]))]):[];
+    F.docs[l+'|'+v[0]]={l,numero:v[0],data:iso(v[1]),movimento:v[2],tipo:v[3],obs:v[4],deposito:v[5],itens};
+  }
+  return `${l}: ${feitos.size}/${esperado} perdas com itens lidos`;
+};
+F.perdasItens=async(periodos=['Mês Atual'],lojas=LOJAS)=>{F.estado='itens das perdas'; for(const [emp,l] of lojas) for(const per of periodos){ try{F.log.push(await F.perdasItensLoja(emp,l,per))}catch(e){F.log.push(`${l} itens das perdas: erro ${e.message}`)} } F.estado='pronto'; return F.log};
+
 // contagens lançadas no EverLoja (Lançamentos › Contagem): F.cdet = {'loja|nr': {loja,nr,data:'dd/mm/aaaa',nome,itens:[[cd,ds,um,qtd_convertido,qtd_contada]]}}
 const isoBR=s=>{const m=String(s||'').match(/(\d{2})\/(\d{2})\/(\d{4})/);return m?m[3]+'-'+m[2]+'-'+m[1]:null};
-F.pacote=(so)=>({fonte:'everloja',p:{blocos:so==='contagens'?[]:Object.values(F.dados.blocos),perdas:so==='contagens'?[]:F.dados.perdas,estoque:so==='contagens'?[]:F.dados.estoque,
+F.pacote=(so)=>({fonte:'everloja',p:{blocos:so==='contagens'?[]:Object.values(F.dados.blocos),perdas:so==='contagens'?[]:F.dados.perdas,estoque:so==='contagens'?[]:F.dados.estoque, perdas_docs:so==='contagens'?[]:Object.values(F.docs||{}),
   contagens:Object.values(F.cdet||{}).map(c=>({l:c.loja,nr:c.nr,data:isoBR(c.data),nome:c.nome,itens:c.itens.map(i=>[i[0],i[1],i[2],num(i[3])])}))}});
 // envio: o pacote vai compactado no endereço da aba do portal, que pede a confirmação ("Gravar no portal")
 F.botao=function(){
