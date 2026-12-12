@@ -246,3 +246,5 @@ async function renderCompProd(){
     options:{indexAxis:'y',animation:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>{const o=top[c.dataIndex];return [' Δ '+(o.dc>=0?'+':'−')+'R$ '+nf2.format(Math.abs(o.dc))+' por cupom',' qtd '+nf0.format(o.qa)+' × '+nf0.format(o.qb)+' · preço '+cpTk(o.pa)+' × '+cpTk(o.pb)]}}}},
       scales:{x:{grid:{color:C.grid},border:{display:false},ticks:{callback:v=>'R$ '+nf2.format(v),maxTicksLimit:5}},y:{grid:{display:false},border:{display:false},ticks:{font:{size:10.5}}}}}});
 }
+// coleta nova gravada (Colibri, Saipos…): relê o histórico na próxima montagem da tela
+try{const bcCp=new BroadcastChannel('fb-portal'); bcCp.onmessage=e=>{if(e.data&&e.data.tipo==='dados'){CP.dias=null;CP.prod=null;CP.hr={}}}}catch(e){}
