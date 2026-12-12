@@ -363,3 +363,51 @@ function cpDetalhes(root){
   root.querySelectorAll('details[data-cpdet]').forEach(d=>d.addEventListener('toggle',()=>{CP.det[d.dataset.cpdet]=d.open;
     if(d.open) d.querySelectorAll('canvas').forEach(c=>{try{charts[c.id]&&charts[c.id].resize()}catch(e){}})}));
 }
+
+/* ---------- Painel › Resultado › "Comp mês a mês e acumulado do ano": a mesma tabela também em cupons e ticket médio ----------
+   Venda: a tabela original (fechamento do grupo no DRE). Cupons e ticket: caixa deste ano (Colibri) × caixa do ano anterior (Saipos),
+   loja a loja; "mesmas lojas" só conta a loja no mês em que ela vendeu em pelo menos 80% dos dias comparados do ano anterior. */
+function poCompAnoCaixa(ids,gl,mes,fim){
+  const m=PO.compMet||'v';
+  return `<div id="poCompAno"><div style="display:flex;justify-content:flex-end;margin-top:18px"><span class="seg" id="poCompMet">${[['v','Venda'],['n','Cupons'],['t','Ticket médio']].map(([k,t])=>`<button data-v="${k}" class="${m===k?'on':''}">${t}</button>`).join('')}</span></div>
+    <div id="poCompAnoTab">${m==='v'?poCompAnoHtml(ids,gl,mes,fim).replace('<h3 style="margin-top:18px">','<h3 style="margin-top:4px">'):'<p class="muted small">carregando cupons…</p>'}</div></div>`;
+}
+function poCompAnoLiga(ids,gl,mes,fim){
+  $$('#poCompMet button').forEach(b=>b.onclick=()=>{PO.compMet=b.dataset.v; $$('#poCompMet button').forEach(x=>x.classList.toggle('on',x===b)); poCompAnoMet(ids,gl,mes,fim)});
+  if((PO.compMet||'v')!=='v') poCompAnoMet(ids,gl,mes,fim);
+}
+async function poCompAnoMet(ids,gl,mes,fim){
+  const el=$('#poCompAnoTab'); if(!el) return; const met=PO.compMet||'v';
+  if(met==='v'){el.innerHTML=poCompAnoHtml(ids,gl,mes,fim).replace('<h3 style="margin-top:18px">','<h3 style="margin-top:4px">'); return}
+  el.innerHTML='<p class="muted small">carregando cupons…</p>';
+  try{await cpCarrega()}catch(e){el.innerHTML=`<p class="muted">Não consegui ler o histórico de cupons: ${esc(e.message||e)}</p>`;return}
+  const ano=mes.slice(0,4), aa=d=>addDia(d,-364), mg=gl.filter(id=>ids.includes(id)), G=(id,d)=>CP.dias.get(id+'|'+d);
+  const meses=[]; for(let k=1;k<=+mes.slice(5,7);k++) meses.push(ano+'-'+String(k).padStart(2,'0'));
+  const ac={T:{v:0,n:0},M:{v:0,n:0},A:{v:0,n:0}}, L=[];
+  for(const m of meses){
+    const fech=m<mes, ds=[]; for(let d=iniMes(m),f=fech?fimMes(m):fim;d<=f;d=addDia(d,1)) ds.push(d);
+    const ma=(+m.slice(0,4)-1)+m.slice(4), dsA=fech?(()=>{const o=[];for(let d=iniMes(ma);d<=fimMes(ma);d=addDia(d,1))o.push(d);return o})():ds.map(aa);
+    const soma=(ls,dd)=>{let v=0,n=0;ls.forEach(id=>dd.forEach(d=>{const r=G(id,d);if(r){v+=r.v;n+=r.n}}));return {v,n}};
+    const cob=id=>dsA.filter(d=>G(id,d)).length>=.8*dsA.length; // a loja existia (e estava no sistema) no período do ano anterior
+    const lm=mg.filter(cob);
+    const T=soma(ids,ds), M=soma(lm,ds), A=soma(lm,dsA);
+    const ok=A.n>0;
+    if(ok){['T','M','A'].forEach(k=>{const x={T,M,A}[k];ac[k].v+=x.v;ac[k].n+=x.n})}
+    L.push({m,fech,T,M,A,ok,lm,acum:ok?JSON.parse(JSON.stringify(ac)):null});
+  }
+  const vst=v=>v==null?'':v>=0?'ok':v>=-5?'warn':'bad', pv=v=>v==null?'—':(v>0?'+':'')+nf1.format(v)+'%';
+  const cel=v=>v==null||!isFinite(v)?'<span class="muted">—</span>':poCel(pv(v),vst(v));
+  const val=x=>met==='n'?x.n:(x.n?x.v/x.n:null), fm=v=>v==null?'—':met==='n'?nf0.format(v):'R$ '+nf2.format(v);
+  const comp=(a,b)=>a!=null&&b?(a/b-1)*100:null, dif=(a,b)=>a!=null&&b!=null?(met==='n'?(a-b>=0?'+':'−')+nf0.format(Math.abs(a-b)):(a-b>=0?'+':'−')+'R$ '+nf2.format(Math.abs(a-b))):'—';
+  const lin=x=>{const t=val(x.T), mm=val(x.M), a=val(x.A);
+    return `<tr><td><b>${esc(mesTxt(x.m))}</b>${x.fech?'':`<div class="small muted">até ${fmtD(fim).slice(0,5)}</div>`}${x.ok&&x.lm.length<mg.length?`<div class="small muted">mesmas: ${x.lm.map(lojaNome).join(', ')}</div>`:''}</td>
+      <td class="num">${x.T.n?fm(t):'—'}</td><td class="num">${x.ok?fm(mm):'—'}</td><td class="num">${x.ok?fm(a):'—'}</td>
+      <td class="num">${x.ok?cel(comp(mm,a)):cel(null)}</td><td class="num">${x.ok?cel(comp(t,a)):cel(null)}</td><td class="num">${x.ok?dif(t,a):'—'}</td>
+      <td class="num po-gs">${x.acum?cel(comp(val(x.acum.M),val(x.acum.A))):cel(null)}</td><td class="num">${x.acum?cel(comp(val(x.acum.T),val(x.acum.A))):cel(null)}</td></tr>`};
+  const nome=met==='n'?'Cupons':'Ticket médio', tT=val(ac.T), tM=val(ac.M), tA=val(ac.A);
+  el.innerHTML=`<h3 style="margin-top:4px">Comp mês a mês e acumulado do ano <small>${met==='n'?'cupons (pedidos não cancelados)':'ticket médio = venda ÷ cupons'} · ${ano} × ${+ano-1} · caixa: Colibri este ano, Saipos no ano anterior</small></h3>
+    <div class="tbl-wrap"><table><thead><tr><th>Mês</th><th class="num">Este ano · todas as lojas</th><th class="num">Este ano · mesmas lojas</th><th class="num">Ano anterior</th><th class="num">Comp mesmas lojas</th><th class="num">Comp total</th><th class="num">${met==='n'?'Crescimento em cupons':'Diferença no ticket'}</th><th class="num po-gs">Acumulado · mesmas lojas</th><th class="num">Acumulado · total</th></tr></thead><tbody>
+    ${L.map(lin).join('')}
+    <tr class="tot"><td><b>Acumulado ${ano}</b><div class="small muted">meses com ano anterior</div></td><td class="num"><b>${fm(tT)}</b></td><td class="num"><b>${fm(tM)}</b></td><td class="num"><b>${fm(tA)}</b></td><td class="num">${cel(comp(tM,tA))}</td><td class="num">${cel(comp(tT,tA))}</td><td class="num"><b>${dif(tT,tA)}</b></td><td></td><td></td></tr></tbody></table></div>
+    <p class="small muted" style="margin-top:8px">${nome} do caixa nos dois anos (este ano Colibri; ano anterior Saipos, que começou em jan/2025). Mesmas lojas = ${esc(mg.map(lojaNome).join(', '))}, contadas no mês só quando venderam em pelo menos 80% dos dias do mesmo período do ano anterior (por isso janeiro e os primeiros meses da Vila Mariana podem ficar de fora). Total = todas as lojas abertas este ano contra o mesmo ano anterior. Meses fechados: mês inteiro × mês inteiro; mês em andamento: até ontem × mesmos dias da semana do ano anterior. Venda do caixa = itens − descontos, sem taxa de entrega.</p>`;
+}
