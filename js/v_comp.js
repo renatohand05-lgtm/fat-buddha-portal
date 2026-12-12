@@ -145,6 +145,7 @@ async function renderComp(){
   $$('#cpModo button').forEach(b=>b.onclick=()=>{if(b.disabled) return; CP.modo=b.dataset.v; renderComp()});
   $$('#cpWd button').forEach(b=>b.onclick=()=>{CP.wd=+b.dataset.v; renderComp()});
   const cm=$('#cpCalMes'); if(cm) cm.onchange=e=>{CP.cm=e.target.value; renderComp()};
+  const ca=$('#cpCalAnos'); if(ca) ca.onchange=e=>{CP.canos=+e.target.value; renderComp()};
   $$('#cpCalMesmas button').forEach(b=>b.onclick=()=>{CP.cmesmas=b.dataset.v==='1'; renderComp()});
   $$('#cpCalWd button').forEach(b=>b.onclick=()=>{CP.cwd=b.dataset.v; renderComp()});
   $$('[data-cpab]').forEach(tr=>tr.onclick=()=>{const [a,b]=tr.dataset.cpab.split('|'); CP.a=a; CP.b=b; renderComp().then(()=>$('#cpBox').scrollIntoView({behavior:'smooth'}))});
@@ -270,13 +271,13 @@ function cpCalHtml(ids){
   const hj=isoHoje(), mAt=ymOf(hj);
   const ms=uniq([...CP.dias.keys()].filter(k=>ids.includes(k.split('|')[0])).map(k=>k.split('|')[1].slice(0,7))).concat([mAt]).filter((v,i,a)=>a.indexOf(v)===i).sort().reverse();
   if(!CP.cm||!ms.includes(CP.cm)) CP.cm=mAt;
-  const m=CP.cm, cwd=CP.cwd||'all', y0=+m.slice(0,4)-1;
+  const m=CP.cm, cwd=CP.cwd||'all', an=CP.canos||1, y0=+m.slice(0,4)-an;
   const dias=[]; for(let d=iniMes(m);d<=fimMes(m);d=addDia(d,1)) if(cwd==='all'||cpWd(d)===+cwd) dias.push(d);
   const tk=(v,n)=>n?v/n:null;
   // mesmas lojas: em cada par de dias só entram as operações que venderam nos dois (padrão na rede)
   const mesmas=ids.length>1&&CP.cmesmas!==false, tem=(id,x)=>!!(x&&CP.dias.get(id+'|'+x));
   const doMes=ids.filter(id=>[...Array(31).keys()].some(i=>tem(id,addDia(iniMes(m),i))&&addDia(iniMes(m),i)<=fimMes(m)));
-  const L=dias.map(d=>{const b=cpPar(d), fut=d>=hj, idsP=!mesmas?ids:fut?doMes.filter(id=>tem(id,b)):ids.filter(id=>tem(id,d)&&tem(id,b));
+  const L=dias.map(d=>{const b=cpPar(d,an), fut=d>=hj, idsP=!mesmas?ids:fut?doMes.filter(id=>tem(id,b)):ids.filter(id=>tem(id,d)&&tem(id,b));
     const A=!fut&&idsP.length?cpDia(idsP,d):null, B=b&&idsP.length?cpDia(idsP,b):null; return {d,b,n:cpNth(d),wd:cpWd(d),A,B,fut}});
   const sem=[1,2,3,4,5].map(n=>{const ls=L.filter(o=>o.n===n); if(!ls.length) return null;
     const ok=ls.filter(o=>o.A&&o.B); // só dias que já aconteceram e têm par no ano passado
@@ -297,8 +298,10 @@ function cpCalHtml(ids){
       <td class="num">${s.ok.length?cpN(s.c[0]):''}</td><td class="num muted">${s.ok.length?cpN(s.c[1]):cpN(s.cb)}</td><td class="num">${s.ok.length?d(s.c[0],s.c[1]):''}</td>
       <td class="num">${s.ok.length?cpTk(tk(s.v[0],s.c[0])):''}</td><td class="num muted">${s.ok.length?cpTk(tk(s.v[1],s.c[1])):cpTk(tk(s.vb,s.cb))}</td><td class="num">${s.ok.length?d(tk(s.v[0],s.c[0]),tk(s.v[1],s.c[1])):''}</td></tr>`;
   return `<div class="card mt"><h3>Calendário comparável · ano a ano <span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-      <select class="inp sm" id="cpCalMes" style="width:auto">${ms.map(x=>`<option value="${x}" ${x===m?'selected':''}>${mesLongo(x)} × ${mesLongo(String(+x.slice(0,4)-1)+x.slice(4))}</option>`).join('')}</select>
+      <select class="inp sm" id="cpCalMes" style="width:auto">${ms.map(x=>`<option value="${x}" ${x===m?'selected':''}>${mesLongo(x)}</option>`).join('')}</select>
+      <select class="inp sm" id="cpCalAnos" style="width:auto">${[1,2,3,4].map(a=>{const yy=+m.slice(0,4)-a, tem=[...CP.dias.keys()].some(k=>ids.includes(k.split('|')[0])&&k.split('|')[1].startsWith(yy+m.slice(4)));return `<option value="${a}" ${a===an?'selected':''}>× ${mesLongo(yy+m.slice(4))}${tem?'':' (sem dados)'}</option>`}).join('')}</select>
       ${ids.length>1?`<span class="seg" id="cpCalMesmas"><button data-v="1" class="${CP.cmesmas!==false?'on':''}">mesmas lojas</button><button data-v="0" class="${CP.cmesmas===false?'on':''}">todas</button></span>`:''}<span class="seg" id="cpCalWd"><button data-v="all" class="${cwd==='all'?'on':''}">todos</button>${[1,2,3,4,5,6,0].map(w=>`<button data-v="${w}" class="${cwd===String(w)?'on':''}">${CP_WDC[w]}</button>`).join('')}</span></span></h3>
+    ${okT.length||!dias.some(o=>o<hj)?'':`<div class="alerts" style="margin-bottom:10px"><div class="small">Sem vendas de ${mesLongo(y0+m.slice(4))} nas fontes do portal: o histórico começa em jan/2025 (Saipos). Anos anteriores entram quando houver o relatório do sistema usado antes.</div></div>`}
     <div class="small muted" style="margin-bottom:10px">${CP.loja==='rede'?'Rede':esc(lojaNome(CP.loja))} · cada dia contra a mesma ocorrência do dia da semana no mesmo mês de ${y0} (1ª sexta × 1ª sexta, 2º sábado × 2º sábado). Semana = dias 1–7, 8–14, 15–21, 22–28 e 29 em diante: cada uma tem um de cada dia da semana nos dois anos.</div>
     <div class="cp-ks" style="grid-template-columns:repeat(4,minmax(0,1fr))">
       <div class="cp-k"><span>Até ontem, dias comparáveis</span><b>${brl(vA)}</b><em>${brl(vB)} em ${y0} · ${d(vA,vB)}</em><small>${okT.length} dia(s)</small></div>
