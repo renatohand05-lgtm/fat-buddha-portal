@@ -1,0 +1,238 @@
+/* =====================================================================
+   PAINEL OPERACIONAL › COMPARATIVO DE VENDAS e COMP POR PRODUTO
+   Dia × dia hora a hora (cupons, ticket, salão × delivery), melhores dias da semana
+   na história de cada operação e crescimento do ticket puxado por produto.
+   Fontes: vendas_diarias e colibri_dado (Colibri, desde 2026) + saipos_dado / saipos_prod_mes
+   (Saipos: Brooklin, Vila Mariana e Perdizes antes da troca de PDV). No mesmo dia vale o Colibri.
+   Venda = itens − descontos (sem taxa de entrega). Cupom = pedido não cancelado.
+   ===================================================================== */
+const CP={dias:null,load:null,hr:{},loja:'rede',a:null,b:null,modo:'tot',wd:5,top:10,
+  prod:null,pload:null,pLoja:'rede',pa:null,pb:null,pq:'',pcat:'',pord:'dc'};
+const CP_WD=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
+const CP_WDC=['dom','seg','ter','qua','qui','sex','sáb'];
+const cpWd=iso=>new Date(iso+'T12:00').getDay();
+const cpDM=iso=>iso?iso.slice(8)+'/'+iso.slice(5,7)+'/'+iso.slice(2,4):'—';
+const cpTk=v=>ok_(v)?'R$ '+nf2.format(v):'—';
+const cpN=v=>ok_(v)?nf0.format(v):'—';
+const cpDelta=(a,b,inv)=>{if(!ok_(a)||!ok_(b)||!b) return '<span class="muted">—</span>';const d=(a/b-1)*100, up=inv?d<0:d>=0;return `<span class="tn-d ${up?'up':'dn'}">${d>=0?'▲ +':'▼ −'}${nf1.format(Math.abs(d))}%</span>`};
+const cpIds=()=>OPER.map(l=>l.id).filter(id=>P.veTudo||S.minhas.includes(id));
+const cpSel=l=>l==='rede'?cpIds():[l];
+const cpNorm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
+
+async function cpTudo(tab,sel,campos,filtro){
+  const out=[]; for(let de=0;;de+=1000){let q=sb.from(tab).select(campos); q=filtro(q).range(de,de+999); const {data,error}=await q; if(error) throw error; out.push(...(data||[])); if(!data||data.length<1000) break} return out;
+}
+/* dias: Colibri (vendas_diarias) e, onde não houver, Saipos */
+function cpCarrega(){
+  if(CP.dias) return Promise.resolve(CP.dias);
+  if(CP.load) return CP.load;
+  CP.load=cpTudo('saipos_dado',null,'loja_id,data,x',q=>q.eq('rel','dia').order('data').order('loja_id')).then(rows=>{
+    const M=new Map();
+    rows.forEach(r=>{const x=r.x||{}; M.set(r.loja_id+'|'+r.data,{v:+x.v||0,n:+x.n||0,vs:+(x.sal||[])[1]||0,ns:+(x.sal||[])[0]||0,vd:+(x.del||[])[1]||0,nd:+(x.del||[])[0]||0,cn:+x.canc_n||0,f:'Saipos'})});
+    (S.db.vendas_diarias||[]).forEach(r=>{const vs=+r.salao||0, vd=+r.delivery||0, ns=+r.pedidos_salao||0, nd=+r.pedidos_delivery||0; if(!(vs+vd)) return;
+      M.set(r.loja_id+'|'+r.data,{v:vs+vd,n:ns+nd,vs,ns,vd,nd,f:'Colibri'})});
+    CP.dias=M; CP.load=null; return M;
+  }).catch(e=>{CP.load=null; throw e});
+  return CP.load;
+}
+function cpDia(ids,d){
+  const o={v:0,n:0,vs:0,ns:0,vd:0,nd:0,f:new Set(),l:0};
+  ids.forEach(id=>{const r=CP.dias&&CP.dias.get(id+'|'+d); if(!r) return; ['v','n','vs','ns','vd','nd'].forEach(k=>o[k]+=r[k]); o.f.add(r.f); o.l++});
+  return o.l?o:null;
+}
+/* hora a hora de um dia: canal por hora do Colibri › total por hora do Colibri › Saipos */
+async function cpHorasCarrega(ids,datas){
+  const falta=datas.filter(d=>d&&!ids.every(id=>CP.hr[id+'|'+d]!==undefined)); if(!falta.length) return;
+  const [c,s]=await Promise.all([
+    sb.from('colibri_dado').select('loja_id,data,rel,x').in('loja_id',ids).in('data',falta).in('rel',['hora','canal_hora']),
+    sb.from('saipos_dado').select('loja_id,data,x').in('loja_id',ids).in('data',falta).eq('rel','hora')]);
+  ids.forEach(id=>falta.forEach(d=>{CP.hr[id+'|'+d]=null}));
+  const C={}; (c.data||[]).forEach(r=>{(C[r.loja_id+'|'+r.data]||(C[r.loja_id+'|'+r.data]={}))[r.rel]=r.x});
+  (s.data||[]).forEach(r=>{const k=r.loja_id+'|'+r.data; if(C[k]&&(C[k].hora||C[k].canal_hora)) return;
+    CP.hr[k]={split:true,h:r.x.map(e=>({h:+e[0],ns:+e[1]||0,vs:+e[2]||0,nd:+e[3]||0,vd:+e[4]||0}))}});
+  Object.entries(C).forEach(([k,o])=>{const id=k.split('|')[0];
+    if(o.canal_hora) CP.hr[k]={split:true,h:o.canal_hora.map(e=>({h:+e[0],vs:+e[1]||0,vd:(+e[2]||0)+(+e[3]||0)+(+e[4]||0),ns:+e[5]||0,nd:+e[6]||0}))};
+    else if(o.hora){const dv=(LBYID[id]||{}).canais==='delivery';
+      CP.hr[k]={split:dv,h:o.hora.map(e=>{const v=+e[3]||0,n=+e[4]||0;return dv?{h:+e[0],vs:0,ns:0,vd:v,nd:n}:{h:+e[0],v,n}})}}});
+}
+function cpHoras(ids,d){
+  const H={}; let split=true, tem=false;
+  ids.forEach(id=>{const r=CP.hr[id+'|'+d]; if(!r) return; tem=true; if(!r.split) split=false;
+    r.h.forEach(e=>{const h=semOrd(e.h), o=H[h]||(H[h]={h,n:0,v:0,ns:0,vs:0,nd:0,vd:0});
+      if(e.v!=null){o.v+=e.v;o.n+=e.n}else{o.vs+=e.vs;o.ns+=e.ns;o.vd+=e.vd;o.nd+=e.nd;o.v+=e.vs+e.vd;o.n+=e.ns+e.nd}})});
+  return tem?{split,H}:null;
+}
+const cpUltimo=(ids,wd)=>{let d=addDia(isoHoje(),-1); for(let i=0;i<400;i++,d=addDia(d,-1)) if(cpWd(d)===wd&&cpDia(ids,d)) return d; return null};
+
+/* ---------------- 1. comparativo de vendas ---------------- */
+async function renderComp(){
+  const el=$('#cpBox'); if(!el) return;
+  if(!CP.dias){el.innerHTML='<div class="card"><h3>Comparativo de vendas <small>carregando o histórico…</small></h3></div>';
+    try{await cpCarrega()}catch(e){el.innerHTML=`<div class="card"><h3>Comparativo de vendas</h3><p class="muted">Não consegui ler o histórico: ${esc(e.message||e)}</p></div>`;return} if(PO.sub!=='comp') return}
+  const ids=cpSel(CP.loja);
+  if(!CP.a||!cpDia(ids,CP.a)){CP.a=cpUltimo(ids,CP.wd)||addDia(isoHoje(),-1); CP.b=addDia(CP.a,-7)}
+  if(!CP.b) CP.b=addDia(CP.a,-7);
+  const A=cpDia(ids,CP.a), B=cpDia(ids,CP.b), wdA=cpWd(CP.a);
+  // melhores dias da semana escolhida, por operação
+  const datas=new Map(); CP.dias.forEach((r,k)=>{const [id,d]=k.split('|'); if(ids.includes(id)&&cpWd(d)===CP.wd) datas.set(d,1)});
+  const best=CP.loja==='rede'?[{id:'rede',ids}].concat(ids.map(id=>({id,ids:[id]}))):[{id:CP.loja,ids}];
+  const rk=best.map(g=>{const ls=[...datas.keys()].map(d=>({d,...(cpDia(g.ids,d)||{})})).filter(o=>o.v>0&&(g.id!=='rede'||o.l===g.ids.length||o.l>=2));
+    ls.sort((a,b)=>b.v-a.v); const ult4=ls.slice().sort((a,b)=>b.d.localeCompare(a.d)).slice(0,4);
+    return {...g,ls,top:ls.slice(0,CP.top),med4:ult4.length?sum(ult4,o=>o.v)/ult4.length:null,tk4:ult4.length?sum(ult4,o=>o.v)/Math.max(1,sum(ult4,o=>o.n)):null}}).filter(g=>g.ls.length);
+  await cpHorasCarrega(ids,[CP.a,CP.b]);
+  if(PO.sub!=='comp') return;
+  const HA=cpHoras(ids,CP.a), HB=cpHoras(ids,CP.b), split=HA&&HB&&HA.split&&HB.split, modo=split?CP.modo:'tot';
+  const pick=(o,m)=>o?m==='sal'?[o.ns,o.vs]:m==='del'?[o.nd,o.vd]:[o.n,o.v]:[0,0];
+  const hs=uniq(Object.keys((HA||{}).H||{}).concat(Object.keys((HB||{}).H||{}))).map(Number).sort((a,b)=>a-b).filter(h=>{const a=pick(HA&&HA.H[h],modo),b=pick(HB&&HB.H[h],modo);return a[0]||b[0]});
+  const linhaK=(lbl,a,b,fm,sub)=>`<div class="cp-k"><span>${lbl}</span><b>${fm(a)}</b><em>${fm(b)} · ${cpDelta(a,b)}</em>${sub?`<small>${sub}</small>`:''}</div>`;
+  const tk=(v,n)=>n?v/n:null;
+  const opts=`<option value="rede">Rede · todas as operações</option>`+cpIds().map(id=>`<option value="${id}" ${CP.loja===id?'selected':''}>${esc(lojaNome(id))}</option>`).join('');
+  const fonteTxt=o=>o?[...o.f].join(' + '):'sem venda';
+  const tabela=hs.map(h=>{const a=pick(HA&&HA.H[h],modo), b=pick(HB&&HB.H[h],modo), ta=tk(a[1],a[0]), tb=tk(b[1],b[0]);
+    return `<tr><td>${String(h%24).padStart(2,'0')}h</td><td class="num">${cpN(a[0])}</td><td class="num muted">${cpN(b[0])}</td><td class="num">${a[0]-b[0]>=0?'+':'−'}${nf0.format(Math.abs(a[0]-b[0]))}</td>
+      <td class="num">${cpTk(ta)}</td><td class="num muted">${cpTk(tb)}</td><td class="num">${cpDelta(ta,tb)}</td><td class="num">${brl(a[1])}</td><td class="num muted">${brl(b[1])}</td><td class="num">${cpDelta(a[1],b[1])}</td></tr>`}).join('');
+  const tot=[pick(A,modo),pick(B,modo)];
+  const rkHtml=rk.map(g=>`<div class="card"><h3>${g.id==='rede'?'Rede':esc(lojaNome(g.id))} <small>${g.ls.length} ${CP_WD[CP.wd]}s com venda · média das 4 últimas ${brl(g.med4)} · ticket ${cpTk(g.tk4)}</small></h3>
+    <div class="tbl-wrap"><table class="po-tbl cp-rk"><thead><tr><th>#</th><th>Data</th><th class="num">Venda</th><th class="num">Cupons</th><th class="num">Ticket</th><th class="num">Salão</th><th class="num">Delivery</th><th class="num">× média 4 últ.</th><th>Fonte</th></tr></thead><tbody>
+    ${g.top.map((o,i)=>`<tr data-cpd="${o.d}" class="${o.d===CP.a?'on':''}" title="Abrir ${cpDM(o.d)} hora a hora"><td>${i+1}</td><td>${CP_WDC[cpWd(o.d)]} ${cpDM(o.d)}</td><td class="num"><b>${brl(o.v)}</b></td><td class="num">${cpN(o.n)}</td><td class="num">${cpTk(tk(o.v,o.n))}</td><td class="num">${cpN(o.ns)}</td><td class="num">${cpN(o.nd)}</td><td class="num">${cpDelta(o.v,g.med4)}</td><td class="muted small">${[...o.f].join(' + ')}</td></tr>`).join('')}</tbody></table></div></div>`).join('');
+  el.innerHTML=`<div class="card cp-ctl">
+      <label>Operação<select class="inp" id="cpLoja">${opts}</select></label>
+      <label>Dia A<input class="inp" type="date" id="cpA" value="${CP.a}"></label>
+      <label>Dia B (comparação)<input class="inp" type="date" id="cpB" value="${CP.b}"></label>
+      <div class="cp-q"><button class="btn sm" data-cpq="s7">× semana anterior</button><button class="btn sm" data-cpq="a364">× mesmo dia do ano passado</button><button class="btn sm" data-cpq="best">× melhor ${CP_WDC[wdA]} da história</button><button class="btn sm" data-cpq="ult">último ${CP_WD[CP.wd]} fechado</button></div>
+    </div>
+    <div class="card mt"><h3>${CP_WDC[wdA]} ${cpDM(CP.a)} × ${CP_WDC[cpWd(CP.b)]} ${cpDM(CP.b)} <small>${CP.loja==='rede'?'rede · '+(A?A.l:0)+' operação(ões) em A, '+(B?B.l:0)+' em B':esc(lojaNome(CP.loja))} · A: ${fonteTxt(A)} · B: ${fonteTxt(B)}</small></h3>
+      <div class="cp-ks">
+        ${linhaK('Venda',A&&A.v,B&&B.v,brl)}
+        ${linhaK('Cupons',A&&A.n,B&&B.n,cpN)}
+        ${linhaK('Ticket médio',A&&tk(A.v,A.n),B&&tk(B.v,B.n),cpTk)}
+        ${linhaK('Cupons salão',A&&A.ns,B&&B.ns,cpN,`ticket ${cpTk(A&&tk(A.vs,A.ns))} × ${cpTk(B&&tk(B.vs,B.ns))}`)}
+        ${linhaK('Cupons delivery',A&&A.nd,B&&B.nd,cpN,`ticket ${cpTk(A&&tk(A.vd,A.nd))} × ${cpTk(B&&tk(B.vd,B.nd))}`)}
+        ${linhaK('Ticket salão',A&&tk(A.vs,A.ns),B&&tk(B.vs,B.ns),cpTk)}
+        ${linhaK('Ticket delivery',A&&tk(A.vd,A.nd),B&&tk(B.vd,B.nd),cpTk)}
+        ${linhaK('Venda delivery',A&&A.vd,B&&B.vd,brl,A&&A.v?`${nf1.format(A.vd/A.v*100)}% da venda em A`:'')}
+      </div>
+      <div class="small muted" style="margin-top:8px">A em vermelho, B em dourado. Venda = itens − descontos, sem taxa de entrega; cupom = pedido não cancelado.</div></div>
+    <div class="card mt"><h3>Hora a hora <span style="display:flex;gap:8px;align-items:center"><small>${split?'':'canal por hora indisponível em um dos dias: só total'}</small><span class="seg" id="cpModo">${[['tot','Total'],['sal','Salão'],['del','Delivery']].map(([k,n])=>`<button data-v="${k}" class="${modo===k?'on':''}" ${!split&&k!=='tot'?'disabled':''}>${n}</button>`).join('')}</span></span></h3>
+      ${hs.length?`<div class="grid g2"><div><div class="small muted">Cupons por hora</div><div class="chart" style="height:220px"><canvas id="cCpCup"></canvas></div></div><div><div class="small muted">Ticket médio por hora</div><div class="chart" style="height:220px"><canvas id="cCpTk"></canvas></div></div></div>
+      <div class="tbl-wrap mt"><table class="po-tbl cp-h"><thead><tr><th>Hora</th><th class="num">Cupons A</th><th class="num">Cupons B</th><th class="num">Δ</th><th class="num">Ticket A</th><th class="num">Ticket B</th><th class="num">Δ</th><th class="num">Venda A</th><th class="num">Venda B</th><th class="num">Δ</th></tr></thead>
+      <tbody>${tabela}</tbody><tfoot><tr><td><b>Dia</b></td><td class="num"><b>${cpN(tot[0][0])}</b></td><td class="num muted">${cpN(tot[1][0])}</td><td class="num">${tot[0][0]-tot[1][0]>=0?'+':'−'}${nf0.format(Math.abs(tot[0][0]-tot[1][0]))}</td><td class="num"><b>${cpTk(tk(tot[0][1],tot[0][0]))}</b></td><td class="num muted">${cpTk(tk(tot[1][1],tot[1][0]))}</td><td class="num">${cpDelta(tk(tot[0][1],tot[0][0]),tk(tot[1][1],tot[1][0]))}</td><td class="num"><b>${brl(tot[0][1])}</b></td><td class="num muted">${brl(tot[1][1])}</td><td class="num">${cpDelta(tot[0][1],tot[1][1])}</td></tr></tfoot></table></div>`
+      :'<p class="muted">Sem venda por hora para estes dias.</p>'}</div>
+    <div class="card mt cp-ctl"><b>Melhores dias da história</b><span class="seg" id="cpWd">${[1,2,3,4,5,6,0].map(w=>`<button data-v="${w}" class="${CP.wd===w?'on':''}">${CP_WDC[w]}</button>`).join('')}</span>
+      <span class="small muted">ranking por venda; clique num dia para abrir o hora a hora como dia A</span></div>
+    <div class="grid g2 mt cp-rks">${rkHtml||'<div class="card muted">Sem dias com venda.</div>'}</div>
+    <div class="grid g2 mt"><div class="card"><h3>${CP_WD[CP.wd].replace(/^./,c=>c.toUpperCase())} média por mês <small>venda média do dia</small></h3><div class="chart"><canvas id="cCpMesV"></canvas></div></div>
+      <div class="card"><h3>Ticket médio das ${CP_WD[CP.wd]}s por mês <small>venda ÷ cupons</small></h3><div class="chart"><canvas id="cCpMesT"></canvas></div></div></div>
+    <p class="small muted mt">Histórico: Saipos (Perdizes, Brooklin e Vila Mariana até a troca para o Colibri) e Colibri a partir de 2026. Tatuapé e Butantã só têm o Colibri/iFood.</p>`;
+  // eventos
+  $('#cpLoja').value=CP.loja;
+  $('#cpLoja').onchange=e=>{CP.loja=e.target.value; CP.a=null; renderComp()};
+  $('#cpA').onchange=e=>{if(e.target.value){CP.a=e.target.value; renderComp()}};
+  $('#cpB').onchange=e=>{if(e.target.value){CP.b=e.target.value; renderComp()}};
+  $$('#cpModo button').forEach(b=>b.onclick=()=>{if(b.disabled) return; CP.modo=b.dataset.v; renderComp()});
+  $$('#cpWd button').forEach(b=>b.onclick=()=>{CP.wd=+b.dataset.v; renderComp()});
+  $$('[data-cpd]').forEach(tr=>tr.onclick=()=>{CP.a=tr.dataset.cpd; if(CP.b===CP.a) CP.b=addDia(CP.a,-7); renderComp(); $('#cpBox').scrollIntoView({behavior:'smooth'})});
+  $$('[data-cpq]').forEach(b=>b.onclick=()=>{const q=b.dataset.cpq;
+    if(q==='s7') CP.b=addDia(CP.a,-7);
+    if(q==='a364') CP.b=addDia(CP.a,-364);
+    if(q==='best'){const g=[...CP.dias.keys()].map(k=>k.split('|')[1]).filter((d,i,a)=>a.indexOf(d)===i&&d!==CP.a&&cpWd(d)===wdA).map(d=>({d,o:cpDia(ids,d)})).filter(x=>x.o).sort((a,b)=>b.o.v-a.o.v)[0]; if(g) CP.b=g.d}
+    if(q==='ult'){CP.a=cpUltimo(ids,CP.wd); CP.b=addDia(CP.a,-7)}
+    renderComp()});
+  if(hs.length){
+    const lab=hs.map(h=>(h%24)+'h'), a=hs.map(h=>pick(HA&&HA.H[h],modo)), b=hs.map(h=>pick(HB&&HB.H[h],modo));
+    mk('cCpCup',{type:'bar',data:{labels:lab,datasets:[{label:'A '+cpDM(CP.a),data:a.map(x=>x[0]),backgroundColor:'rgba(229,48,63,.85)',borderRadius:4,order:2},
+      {type:'line',label:'B '+cpDM(CP.b),data:b.map(x=>x[0]),borderColor:C.gold,backgroundColor:C.gold,pointRadius:2.5,borderWidth:2,tension:.3,order:1}]},
+      options:{animation:false,plugins:{legend:{display:true,position:'bottom',labels:{boxWidth:8,font:{size:10.5}}},tooltip:{callbacks:{label:c=>' '+c.dataset.label+': '+nf0.format(c.parsed.y)+' cupons'}}},scales:{x:xG,y:{grid:{color:C.grid},border:{display:false},ticks:{maxTicksLimit:5}}}}});
+    mk('cCpTk',{type:'line',data:{labels:lab,datasets:[{label:'A '+cpDM(CP.a),data:a.map(x=>x[0]?x[1]/x[0]:null),borderColor:C.red,backgroundColor:C.red,pointRadius:2.5,borderWidth:2,tension:.3,spanGaps:true},
+      {label:'B '+cpDM(CP.b),data:b.map(x=>x[0]?x[1]/x[0]:null),borderColor:C.gold,backgroundColor:C.gold,pointRadius:2.5,borderWidth:2,borderDash:[4,3],tension:.3,spanGaps:true}]},
+      options:{animation:false,plugins:{legend:{display:true,position:'bottom',labels:{boxWidth:8,font:{size:10.5}}},tooltip:{callbacks:{label:c=>' '+c.dataset.label+': '+cpTk(c.parsed.y)}}},scales:{x:xG,y:{grid:{color:C.grid},border:{display:false},ticks:{callback:v=>'R$ '+nf0.format(v),maxTicksLimit:5}}}}});
+  }
+  // média do dia da semana por mês (rede: só meses em que todas as operações da seleção venderam não é exigido; soma por dia)
+  const M={}; [...datas.keys()].forEach(d=>{const o=cpDia(ids,d); if(!o||!o.v) return; const m=d.slice(0,7), x=M[m]||(M[m]={v:0,n:0,k:0}); x.v+=o.v; x.n+=o.n; x.k++});
+  const ms=Object.keys(M).sort();
+  if(ms.length){
+    mk('cCpMesV',{type:'bar',data:{labels:ms.map(mesTxt),datasets:[{label:'Venda média',data:ms.map(m=>M[m].v/M[m].k),backgroundColor:'rgba(229,48,63,.85)',borderRadius:4}]},
+      options:{animation:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>' '+brl(c.parsed.y)+' · '+M[ms[c.dataIndex]].k+' dia(s)'}}},scales:{x:xG,y:Object.assign({},yR,{ticks:{callback:v=>brlK(v),maxTicksLimit:5}})}}});
+    mk('cCpMesT',{type:'line',data:{labels:ms.map(mesTxt),datasets:[{label:'Ticket médio',data:ms.map(m=>M[m].n?M[m].v/M[m].n:null),borderColor:C.gold,backgroundColor:C.gold,pointRadius:3,borderWidth:2,tension:.3}]},
+      options:{animation:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>' '+cpTk(c.parsed.y)+' · '+nf0.format(M[ms[c.dataIndex]].n)+' cupons'}}},scales:{x:xG,y:{grid:{color:C.grid},border:{display:false},ticks:{callback:v=>'R$ '+nf0.format(v),maxTicksLimit:5}}}}});
+  }
+}
+
+/* ---------------- 2. comp por produto ---------------- */
+function cpProdCarrega(){
+  if(CP.prod) return Promise.resolve(CP.prod);
+  if(CP.pload) return CP.pload;
+  CP.pload=(async()=>{const out=[]; for(let de=0;;de+=1000){const {data,error}=await sb.rpc('prod_mes',{desde:'2025-01-01'}).range(de,de+999); if(error) throw error; out.push(...(data||[])); if(!data||data.length<1000) break} CP.prod=out; CP.pload=null; return out})().catch(e=>{CP.pload=null; throw e});
+  return CP.pload;
+}
+async function renderCompProd(){
+  const el=$('#cprBox'); if(!el) return;
+  if(!CP.prod||!CP.dias){el.innerHTML='<div class="card"><h3>Comp por produto <small>carregando produtos e cupons…</small></h3></div>';
+    try{await Promise.all([cpCarrega(),cpProdCarrega()])}catch(e){el.innerHTML=`<div class="card"><h3>Comp por produto</h3><p class="muted">Não consegui ler os produtos: ${esc(e.message||e)}</p></div>`;return} if(PO.sub!=='cprod') return}
+  const ids=cpSel(CP.pLoja);
+  const rows=CP.prod.filter(r=>ids.includes(r.loja_id)&&r.produto);
+  const meses=uniq(rows.map(r=>r.mes.slice(0,7))).sort();
+  if(!meses.length){el.innerHTML='<div class="card"><h3>Comp por produto</h3><p class="muted">Sem produtos para esta seleção.</p></div>';return}
+  const mAtual=ymOf(isoHoje()), fech=meses.filter(m=>m<mAtual);
+  if(!CP.pa||!meses.includes(CP.pa)) CP.pa=fech.at(-1)||meses.at(-1);
+  if(!CP.pb||!meses.includes(CP.pb)) CP.pb=meses.includes(addMes(CP.pa,-12))?addMes(CP.pa,-12):(meses.includes(addMes(CP.pa,-1))?addMes(CP.pa,-1):meses[0]);
+  // lojas com produto em cada mês; cupons só dessas lojas
+  const lojasM=m=>uniq(rows.filter(r=>r.mes.slice(0,7)===m).map(r=>r.loja_id));
+  const cup=m=>{const ls=lojasM(m); let n=0,v=0; for(let d=iniMes(m);d<=fimMes(m);d=addDia(d,1)) ls.forEach(id=>{const r=CP.dias.get(id+'|'+d); if(r){n+=r.n;v+=r.v}}); return {n,v,ls}};
+  const cA=cup(CP.pa), cB=cup(CP.pb);
+  const agg=m=>{const P={}; rows.filter(r=>r.mes.slice(0,7)===m).forEach(r=>{const k=cpNorm(r.produto); const o=P[k]||(P[k]={k,nome:r.produto,cat:r.categoria,q:0,v:0,f:new Set()}); o.q+=+r.qtd||0; o.v+=+r.valor||0; o.f.add(r.fonte); if(r.fonte==='colibri'){o.nome=r.produto; o.cat=r.categoria}}); return P};
+  const PA=agg(CP.pa), PB=agg(CP.pb);
+  let L=uniq(Object.keys(PA).concat(Object.keys(PB))).map(k=>{const a=PA[k]||{q:0,v:0}, b=PB[k]||{q:0,v:0}, ref=PA[k]||PB[k];
+    const pa=a.q?a.v/a.q:null, pb=b.q?b.v/b.q:null, ca=cA.n?a.v/cA.n:0, cb=cB.n?b.v/cB.n:0;
+    return {k,nome:ref.nome,cat:ref.cat||'',qa:a.q,qb:b.q,va:a.v,vb:b.v,pa,pb,ca,cb,dc:ca-cb,ia:cA.n?a.q/cA.n*100:0,ib:cB.n?b.q/cB.n*100:0}});
+  const cats=uniq(L.map(o=>o.cat).filter(Boolean)).sort();
+  const totA=sum(L,o=>o.va), totB=sum(L,o=>o.vb);
+  const tkA=cA.n?cA.v/cA.n:null, tkB=cB.n?cB.v/cB.n:null, tpA=cA.n?totA/cA.n:null, tpB=cB.n?totB/cB.n:null;
+  // tabela filtrada e ordenada
+  let T=L.filter(o=>(!CP.pcat||o.cat===CP.pcat)&&(!CP.pq||cpNorm(o.nome).includes(cpNorm(CP.pq))));
+  const ordF={dc:o=>-Math.abs(o.dc),va:o=>-o.va,qa:o=>-o.qa,dq:o=>-((o.qb?o.qa/o.qb:9)),dp:o=>-((o.pa&&o.pb)?o.pa/o.pb:0),nome:o=>o.nome};
+  T.sort((a,b)=>{const f=ordF[CP.pord]||ordF.dc, x=f(a), y=f(b); return typeof x==='string'?x.localeCompare(y):x-y});
+  const top=L.filter(o=>Math.abs(o.dc)>0.005).sort((a,b)=>Math.abs(b.dc)-Math.abs(a.dc)).slice(0,14).sort((a,b)=>b.dc-a.dc);
+  const C2={}; L.forEach(o=>{const c=C2[o.cat||'—']||(C2[o.cat||'—']={cat:o.cat||'—',qa:0,qb:0,va:0,vb:0}); c.qa+=o.qa;c.qb+=o.qb;c.va+=o.va;c.vb+=o.vb});
+  const CT=Object.values(C2).sort((a,b)=>b.va-a.va);
+  const opts=`<option value="rede">Rede · todas as operações</option>`+cpIds().map(id=>`<option value="${id}" ${CP.pLoja===id?'selected':''}>${esc(lojaNome(id))}</option>`).join('');
+  const mOpt=sel=>meses.slice().reverse().map(m=>`<option value="${m}" ${m===sel?'selected':''}>${mesLongo(m)}${m===mAtual?' (parcial)':''}</option>`).join('');
+  const th=(k,t,num)=>`<th class="${num?'num':''} cp-o${CP.pord===k?' on':''}" data-po="${k}">${t}</th>`;
+  const dR=(a,b)=>{const d=a-b;return `<span class="tn-d ${d>=0?'up':'dn'}">${d>=0?'+':'−'}R$ ${nf2.format(Math.abs(d))}</span>`};
+  el.innerHTML=`<div class="card cp-ctl">
+      <label>Operação<select class="inp" id="cprLoja">${opts}</select></label>
+      <label>Mês A<select class="inp" id="cprA">${mOpt(CP.pa)}</select></label>
+      <label>Mês B (comparação)<select class="inp" id="cprB">${mOpt(CP.pb)}</select></label>
+      <div class="cp-q"><button class="btn sm" data-cprq="m1">× mês anterior</button><button class="btn sm" data-cprq="m12">× mesmo mês do ano anterior</button></div>
+    </div>
+    <div class="card mt"><h3>${mesLongo(CP.pa)} × ${mesLongo(CP.pb)} <small>${CP.pLoja==='rede'?`A: ${cA.ls.map(lojaNome).join(', ')} · B: ${cB.ls.map(lojaNome).join(', ')}`:esc(lojaNome(CP.pLoja))}</small></h3>
+      <div class="cp-ks">
+        <div class="cp-k"><span>Cupons</span><b>${cpN(cA.n)}</b><em>${cpN(cB.n)} · ${cpDelta(cA.n,cB.n)}</em></div>
+        <div class="cp-k"><span>Ticket médio</span><b>${cpTk(tkA)}</b><em>${cpTk(tkB)} · ${cpDelta(tkA,tkB)}</em><small>${ok_(tkA)&&ok_(tkB)?dR(tkA,tkB)+' por cupom':''}</small></div>
+        <div class="cp-k"><span>Produtos por cupom</span><b>${cpTk(tpA)}</b><em>${cpTk(tpB)} · ${cpDelta(tpA,tpB)}</em><small>soma dos produtos ÷ cupons</small></div>
+        <div class="cp-k"><span>Itens por cupom</span><b>${cA.n?nf2.format(sum(L,o=>o.qa)/cA.n):'—'}</b><em>${cB.n?nf2.format(sum(L,o=>o.qb)/cB.n):'—'} · ${cpDelta(cA.n?sum(L,o=>o.qa)/cA.n:null,cB.n?sum(L,o=>o.qb)/cB.n:null)}</em></div>
+        <div class="cp-k"><span>Venda</span><b>${brl(cA.v)}</b><em>${brl(cB.v)} · ${cpDelta(cA.v,cB.v)}</em></div>
+        <div class="cp-k"><span>Produtos vendidos</span><b>${cpN(L.filter(o=>o.qa).length)}</b><em>${cpN(L.filter(o=>o.qb).length)} itens diferentes</em></div>
+      </div></div>
+    <div class="grid g2 mt">
+      <div class="card"><h3>O que puxou o ticket <small>variação de R$ por cupom de cada produto</small></h3><div class="chart" style="height:${Math.max(220,top.length*24)}px"><canvas id="cCprTop"></canvas></div>
+        <div class="small muted">R$ por cupom = venda do produto ÷ cupons do mês. A soma das barras de todos os produtos é a variação dos produtos por cupom (${ok_(tpA)&&ok_(tpB)?dR(tpA,tpB):'—'}).</div></div>
+      <div class="card"><h3>Por categoria</h3><div class="tbl-wrap"><table class="po-tbl"><thead><tr><th>Categoria</th><th class="num">Qtd A</th><th class="num">Qtd B</th><th class="num">Δ</th><th class="num">R$/cupom A</th><th class="num">R$/cupom B</th><th class="num">Δ</th></tr></thead><tbody>
+        ${CT.map(c=>`<tr><td>${esc(c.cat)}</td><td class="num">${cpN(c.qa)}</td><td class="num muted">${cpN(c.qb)}</td><td class="num">${cpDelta(c.qa,c.qb)}</td><td class="num">${cpTk(cA.n?c.va/cA.n:null)}</td><td class="num muted">${cpTk(cB.n?c.vb/cB.n:null)}</td><td class="num">${cA.n&&cB.n?dR(c.va/cA.n,c.vb/cB.n):'—'}</td></tr>`).join('')}</tbody></table></div>
+        <div class="small muted">Categorias do Saipos e do Colibri têm nomes diferentes; ao comparar meses de sistemas diferentes, olhe pelo produto.</div></div></div>
+    <div class="card mt"><h3>Produto a produto <span style="display:flex;gap:8px;align-items:center"><input class="inp sm" id="cprQ" placeholder="buscar produto" value="${esc(CP.pq)}" style="width:170px"><select class="inp sm" id="cprCat" style="width:auto"><option value="">Todas as categorias</option>${cats.map(c=>`<option ${CP.pcat===c?'selected':''}>${esc(c)}</option>`).join('')}</select></span></h3>
+      <div class="tbl-wrap"><table class="po-tbl cp-p"><thead><tr>${th('nome','Produto')}<th>Categoria</th>${th('qa','Qtd A',1)}<th class="num">Qtd B</th>${th('dq','Δ qtd',1)}<th class="num">Preço médio A</th><th class="num">Preço médio B</th>${th('dp','Δ preço',1)}<th class="num">Itens/100 cupons A</th><th class="num">B</th>${th('va','Venda A',1)}<th class="num">Venda B</th><th class="num">R$/cupom A</th><th class="num">B</th>${th('dc','Δ R$/cupom',1)}</tr></thead><tbody>
+      ${T.map(o=>`<tr><td>${esc(o.nome)}</td><td class="muted small">${esc(o.cat)}</td><td class="num">${cpN(o.qa)}</td><td class="num muted">${cpN(o.qb)}</td><td class="num">${o.qb?cpDelta(o.qa,o.qb):o.qa?'<span class="tn-d up">novo</span>':'—'}</td><td class="num">${cpTk(o.pa)}</td><td class="num muted">${cpTk(o.pb)}</td><td class="num">${cpDelta(o.pa,o.pb)}</td><td class="num">${nf1.format(o.ia)}</td><td class="num muted">${nf1.format(o.ib)}</td><td class="num">${brl(o.va)}</td><td class="num muted">${brl(o.vb)}</td><td class="num">${cpTk(o.ca)}</td><td class="num muted">${cpTk(o.cb)}</td><td class="num">${dR(o.ca,o.cb)}</td></tr>`).join('')}</tbody></table></div>
+      <div class="small muted" style="margin-top:8px">${T.length} produtos. Clique nos títulos marcados para ordenar. Preço médio = venda do produto ÷ quantidade (mostra reajuste e desconto). Itens por 100 cupons = quantos saem a cada 100 pedidos (mostra se o produto entrou mais no pedido).</div></div>`;
+  $('#cprLoja').value=CP.pLoja;
+  $('#cprLoja').onchange=e=>{CP.pLoja=e.target.value; CP.pa=CP.pb=null; renderCompProd()};
+  $('#cprA').onchange=e=>{CP.pa=e.target.value; renderCompProd()};
+  $('#cprB').onchange=e=>{CP.pb=e.target.value; renderCompProd()};
+  $('#cprCat').onchange=e=>{CP.pcat=e.target.value; renderCompProd()};
+  let tq; $('#cprQ').oninput=e=>{clearTimeout(tq); tq=setTimeout(()=>{CP.pq=e.target.value; renderCompProd(); const i=$('#cprQ'); if(i){i.focus(); i.setSelectionRange(i.value.length,i.value.length)}},350)};
+  $$('[data-po]').forEach(h=>h.onclick=()=>{CP.pord=h.dataset.po; renderCompProd()});
+  $$('[data-cprq]').forEach(b=>b.onclick=()=>{const m=b.dataset.cprq==='m1'?addMes(CP.pa,-1):addMes(CP.pa,-12); if(meses.includes(m)){CP.pb=m; renderCompProd()} else toast('Sem produtos em '+mesLongo(m)+' para esta seleção')});
+  if(top.length) mk('cCprTop',{type:'bar',data:{labels:top.map(o=>o.nome.length>28?o.nome.slice(0,27)+'…':o.nome),datasets:[{label:'Δ R$ por cupom',data:top.map(o=>o.dc),backgroundColor:top.map(o=>o.dc>=0?'rgba(63,197,142,.85)':'rgba(229,48,63,.85)'),borderRadius:4}]},
+    options:{indexAxis:'y',animation:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>{const o=top[c.dataIndex];return [' Δ '+(o.dc>=0?'+':'−')+'R$ '+nf2.format(Math.abs(o.dc))+' por cupom',' qtd '+nf0.format(o.qa)+' × '+nf0.format(o.qb)+' · preço '+cpTk(o.pa)+' × '+cpTk(o.pb)]}}}},
+      scales:{x:{grid:{color:C.grid},border:{display:false},ticks:{callback:v=>'R$ '+nf2.format(v),maxTicksLimit:5}},y:{grid:{display:false},border:{display:false},ticks:{font:{size:10.5}}}}}});
+}

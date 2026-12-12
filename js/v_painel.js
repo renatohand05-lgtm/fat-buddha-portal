@@ -189,7 +189,7 @@ function renderPainel(){
   $('#poFaixa').innerHTML=poFaixaHtml();
   $$('#poFaixa [data-pobase]').forEach(b=>b.onclick=()=>{PO.sub='bases';go('painel')});
   $$('#tab-painel .po-sec').forEach(s=>s.classList.toggle('on',s.id==='po-'+PO.sub));
-  try{({res:poResultado,prod:poProdutividade,voz:poVoz,bases:poBasesTela})[PO.sub]()}catch(e){console.error(e);toast('Erro ao montar o painel: '+e.message)}
+  try{({res:poResultado,prod:poProdutividade,voz:poVoz,bases:poBasesTela,comp:renderComp,cprod:renderCompProd})[PO.sub]()}catch(e){console.error(e);toast('Erro ao montar o painel: '+e.message)}
 }
 
 /* ---------- 1. resultado por loja ---------- */

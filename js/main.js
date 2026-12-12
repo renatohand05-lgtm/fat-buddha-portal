@@ -15,7 +15,7 @@ function abasPermitidas(){
 const naoColab=()=>P.papel!=='colaborador';
 const GRUPOS=[
   {g:'geral',n:'Visão geral',it:[{t:'geral'}]},
-  {g:'painel',n:'Painel operacional',loja:true,it:[{l:'Resultado',t:'painel',s:'res'},{l:'Metas e indicadores',t:'metas'},{l:'Relatório semanal',t:'relsem'},{l:'Produtividade',t:'painel',s:'prod'},{l:'Voz do cliente',t:'painel',s:'voz'},{l:'Bases de dados',t:'painel',s:'bases'}]},
+  {g:'painel',n:'Painel operacional',loja:true,it:[{l:'Resultado',t:'painel',s:'res'},{l:'Metas e indicadores',t:'metas'},{l:'Relatório semanal',t:'relsem'},{l:'Comparativo de vendas',t:'painel',s:'comp'},{l:'Comp por produto',t:'painel',s:'cprod'},{l:'Produtividade',t:'painel',s:'prod'},{l:'Voz do cliente',t:'painel',s:'voz'},{l:'Bases de dados',t:'painel',s:'bases'}]},
   {g:'vendas',n:'Vendas e iFood',it:[{l:'Vendas',t:'vendas'},{l:'Produtos, canais e hora a hora',t:'mix'},{l:'Caixa e pagamentos',t:'caixa'},{l:'iFood',t:'ifood'}]},
   {g:'gd',n:'Gestão de Delivery',loja:true,it:[{t:'gd'}]},
   {g:'estoque',n:'Estoque e CMV',it:[{h:'Loja'},{l:'Resumo',t:'cmv',s:'res',ok:()=>P.gestor},{l:'CMV semanal',t:'cmv',s:'sem',ok:naoColab},{l:'Painel de CMV · entradas e saídas',t:'cmv',s:'ever',ok:()=>P.gestor},{l:'CMV pela contagem da planilha',t:'cmv',s:'plan',ok:()=>P.gestor},{l:'CMV pela contagem do EverLoja',t:'cmv',s:'evl',ok:()=>P.gestor},{l:'Contagem semanal e mensal',t:'cmv',s:'cont',ok:naoColab},{l:'Controle diário',t:'cmv',s:'ctl'},{l:'Perdas e desperdício',t:'cmv',s:'per'},{l:'Produção do dia',t:'cmv',s:'prod'},{l:'Pedido sugerido · hortifruti e ovos',t:'cmv',s:'ped'},
