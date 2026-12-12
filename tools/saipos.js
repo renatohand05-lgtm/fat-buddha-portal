@@ -12,7 +12,8 @@ const API='https://api.saipos.com/v1/stores/';
 const br=(y,m,d)=>`${String(d).padStart(2,'0')}/${String(m).padStart(2,'0')}/${y}`;
 const r2=v=>Math.round(v*100)/100;
 // dia operacional: a madrugada (antes das 5h) conta no dia anterior · horário de São Paulo (UTC-3)
-function local(iso){const t=new Date(new Date(iso).getTime()-3*3600e3); let h=t.getUTCHours(); if(h<5) t.setUTCDate(t.getUTCDate()-1); return {d:t.toISOString().slice(0,10),h:t.getUTCHours()}}
+// o Saipos devolve algumas vendas de 28 a 31/12 com o ano seguinte (ano da semana): data no futuro volta um ano
+function local(iso){const t=new Date(new Date(iso).getTime()-3*3600e3); if(t.getTime()>Date.now()+864e5) t.setUTCFullYear(t.getUTCFullYear()-1); let h=t.getUTCHours(); if(h<5) t.setUTCDate(t.getUTCDate()-1); return {d:t.toISOString().slice(0,10),h:t.getUTCHours()}}
 async function vendasMes(st,y,m){
   const ult=new Date(y,m,0).getDate(), rows=[], vistos=new Set(); let ini=1, n=0;
   do{ const f={start_date:br(y,m,1),end_date:br(y,m,ult),id_partner_sale:[],id_store_shift:0,id_store_partner_sale:[],id_store_site_data:[],id_sale_types:[1,2,3,4],id_store_discount_coupon:0,rows_per_page:1000,rownum_initial:ini,total_rows:null,load_summary:false,sale_status_filter:[1,2,3,4],add_or_discount_filter:[1,2,3]};
