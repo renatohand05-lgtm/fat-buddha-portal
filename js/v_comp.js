@@ -425,9 +425,36 @@ function mlCompAno(id,ref){
   const box=$('#mlCompBox'); if(!box) return;
   const mes=S.mes, ontem=addDia(isoHoje(),-1), fim=ref&&ref.startsWith(mes)&&ref<=ontem?ref:(fimMes(mes)<ontem?fimMes(mes):ontem);
   const m=PO.compMetL||'v';
-  box.innerHTML=`<div class="card mt"><div style="display:flex;justify-content:flex-end"><span class="seg" id="mlCompMet">${[['v','Venda'],['n','Cupons'],['t','Ticket médio']].map(([k,t])=>`<button data-v="${k}" class="${m===k?'on':''}">${t}</button>`).join('')}</span></div><div id="mlCompTab"><p class="muted small">carregando o comp da loja…</p></div></div>`;
+  box.innerHTML=`<div class="card mt po-comp"><h3>Comp anual · crescimento de ${esc(lojaNome(id))} <small id="mlCompPer">carregando…</small></h3>
+    <div class="grid g4" id="mlCompKpis" style="margin-bottom:12px"></div>
+    <div style="display:flex;justify-content:flex-end"><span class="seg" id="mlCompMet">${[['v','Venda'],['n','Cupons'],['t','Ticket médio']].map(([k,t])=>`<button data-v="${k}" class="${m===k?'on':''}">${t}</button>`).join('')}</span></div>
+    <div id="mlCompTab"><p class="muted small">carregando o comp da loja…</p></div></div>`;
   $$('#mlCompMet button').forEach(b=>b.onclick=()=>{PO.compMetL=b.dataset.v; $$('#mlCompMet button').forEach(x=>x.classList.toggle('on',x===b)); cpCompAnoTabela($('#mlCompTab'),[id],[id],mes,fim,PO.compMetL,true)});
-  cpCompAnoTabela($('#mlCompTab'),[id],[id],mes,fim,m,true);
+  cpCompAnoTabela($('#mlCompTab'),[id],[id],mes,fim,m,true).then(()=>mlCompKpis(id,mes,fim));
+}
+/* KPIs do mês da loja, no mesmo formato do comp da rede: mesmos dias da semana do ano anterior (364 dias) */
+function mlCompKpis(id,mes,fim){
+  const el=$('#mlCompKpis'); if(!el||!CP.dias) return;
+  const ini=iniMes(mes); if(fim<ini){el.innerHTML='';return}
+  const ds=poDias(ini,fim), aa=d=>addDia(d,-364), dsA=ds.map(aa), G=(i,d)=>CP.dias.get(i+'|'+d);
+  const cx=(ls,dd)=>{let v=0,n=0;ls.forEach(i=>dd.forEach(d=>{const r=G(i,d);if(r){v+=r.v;n+=r.n}}));return {v,n}};
+  const per=`${fmtD(ini).slice(0,5)} a ${fmtD(fim).slice(0,5)}`, perA=`${fmtD(aa(ini)).slice(0,5)}/${aa(ini).slice(2,4)} a ${fmtD(aa(fim)).slice(0,5)}/${aa(fim).slice(2,4)}`;
+  const pe=$('#mlCompPer'); if(pe) pe.textContent=`${per} contra ${perA} (mesmos dias da semana do ano anterior)`;
+  const cob=dsA.filter(d=>G(id,d)).length>=.8*dsA.length;
+  const T=poSoma([id],ds,poVendaDia), CA=cx([id],dsA), CT=cx([id],ds), grp=poGrpLojas(), sg=cx(grp,dsA).v, GF=(poGrpSoma(dsA)||{}).v;
+  const A=cob&&CA.v>0?(GF&&sg>0?GF*CA.v/sg:CA.v):null;
+  // iFood × iFood, dia a dia em que os dois anos têm iFood
+  let I=0,IA=0; ds.forEach(d=>{const x=poIfoodDia(id,d),y=poIfoodDia(id,aa(d)); if(x&&y&&y.v>0){I+=x.v;IA+=y.v}});
+  const pc=(a,b)=>a!=null&&b?(a/b-1)*100:null, vst=v=>v==null?'':v>=0?'ok':v>=-5?'warn':'bad';
+  const kp=(lbl,val,f,sub,st)=>kpi(lbl,val,f,sub).replace('class="card kpi"',`class="card kpi${st?' kpi-'+st:''}"`);
+  const cV=T&&A?pc(T.v,A):null, cN=cob?pc(CT.n,CA.n):null, tA=CT.n?CT.v/CT.n:null, tB=cob&&CA.n?CA.v/CA.n:null, cT=pc(tA,tB), cI=IA?pc(I,IA):null;
+  el.innerHTML=cob?
+    kp('Comp da loja · venda',cV,'var',`${brlK(T?T.v:0)} × ${brlK(A)} · venda oficial × mesmo período do ano anterior${cI!=null?` · iFood × iFood: ${(cI>=0?'+':'')+nf1.format(cI)}%`:''}`,vst(cV))+
+    kp('Comp de cupons',cN,'var',`${nf0.format(CT.n)} × ${nf0.format(CA.n)} cupons`,vst(cN))+
+    kp('Ticket médio',tA,'ticket',`antes ${tB?'R$ '+nf2.format(tB):'—'}${cT!=null?` · ${(cT>=0?'+':'')+nf1.format(cT)}%`:''}`,vst(cT))+
+    kpi('Crescimento em reais',T&&A?T.v-A:null,'brlK','venda a mais que no mesmo período do ano anterior')
+    :`<div class="card kpi" style="grid-column:1/-1"><div class="lbl">Comp da loja</div><div class="sub">Sem venda de ${esc(lojaNome(id))} no mesmo período do ano anterior: loja nova (o comp começa quando ela completar um ano) ou anterior ao histórico do portal (jan/2025).</div></div>`;
+  animateKpis(el);
 }
 async function cpCompAnoTabela(el,ids,gl,mes,fim,met,loja){
   if(!el) return;
