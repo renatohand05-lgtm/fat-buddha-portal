@@ -1853,3 +1853,22 @@ table.cp-cal tbody tr[data-cpab]{cursor:pointer}table.cp-cal tbody tr[data-cpab]
 table.cp-cal tr.cp-sub td{background:rgba(255,255,255,.045);border-bottom:1px solid var(--line)}table.cp-cal tr.fut td{opacity:.6}
 table.cp-cal tfoot td{border-top:1px solid var(--line)}
 #cpCalMesmas button.on{background:rgba(242,179,61,.3);color:#f7cf7a}
+/* comparativos simplificados */
+.cp-cmp{display:flex;flex-direction:column;gap:4px}
+#cpBm button.on{background:rgba(229,48,63,.85);color:#fff}
+.cp-resumo{padding:18px 20px}
+.cp-frase{font-size:15px;line-height:1.6;max-width:980px}
+.cp-frase b.up,.cp-frase .up{color:#3fc58e}.cp-frase b.down,.cp-frase .down{color:#ff7a7a}
+.cp-bigs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:14px 0 10px}
+.cp-big{background:rgba(0,0,0,.2);border:1px solid var(--line);border-radius:14px;padding:12px 16px;display:flex;flex-direction:column;gap:2px}
+.cp-big span{font-size:12px;color:var(--muted)}.cp-big b{font-size:28px;font-variant-numeric:tabular-nums;letter-spacing:-.5px}
+.cp-big em{font-style:normal;font-size:12.5px;color:var(--muted)}.cp-big i{font-style:normal;font-weight:700;margin-right:4px}.cp-big i.up{color:#3fc58e}.cp-big i.down{color:#ff7a7a}
+table.cp-canal{max-width:620px}table.cp-canal td,table.cp-canal th{padding:7px 9px}
+.cp-sems{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-top:12px}
+.cp-sem{background:rgba(0,0,0,.18);border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}
+.cp-sem span{font-size:12px;color:var(--muted)}.cp-sem span em{font-style:normal;opacity:.7}.cp-sem b{font-size:19px}.cp-sem b.up{color:#3fc58e}.cp-sem b.down{color:#ff7a7a}.cp-sem small{font-size:11px;color:var(--muted)}
+.cp-det{margin-top:12px;border-top:1px solid var(--line);padding-top:8px}
+.cp-det summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--muted);list-style:none;padding:4px 0}
+.cp-det summary::before{content:'▸ ';}.cp-det[open] summary::before{content:'▾ '}.cp-det summary:hover{color:var(--text,#fff)}
+.cp-det-c{margin-top:10px}
+@media(max-width:820px){.cp-bigs{grid-template-columns:1fr}.cp-sems{grid-template-columns:repeat(2,minmax(0,1fr))}.cp-big b{font-size:24px}}
