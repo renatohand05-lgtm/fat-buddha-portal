@@ -11,7 +11,7 @@ const F=window.FBCanc={linhas:[],log:[],estado:'parado',resultado:null};
 const sl=ms=>new Promise(r=>setTimeout(r,ms));
 const G=async(q,v)=>{for(let i=0;i<4;i++){const r=await fetch(URL_GQ,{method:'POST',credentials:'include',headers:{'content-type':'application/json'},body:JSON.stringify({query:q,variables:v||{}})}); if(r.status===429){await sl(6000);continue} const j=await r.json(); if(j.errors) throw new Error(j.errors[0].message); return j.data} throw new Error('iFood recusou (429)')};
 const LISTA=`query($s:[UUID]!,$de:String,$ate:String,$p:Int,$st:[String]){ orders: listOrdersV2(storeIds:$s from:$de to:$ate page:$p size:50 status:$st){ groups{ orders{ id shortId createdAt lastStatus: currentStatus bag{ total } } } hasNext } }`;
-const DET=`query($id:ID){ getOrder(id:$id){ status{ status createdAt metadata } events{ value createdAt metadata } } }`;
+const DET=`query($id:UUID!){ getOrder(id:$id){ status{ status createdAt metadata } events{ value createdAt metadata } } }`;
 const ORIG={CONSUMER:'CLIENTE',CUSTOMER:'CLIENTE',RESTAURANT:'LOJA',MERCHANT:'LOJA',OPERATION:'IFOOD',IFOOD:'IFOOD',LOGISTICS:'LOGISTICS'};
 const SEMC={HAS_CREDIT_OCCURRENCE:'O CANCELAMENTO DESTE PEDIDO FOI ANALISADO E O REEMBOLSO JÁ FOI APROVADO PARA SUA LOJA',MERCHANT_ACCEPTED:'SUA LOJA ACEITOU A SOLICITAÇÃO DO CLIENTE',EXPIRED:'PRAZO PARA CONTESTAR ENCERRADO'};
 const p2=x=>String(x).padStart(2,'0');
