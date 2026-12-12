@@ -162,7 +162,8 @@ async function renderComp(){
 function cpProdCarrega(){
   if(CP.prod) return Promise.resolve(CP.prod);
   if(CP.pload) return CP.pload;
-  CP.pload=(async()=>{const out=[]; for(let de=0;;de+=1000){const {data,error}=await sb.rpc('prod_mes',{desde:'2025-01-01'}).range(de,de+999); if(error) throw error; out.push(...(data||[])); if(!data||data.length<1000) break} CP.prod=out; CP.pload=null; return out})().catch(e=>{CP.pload=null; throw e});
+  CP.pload=(async()=>{const {data,error}=await sb.rpc('prod_mes_json',{desde:'2025-01-01'}); if(error) throw error;
+    const out=(data||[]).map(e=>({loja_id:e[0],mes:e[1],categoria:e[2],produto:e[3],qtd:e[4],valor:e[5],fonte:e[6]})); CP.prod=out; CP.pload=null; return out})().catch(e=>{CP.pload=null; throw e});
   return CP.pload;
 }
 async function renderCompProd(){
