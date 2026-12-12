@@ -46,7 +46,7 @@ function renderSemana(){
     const hojeV=tot(id,hj), aCut=rA&&rA.hora&&m!=null?semAte(rA.hora,m):null, aFull=tot(id,hjA);
     const sem=sum(dias.slice(0,-1),d=>tot(id,d)||0)+(hojeV||0);
     const semA=sum(dias.slice(0,-1),d=>tot(id,addDia(d,-7))||0)+(aCut!=null?aCut:0);
-    const frac=aCut!=null&&aFull?aCut/aFull:null, proj=hojeV!=null&&frac&&frac>=.15?hojeV/frac:null;
+    const frac=aCut!=null&&aFull?aCut/aFull:null, proj=hojeV!=null&&frac&&frac>=.15?hojeV/Math.min(frac,1):null; // depois que a semana passada já tinha fechado, a tendência é a própria venda de hoje
     return {id,m,hojeV,aCut,aFull,sem,semA,proj,semHoraA:rA&&!rA.hora};
   }).filter(o=>o.sem||o.semA);
   const ms=L.map(o=>o.m).filter(v=>v!=null), mRef=ms.length?Math.max(...ms):null, hTxt=mRef!=null?semHM(mRef):'';
