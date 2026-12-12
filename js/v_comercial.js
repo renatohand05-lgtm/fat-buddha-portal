@@ -147,6 +147,7 @@ function renderGeral(){
     kp('Indicadores na meta',totI?okI/totI*100:null,'pct1',totI?`${okI} de ${totI} indicadores com dado nas ${OPER.length} lojas`:'sem indicadores com dado no mês',totI?(okI/totI>=.8?'ok':okI/totI>=.5?'warn':'bad'):'',totI?okI/totI*100:null);
   animateKpis($('#geralKpis'));
   renderTurnos();
+  try{if(typeof renderSemana==='function') renderSemana()}catch(e){console.warn('renderSemana',e)}
 
   // faturamento por loja nos últimos 3 meses (mês em andamento pela projeção)
   const lb=m=>{const p=G.some(x=>{const g=m===M?x.g:m===M1?x.g1:x.g2;return g&&g.parcial});return mesTxt(m)+(p?' (projeção)':'')};
