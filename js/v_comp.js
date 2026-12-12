@@ -90,16 +90,19 @@ async function renderComp(){
   else if(CP.bm==='sem') CP.b=addDia(CP.a,-7);
   else if(CP.bm==='best'){const g=uniq([...CP.dias.keys()].map(k=>k.split('|')[1])).filter(d=>d!==CP.a&&cpWd(d)===wdA).map(d=>({d,o:cpDia(ids,d)})).filter(x=>x.o).sort((a,b)=>b.o.v-a.o.v)[0]; CP.b=g?g.d:addDia(CP.a,-7)}
   else if(!CP.b) CP.b=addDia(CP.a,-7);
-  const A=cpDia(ids,CP.a), B=cpDia(ids,CP.b);
+  // rede: só as lojas que venderam nos dois dias (lojas novas não inflam a comparação)
+  const idsC=ids.length>1?ids.filter(id=>CP.dias.get(id+'|'+CP.a)&&CP.dias.get(id+'|'+CP.b)):ids;
+  const foraC=ids.filter(id=>!idsC.includes(id)&&CP.dias.get(id+'|'+CP.a));
+  const A=cpDia(idsC,CP.a), B=cpDia(idsC,CP.b);
   // melhores dias da semana escolhida, por operação
   const datas=new Map(); CP.dias.forEach((r,k)=>{const [id,d]=k.split('|'); if(ids.includes(id)&&cpWd(d)===CP.wd) datas.set(d,1)});
   const best=CP.loja==='rede'?[{id:'rede',ids}].concat(ids.map(id=>({id,ids:[id]}))):[{id:CP.loja,ids}];
   const rk=best.map(g=>{const ls=[...datas.keys()].map(d=>({d,...(cpDia(g.ids,d)||{})})).filter(o=>o.v>0&&(g.id!=='rede'||o.l===g.ids.length||o.l>=2));
     ls.sort((a,b)=>b.v-a.v); const ult4=ls.slice().sort((a,b)=>b.d.localeCompare(a.d)).slice(0,4);
     return {...g,ls,top:ls.slice(0,CP.top),med4:ult4.length?sum(ult4,o=>o.v)/ult4.length:null,tk4:ult4.length?sum(ult4,o=>o.v)/Math.max(1,sum(ult4,o=>o.n)):null}}).filter(g=>g.ls.length);
-  await cpHorasCarrega(ids,[CP.a,CP.b]);
+  await cpHorasCarrega(idsC,[CP.a,CP.b]);
   if(PO.sub!=='comp') return;
-  const HA=cpHoras(ids,CP.a), HB=cpHoras(ids,CP.b), split=HA&&HB&&HA.split&&HB.split, modo=split?CP.modo:'tot';
+  const HA=cpHoras(idsC,CP.a), HB=cpHoras(idsC,CP.b), split=HA&&HB&&HA.split&&HB.split, modo=split?CP.modo:'tot';
   const pick=(o,m)=>o?m==='sal'?[o.ns,o.vs]:m==='del'?[o.nd,o.vd]:[o.n,o.v]:[0,0];
   const hs=uniq(Object.keys((HA||{}).H||{}).concat(Object.keys((HB||{}).H||{}))).map(Number).sort((a,b)=>a-b).filter(h=>{const a=pick(HA&&HA.H[h],modo),b=pick(HB&&HB.H[h],modo);return a[0]||b[0]});
   const tk=(v,n)=>n?v/n:null;
@@ -142,9 +145,10 @@ async function renderComp(){
     <div class="card mt cp-resumo">
       <div class="cp-frase">${frase}</div>
       ${aviso?`<div class="small muted" style="margin-top:6px">${aviso}</div>`:''}
+      ${ids.length>1&&foraC.length?`<div class="small muted" style="margin-top:6px">Comparando as mesmas lojas nos dois dias: ${idsC.map(lojaNome).join(', ')}. Fora da comparação (sem venda no outro dia): ${foraC.map(lojaNome).join(', ')}.</div>`:''}
       <div class="cp-bigs">${tile('Venda',A&&A.v,B&&B.v,brl)}${tile('Cupons',A&&A.n,B&&B.n,cpN)}${tile('Ticket médio',A&&tk(A.v,A.n),B&&tk(B.v,B.n),cpTk)}</div>
       ${A&&B?`<table class="po-tbl cp-canal"><thead><tr><th></th><th class="num">Cupons</th><th></th><th class="num">Ticket médio</th><th></th></tr></thead><tbody>
-        ${canal('Delivery',A.nd,A.vd,B.nd,B.vd)}${(A.ns||B.ns)?canal('Salão',A.ns,A.vs,B.ns,B.vs):''}</tbody></table>`:''}
+        ${canal('Delivery',A.nd,A.vd,B.nd,B.vd)}${(A.ns||B.ns)&&!A.f.has('Saipos')&&!B.f.has('Saipos')?canal('Salão',A.ns,A.vs,B.ns,B.vs):''}</tbody></table>`:''}
     </div>
     <div class="card mt"><h3>Cupons por hora <span style="display:flex;gap:8px;align-items:center"><span class="seg" id="cpModo">${[['tot','Total'],['sal','Salão'],['del','Delivery']].map(([k,n])=>`<button data-v="${k}" class="${modo===k?'on':''}" ${!split&&k!=='tot'?'disabled':''}>${n}</button>`).join('')}</span></span></h3>
       ${hs.length?`<div class="chart" style="height:230px"><canvas id="cCpCup"></canvas></div><div class="small" style="margin-top:6px">${hTxt}</div>
