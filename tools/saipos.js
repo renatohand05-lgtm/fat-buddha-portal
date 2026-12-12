@@ -14,12 +14,13 @@ const r2=v=>Math.round(v*100)/100;
 // dia operacional: a madrugada (antes das 5h) conta no dia anterior · horário de São Paulo (UTC-3)
 function local(iso){const t=new Date(new Date(iso).getTime()-3*3600e3); let h=t.getUTCHours(); if(h<5) t.setUTCDate(t.getUTCDate()-1); return {d:t.toISOString().slice(0,10),h:t.getUTCHours()}}
 async function vendasMes(st,y,m){
-  const ult=new Date(y,m,0).getDate(), rows=[]; let ini=1, tot=null;
-  do{ const f={start_date:br(y,m,1),end_date:br(y,m,ult),id_partner_sale:[],id_store_shift:0,id_store_partner_sale:[],id_store_site_data:[],id_sale_types:[1,2,3,4],id_store_discount_coupon:0,rows_per_page:1000,rownum_initial:ini,total_rows:tot,load_summary:false,sale_status_filter:[1,2,3,4],add_or_discount_filter:[1,2,3]};
+  const ult=new Date(y,m,0).getDate(), rows=[], vistos=new Set(); let ini=1, n=0;
+  do{ const f={start_date:br(y,m,1),end_date:br(y,m,ult),id_partner_sale:[],id_store_shift:0,id_store_partner_sale:[],id_store_site_data:[],id_sale_types:[1,2,3,4],id_store_discount_coupon:0,rows_per_page:1000,rownum_initial:ini,total_rows:null,load_summary:false,sale_status_filter:[1,2,3,4],add_or_discount_filter:[1,2,3]};
     const r=await http().get(API+st+'/sales-by-period?filter='+encodeURIComponent(JSON.stringify(f)));
-    tot=r.data.total; (r.data.rows||[]).forEach(x=>rows.push({c:x.created_at,t:x.id_sale_type,ca:x.sale_canceled===true||x.sale_canceled==='true',it:+x.total_amount_items||0,ds:+x.total_discount||0,tx:+x.delivery_fee||0,tot:+x.total_amount||0,p:x.desc_partner_sale||(x.id_sale_type===3||x.id_sale_type===4?'Salão':'Próprio')}));
-    ini+=1000; if(!(r.data.rows||[]).length) break;
-  }while(ini<=tot);
+    const rs=r.data.rows||[]; n=rs.length;
+    rs.forEach(x=>{ if(vistos.has(x.id_sale)) return; vistos.add(x.id_sale); rows.push({c:x.created_at,t:x.id_sale_type,ca:x.sale_canceled===true||x.sale_canceled==='true',it:+x.total_amount_items||0,ds:+x.total_discount||0,tx:+x.delivery_fee||0,tot:+x.total_amount||0,p:x.desc_partner_sale||(x.id_sale_type===3||x.id_sale_type===4?'Salão':'Próprio')})});
+    ini+=1000;
+  }while(n===1000);
   return rows;
 }
 async function prodMes(st,y,m){
