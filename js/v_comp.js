@@ -440,7 +440,15 @@ async function cpCompAnoTabela(el,ids,gl,mes,fim,met,loja){
     const ma=(+m.slice(0,4)-1)+m.slice(4), dsA=fech?(()=>{const o=[];for(let d=iniMes(ma);d<=fimMes(ma);d=addDia(d,1))o.push(d);return o})():ds.map(aa);
     const soma=(ls,dd)=>{let v=0,n=0;ls.forEach(id=>dd.forEach(d=>{const r=G(id,d);if(r){v+=r.v;n+=r.n}}));return {v,n}};
     const lm=mg.filter(id=>dsA.filter(d=>G(id,d)).length>=.8*dsA.length);
-    const T=soma(ids,ds), M=soma(lm,ds), A=soma(lm,dsA), ok=A.n>0;
+    const T=soma(ids,ds), M=soma(lm,ds), A=soma(lm,dsA);
+    if(met==='v'){
+      // venda oficial do portal (fechamento do DRE da loja nos meses fechados, caixa no resto) — a mesma do Resultado
+      const ofi=ls=>{const x=poSoma(ls,ds,poVendaDia);return x?x.v:0}; T.v=ofi(ids); M.v=ofi(lm);
+      // ano anterior: fechamento do grupo no DRE, dividido entre as lojas pelo peso de cada uma no caixa (Saipos) daquele período
+      const c=poGrpCfg(), grp=poGrpLojas(), sg=soma(grp,dsA).v, gf=fech?(c&&c.meses[ma]&&+c.meses[ma].fat>0?+c.meses[ma].fat:null):((poGrpSoma(ds.map(aa))||{}).v||null);
+      if(gf&&sg>0) A.v=gf*A.v/sg;
+    }
+    const ok=A.n>0&&A.v>0;
     if(ok){['T','M','A'].forEach(k=>{const x={T,M,A}[k];ac[k].v+=x.v;ac[k].n+=x.n})}
     L.push({m,fech,T,M,A,ok,lm,acum:ok?JSON.parse(JSON.stringify(ac)):null});
   }
@@ -448,8 +456,8 @@ async function cpCompAnoTabela(el,ids,gl,mes,fim,met,loja){
   const cel=v=>v==null||!isFinite(v)?'<span class="muted">—</span>':poCel(pv(v),vst(v));
   const val=x=>met==='v'?x.v:met==='n'?x.n:(x.n?x.v/x.n:null), fm=v=>v==null?'—':met==='v'?brlK(v):met==='n'?nf0.format(v):'R$ '+nf2.format(v);
   const comp=(a,b)=>a!=null&&b?(a/b-1)*100:null;
-  const dif=(a,b)=>{if(a==null||b==null) return '—'; const d=a-b, s=d>=0?'+':'−'; return met==='v'?s+brlK(Math.abs(d)).replace('R$ ','R$ '):met==='n'?s+nf0.format(Math.abs(d)):s+'R$ '+nf2.format(Math.abs(d))};
-  const nome=met==='v'?'venda do caixa':met==='n'?'cupons (pedidos não cancelados)':'ticket médio = venda ÷ cupons';
+  const dif=(a,b)=>{if(a==null||b==null) return '—'; const d=a-b, s=d>=0?'+':'−'; return met==='v'?s+brlK(Math.abs(d)):met==='n'?s+nf0.format(Math.abs(d)):s+'R$ '+nf2.format(Math.abs(d))};
+  const nome=met==='v'?'venda oficial (a mesma do Resultado e do DRE)':met==='n'?'cupons (pedidos não cancelados)':'ticket médio = venda ÷ cupons';
   if(loja&&!L.some(x=>x.ok)){el.innerHTML=`<h3 style="margin-top:4px">Comp mês a mês e acumulado do ano · ${esc(lojaNome(ids[0]))}</h3><p class="muted">Sem venda desta loja no ano anterior: loja nova (o comp começa quando ela completar um ano) ou anterior ao histórico do portal, que começa em jan/2025.</p>`;return}
   const lin=x=>{const t=val(x.T), mm=val(x.M), a=val(x.A);
     return loja?`<tr><td><b>${esc(mesTxt(x.m))}</b>${x.fech?'':`<div class="small muted">até ${fmtD(fim).slice(0,5)}</div>`}</td>
@@ -464,7 +472,7 @@ async function cpCompAnoTabela(el,ids,gl,mes,fim,met,loja){
     :`<th>Mês</th><th class="num">Este ano · todas as lojas</th><th class="num">Este ano · mesmas lojas</th><th class="num">Ano anterior</th><th class="num">Comp mesmas lojas</th><th class="num">Comp total</th><th class="num">${difH}</th><th class="num po-gs">Acumulado · mesmas lojas</th><th class="num">Acumulado · total</th>`;
   const totL=loja?`<tr class="tot"><td><b>Acumulado ${ano}</b><div class="small muted">meses com ano anterior</div></td><td class="num"><b>${fm(tT)}</b></td><td class="num"><b>${fm(tA)}</b></td><td class="num">${cel(comp(tT,tA))}</td><td class="num"><b>${dif(tT,tA)}</b></td><td></td></tr>`
     :`<tr class="tot"><td><b>Acumulado ${ano}</b><div class="small muted">meses com ano anterior</div></td><td class="num"><b>${fm(tT)}</b></td><td class="num"><b>${fm(tM)}</b></td><td class="num"><b>${fm(tA)}</b></td><td class="num">${cel(comp(tM,tA))}</td><td class="num">${cel(comp(tT,tA))}</td><td class="num"><b>${dif(tT,tA)}</b></td><td></td><td></td></tr>`;
-  el.innerHTML=`<h3 style="margin-top:4px">Comp mês a mês e acumulado do ano${loja?' · '+esc(lojaNome(ids[0])):''} <small>${nome} · ${ano} × ${+ano-1} · caixa: Colibri este ano, Saipos no ano anterior</small></h3>
+  el.innerHTML=`<h3 style="margin-top:4px">Comp mês a mês e acumulado do ano${loja?' · '+esc(lojaNome(ids[0])):''} <small>${nome} · ${ano} × ${+ano-1}${met==='v'?'':' · caixa: Colibri este ano, Saipos no ano anterior'}</small></h3>
     <div class="tbl-wrap"><table><thead><tr>${head}</tr></thead><tbody>${L.map(lin).join('')}${totL}</tbody></table></div>
-    <p class="small muted" style="margin-top:8px">${loja?'Caixa da loja nos dois anos (o fechamento do DRE do ano anterior é do grupo, sem divisão por loja). O mês só entra quando a loja vendeu em pelo menos 80% dos dias do mesmo período do ano anterior.':`Mesmas lojas = ${esc(mg.map(lojaNome).join(', '))}, contadas no mês só quando venderam em pelo menos 80% dos dias do mesmo período do ano anterior (por isso janeiro e os primeiros meses da Vila Mariana podem ficar de fora). Total = todas as lojas abertas este ano contra o mesmo ano anterior.`} Meses fechados: mês inteiro × mês inteiro; mês em andamento: até ontem × mesmos dias da semana do ano anterior. Venda do caixa = itens − descontos, sem taxa de entrega.</p>`;
+    <p class="small muted" style="margin-top:8px">${loja?(met==='v'?'Este ano: venda oficial da loja (fechamento do DRE nos meses fechados, caixa no mês em andamento), igual ao Resultado. Ano anterior: fechamento do grupo no DRE dividido entre as lojas pelo peso de cada uma no caixa do Saipos naquele período (o DRE do ano anterior não tem divisão por loja).':'Cupons e ticket do caixa da loja nos dois anos (Colibri este ano, Saipos no ano anterior).')+' O mês só entra quando a loja vendeu em pelo menos 80% dos dias do mesmo período do ano anterior.':`Mesmas lojas = ${esc(mg.map(lojaNome).join(', '))}, contadas no mês só quando venderam em pelo menos 80% dos dias do mesmo período do ano anterior (por isso janeiro e os primeiros meses da Vila Mariana podem ficar de fora). Total = todas as lojas abertas este ano contra o mesmo ano anterior.`} Meses fechados: mês inteiro × mês inteiro; mês em andamento: até ontem × mesmos dias da semana do ano anterior. Venda do caixa = itens − descontos, sem taxa de entrega.</p>`;
 }
