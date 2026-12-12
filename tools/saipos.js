@@ -47,13 +47,15 @@ function agrega(l,rows){
 }
 F.ler=async function(de='2025-01',ate=new Date().toISOString().slice(0,7),lojas=Object.keys(LOJAS)){
   F.dias=[];F.prod=[];F.log=[];F.estado='lendo';F.de=de;F.ate=ate;
-  for(const st of lojas){const l=LOJAS[st];
+  for(const st of lojas){const l=LOJAS[st], todas=[];
     for(let [y,m]=de.split('-').map(Number);`${y}-${String(m).padStart(2,'0')}`<=ate;m===12?(y++,m=1):m++){
       const mes=`${y}-${String(m).padStart(2,'0')}`;
-      try{const rows=await vendasMes(st,y,m); if(!rows.length) continue;
-        F.dias.push(...agrega(l,rows)); const pr=await prodMes(st,y,m); if(pr.length) F.prod.push({l,m:mes+'-01',itens:pr});
+      try{const rows=await vendasMes(st,y,m); if(!rows.length) continue; todas.push(...rows);
+        const pr=await prodMes(st,y,m); if(pr.length) F.prod.push({l,m:mes+'-01',itens:pr});
         F.log.push(`${l} ${mes}: ${rows.length} vendas, ${pr.length} produtos`); F.estado=`lendo ${l} ${mes}`;
-      }catch(e){F.log.push(`${l} ${mes}: erro ${e.status||e.message}`)} } }
+      }catch(e){F.log.push(`${l} ${mes}: erro ${e.status||e.message}`)} }
+    // agrega a loja inteira de uma vez: a madrugada do dia 1º (que vem na consulta do mês seguinte) fica no último dia do mês
+    F.dias.push(...agrega(l,todas)); }
   F.estado='pronto: '+F.dias.filter(x=>x.r==='dia').length+' dias'; return F.log;
 };
 F.botao=function(){
