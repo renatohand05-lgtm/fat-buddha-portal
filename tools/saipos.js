@@ -29,6 +29,10 @@ async function prodMes(st,y,m){
   const f={groupChoicesByItem:false,groupItemsByCategory:true,ignoredChoices:[],start_date:br(y,m,1),end_date:br(y,m,ult),id_sale_types:[1,2,3,4],groupByChoiceItemCode:false,id_partner_sale:0,id_store_partner_sale:-1,id_store_site_data:-1,categories_filter:'allCategoriesSelected',products_filter:'allProductsSelected'};
   const r=await http().get(API+st+'/itemsSold?filter='+encodeURIComponent(JSON.stringify(f)));
   const out=[]; (r.data.items||[]).forEach(c=>(c.items||[]).forEach(i=>out.push([String(c.desc_store_category_item||'').replace(/\s*-\s*(Brooklin|Vila Mariana|Perdizes)\s*$/i,''),String(i.desc_item||'').trim(),+i.total_qtt||0,r2(+i.total_value||0)])));
+  // opções pagas (extras e adicionais): no Colibri elas saem como produto "Extra - …"
+  (r.data.choices||[]).forEach(g=>{const ex=/extra|adicion/i.test(g.desc_store_choice||'');
+    (g.choiceItems||[]).forEach(i=>{if(!(+i.total_value>0)) return; const nm=String(i.desc_store_choice_item||'').trim();
+      out.push([ex?'Extras':'Opções',ex?'Extra - '+nm:String(g.desc_store_choice||'').trim()+' - '+nm,+i.total_qtt||0,r2(+i.total_value||0)])})});
   return out;
 }
 function agrega(l,rows){
@@ -45,6 +49,13 @@ function agrega(l,rows){
       {l,d,r:'dia',x:{n:o.n,v:r2(o.v),itens:r2(o.it),desc:r2(o.ds),taxa:r2(o.tx),total:r2(o.tot),canc_n:o.cn,canc_v:r2(o.cv),sal:[sal[0],r2(sal[1])],del:[del[0],r2(del[1])],tipos:Object.values(o.T).map(e=>[e[0],e[1],r2(e[2])])}}];
   }).flat();
 }
+F.lerProd=async function(de='2025-01',ate=new Date().toISOString().slice(0,7),lojas=Object.keys(LOJAS)){
+  F.dias=[];F.prod=[];F.log=[];F.estado='lendo produtos';F.de=de;F.ate=ate;
+  for(const st of lojas){const l=LOJAS[st];
+    for(let [y,m]=de.split('-').map(Number);`${y}-${String(m).padStart(2,'0')}`<=ate;m===12?(y++,m=1):m++){const mes=`${y}-${String(m).padStart(2,'0')}`;
+      try{const pr=await prodMes(st,y,m); if(pr.length){F.prod.push({l,m:mes+'-01',itens:pr}); F.log.push(`${l} ${mes}: ${pr.length} produtos`)}}catch(e){F.log.push(`${l} ${mes}: erro ${e.status||e.message}`)} } }
+  F.estado='pronto: '+F.prod.length+' meses de produtos'; return F.log;
+};
 F.ler=async function(de='2025-01',ate=new Date().toISOString().slice(0,7),lojas=Object.keys(LOJAS)){
   F.dias=[];F.prod=[];F.log=[];F.estado='lendo';F.de=de;F.ate=ate;
   for(const st of lojas){const l=LOJAS[st], todas=[];
