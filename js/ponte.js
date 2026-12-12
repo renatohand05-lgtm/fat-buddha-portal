@@ -4,7 +4,7 @@
    Esta aba avisa que está pronta, recebe o pacote e grava com a sessão de gestor.
    ========================================================= */
 (function(){
-  const ORIGENS=['https://grupofatbuddha.colibricloud.com','https://portal.ifood.com.br'];
+  const ORIGENS=['https://grupofatbuddha.colibricloud.com','https://portal.ifood.com.br','https://conta.saipos.com'];
   // envio sem window.opener (o Colibri isola as abas que abre): o pacote vem compactado no endereço,
   // #ponte-pacote=<gzip base64url>. Só grava depois que um usuário de gestão confirma na tela.
   const HP='#ponte-pacote=';
@@ -75,6 +75,10 @@
     if(fonte==='ifood_canc'){const {data,error}=await sb.rpc('ifood_cancelamentos_importar',{p}); if(error) throw new Error(error.message); return data}
     if(fonte==='ifood_super'){const {data,error}=await sb.rpc('ifood_super_importar',{p}); if(error) throw new Error(error.message); return data}
     if(fonte==='ifood_log'){const {data,error}=await sb.rpc('ifood_logistica_importar',{p}); if(error) throw new Error(error.message); return data}
+    if(fonte==='saipos'){const ds=p.dias||[], pr=p.prod||[]; let nd=0, np=0;
+      for(let i=0;i<ds.length;i+=600){const {data,error}=await sb.rpc('saipos_importar',{p:{dias:ds.slice(i,i+600)}}); if(error) throw new Error(error.message); nd+=(data&&data.dias)||0; if(typeof toast==='function') toast(`Saipos: ${Math.min(i+600,ds.length)} de ${ds.length} blocos`)}
+      for(let i=0;i<pr.length;i+=6){const {data,error}=await sb.rpc('saipos_importar',{p:{prod:pr.slice(i,i+6)}}); if(error) throw new Error(error.message); np+=(data&&data.produtos)||0}
+      return {dias:nd,produtos:np,de:p.de,ate:p.ate}}
     throw new Error('fonte desconhecida');
   }
   window.addEventListener('message',async e=>{
