@@ -1852,3 +1852,4 @@ table.cp-h tfoot td{border-top:1px solid var(--line)}
 table.cp-cal tbody tr[data-cpab]{cursor:pointer}table.cp-cal tbody tr[data-cpab]:hover td{background:rgba(255,255,255,.04)}
 table.cp-cal tr.cp-sub td{background:rgba(255,255,255,.045);border-bottom:1px solid var(--line)}table.cp-cal tr.fut td{opacity:.6}
 table.cp-cal tfoot td{border-top:1px solid var(--line)}
+#cpCalMesmas button.on{background:rgba(242,179,61,.3);color:#f7cf7a}

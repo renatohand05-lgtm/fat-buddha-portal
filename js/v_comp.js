@@ -145,6 +145,7 @@ async function renderComp(){
   $$('#cpModo button').forEach(b=>b.onclick=()=>{if(b.disabled) return; CP.modo=b.dataset.v; renderComp()});
   $$('#cpWd button').forEach(b=>b.onclick=()=>{CP.wd=+b.dataset.v; renderComp()});
   const cm=$('#cpCalMes'); if(cm) cm.onchange=e=>{CP.cm=e.target.value; renderComp()};
+  $$('#cpCalMesmas button').forEach(b=>b.onclick=()=>{CP.cmesmas=b.dataset.v==='1'; renderComp()});
   $$('#cpCalWd button').forEach(b=>b.onclick=()=>{CP.cwd=b.dataset.v; renderComp()});
   $$('[data-cpab]').forEach(tr=>tr.onclick=()=>{const [a,b]=tr.dataset.cpab.split('|'); CP.a=a; CP.b=b; renderComp().then(()=>$('#cpBox').scrollIntoView({behavior:'smooth'}))});
   cpCalGrafico();
@@ -272,7 +273,11 @@ function cpCalHtml(ids){
   const m=CP.cm, cwd=CP.cwd||'all', y0=+m.slice(0,4)-1;
   const dias=[]; for(let d=iniMes(m);d<=fimMes(m);d=addDia(d,1)) if(cwd==='all'||cpWd(d)===+cwd) dias.push(d);
   const tk=(v,n)=>n?v/n:null;
-  const L=dias.map(d=>{const b=cpPar(d), A=d<hj?cpDia(ids,d):null, B=b?cpDia(ids,b):null; return {d,b,n:cpNth(d),wd:cpWd(d),A,B,fut:d>=hj}});
+  // mesmas lojas: em cada par de dias só entram as operações que venderam nos dois (padrão na rede)
+  const mesmas=ids.length>1&&CP.cmesmas!==false, tem=(id,x)=>!!(x&&CP.dias.get(id+'|'+x));
+  const doMes=ids.filter(id=>[...Array(31).keys()].some(i=>tem(id,addDia(iniMes(m),i))&&addDia(iniMes(m),i)<=fimMes(m)));
+  const L=dias.map(d=>{const b=cpPar(d), fut=d>=hj, idsP=!mesmas?ids:fut?doMes.filter(id=>tem(id,b)):ids.filter(id=>tem(id,d)&&tem(id,b));
+    const A=!fut&&idsP.length?cpDia(idsP,d):null, B=b&&idsP.length?cpDia(idsP,b):null; return {d,b,n:cpNth(d),wd:cpWd(d),A,B,fut}});
   const sem=[1,2,3,4,5].map(n=>{const ls=L.filter(o=>o.n===n); if(!ls.length) return null;
     const ok=ls.filter(o=>o.A&&o.B); // só dias que já aconteceram e têm par no ano passado
     const s=k=>[sum(ok,o=>o.A[k]),sum(ok,o=>o.B[k])], sb=k=>sum(ls,o=>o.B?o.B[k]:0);
@@ -293,7 +298,7 @@ function cpCalHtml(ids){
       <td class="num">${s.ok.length?cpTk(tk(s.v[0],s.c[0])):''}</td><td class="num muted">${s.ok.length?cpTk(tk(s.v[1],s.c[1])):cpTk(tk(s.vb,s.cb))}</td><td class="num">${s.ok.length?d(tk(s.v[0],s.c[0]),tk(s.v[1],s.c[1])):''}</td></tr>`;
   return `<div class="card mt"><h3>Calendário comparável · ano a ano <span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
       <select class="inp sm" id="cpCalMes" style="width:auto">${ms.map(x=>`<option value="${x}" ${x===m?'selected':''}>${mesLongo(x)} × ${mesLongo(String(+x.slice(0,4)-1)+x.slice(4))}</option>`).join('')}</select>
-      <span class="seg" id="cpCalWd"><button data-v="all" class="${cwd==='all'?'on':''}">todos</button>${[1,2,3,4,5,6,0].map(w=>`<button data-v="${w}" class="${cwd===String(w)?'on':''}">${CP_WDC[w]}</button>`).join('')}</span></span></h3>
+      ${ids.length>1?`<span class="seg" id="cpCalMesmas"><button data-v="1" class="${CP.cmesmas!==false?'on':''}">mesmas lojas</button><button data-v="0" class="${CP.cmesmas===false?'on':''}">todas</button></span>`:''}<span class="seg" id="cpCalWd"><button data-v="all" class="${cwd==='all'?'on':''}">todos</button>${[1,2,3,4,5,6,0].map(w=>`<button data-v="${w}" class="${cwd===String(w)?'on':''}">${CP_WDC[w]}</button>`).join('')}</span></span></h3>
     <div class="small muted" style="margin-bottom:10px">${CP.loja==='rede'?'Rede':esc(lojaNome(CP.loja))} · cada dia contra a mesma ocorrência do dia da semana no mesmo mês de ${y0} (1ª sexta × 1ª sexta, 2º sábado × 2º sábado). Semana = dias 1–7, 8–14, 15–21, 22–28 e 29 em diante: cada uma tem um de cada dia da semana nos dois anos.</div>
     <div class="cp-ks" style="grid-template-columns:repeat(4,minmax(0,1fr))">
       <div class="cp-k"><span>Até ontem, dias comparáveis</span><b>${brl(vA)}</b><em>${brl(vB)} em ${y0} · ${d(vA,vB)}</em><small>${okT.length} dia(s)</small></div>
@@ -305,7 +310,7 @@ function cpCalHtml(ids){
     <div class="tbl-wrap mt"><table class="po-tbl cp-cal"><thead><tr><th>Dia</th><th>${m.slice(0,4)}</th><th>${y0}</th><th class="num">Venda</th><th class="num">${y0}</th><th class="num">Δ</th><th class="num">Cupons</th><th class="num">${y0}</th><th class="num">Δ</th><th class="num">Ticket</th><th class="num">${y0}</th><th class="num">Δ</th></tr></thead>
     <tbody>${sem.map(s=>s.ls.map(linha).join('')+sub(s)).join('')}</tbody>
     <tfoot><tr><td colspan="3"><b>Mês · dias comparáveis</b></td><td class="num"><b>${brl(vA)}</b></td><td class="num muted">${brl(vB)}</td><td class="num">${d(vA,vB)}</td><td class="num"><b>${cpN(nA)}</b></td><td class="num muted">${cpN(nB)}</td><td class="num">${d(nA,nB)}</td><td class="num"><b>${cpTk(tk(vA,nA))}</b></td><td class="num muted">${cpTk(tk(vB,nB))}</td><td class="num">${d(tk(vA,nA),tk(vB,nB))}</td></tr></tfoot></table></div>
-    <div class="small muted" style="margin-top:8px">Clique num dia para abrir o hora a hora dele contra o par do ano passado. Dias que ainda vão acontecer mostram o que o par fez em ${y0} (referência a bater). ${CP.loja==='rede'?'Na rede, entram as operações que existiam no dia.':''}</div></div>`;
+    <div class="small muted" style="margin-top:8px">Clique num dia para abrir o hora a hora dele contra o par do ano passado. Dias que ainda vão acontecer mostram o que o par fez em ${y0} (referência a bater). ${ids.length>1?(mesmas?'Mesmas lojas: em cada par só entram as operações que venderam nos dois dias (lojas novas e dias fechados ficam fora dos dois lados).':'Todas: soma tudo o que vendeu em cada ano, inclusive lojas que ainda não existiam no ano anterior.'):''}</div></div>`;
 }
 function cpCalGrafico(){
   if(!CP_CAL||!document.getElementById('cCpCal')) return;
