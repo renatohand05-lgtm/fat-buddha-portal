@@ -19,7 +19,7 @@ const cpIds=()=>OPER.map(l=>l.id).filter(id=>P.veTudo||S.minhas.includes(id));
 const cpSel=l=>l==='rede'?cpIds():[l];
 const cpNorm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
 /* mesma chave para o produto no Saipos e no Colibri: o Colibri corta o nome em 30 letras, o Saipos usa 'Diversos - ' nos itens do app e grafias diferentes */
-const cpChave=s=>cpNorm(s).replace(/^diversos /,'').replace(/ com /g,' c ').replace(/ sem /g,' s ').replace(/beringela/g,'berinjela').replace(/\s+/g,'').slice(0,24);
+const cpChave=s=>cpNorm(s).replace(/^diversos /,'').replace(/ com /g,' c ').replace(/ sem /g,' s ').replace(/beringela/g,'berinjela').replace(/\s+/g,'').slice(0,22);
 
 async function cpTudo(tab,sel,campos,filtro){
   const out=[]; for(let de=0;;de+=1000){let q=sb.from(tab).select(campos); q=filtro(q).range(de,de+999); const {data,error}=await q; if(error) throw error; out.push(...(data||[])); if(!data||data.length<1000) break} return out;
