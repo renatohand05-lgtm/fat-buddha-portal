@@ -29,15 +29,17 @@ function cpCarrega(){
   CP.load=cpTudo('saipos_dado',null,'loja_id,data,x',q=>q.eq('rel','dia').order('data').order('loja_id')).then(rows=>{
     const M=new Map();
     rows.forEach(r=>{const x=r.x||{}; M.set(r.loja_id+'|'+r.data,{v:+x.v||0,n:+x.n||0,vs:+(x.sal||[])[1]||0,ns:+(x.sal||[])[0]||0,vd:+(x.del||[])[1]||0,nd:+(x.del||[])[0]||0,cn:+x.canc_n||0,f:'Saipos'})});
+    // na troca de sistema os dois PDVs rodaram juntos e o mesmo pedido do iFood aparece nos dois: vale o que tem mais cupons no dia
     (S.db.vendas_diarias||[]).forEach(r=>{const vs=+r.salao||0, vd=+r.delivery||0, ns=+r.pedidos_salao||0, nd=+r.pedidos_delivery||0; if(!(vs+vd)) return;
-      M.set(r.loja_id+'|'+r.data,{v:vs+vd,n:ns+nd,vs,ns,vd,nd,f:'Colibri'})});
+      const k=r.loja_id+'|'+r.data, sa=M.get(k); if(sa&&sa.n>=ns+nd){sa.tr=true; return}
+      M.set(k,{v:vs+vd,n:ns+nd,vs,ns,vd,nd,f:'Colibri',tr:!!sa})});
     CP.dias=M; CP.load=null; return M;
   }).catch(e=>{CP.load=null; throw e});
   return CP.load;
 }
 function cpDia(ids,d){
   const o={v:0,n:0,vs:0,ns:0,vd:0,nd:0,f:new Set(),l:0};
-  ids.forEach(id=>{const r=CP.dias&&CP.dias.get(id+'|'+d); if(!r) return; ['v','n','vs','ns','vd','nd'].forEach(k=>o[k]+=r[k]); o.f.add(r.f); o.l++});
+  ids.forEach(id=>{const r=CP.dias&&CP.dias.get(id+'|'+d); if(!r) return; ['v','n','vs','ns','vd','nd'].forEach(k=>o[k]+=r[k]); o.f.add(r.f+(r.tr?' (troca de PDV)':'')); o.l++});
   return o.l?o:null;
 }
 /* hora a hora de um dia: canal por hora do Colibri › total por hora do Colibri › Saipos */
@@ -48,7 +50,7 @@ async function cpHorasCarrega(ids,datas){
     sb.from('saipos_dado').select('loja_id,data,x').in('loja_id',ids).in('data',falta).eq('rel','hora')]);
   ids.forEach(id=>falta.forEach(d=>{CP.hr[id+'|'+d]=null}));
   const C={}; (c.data||[]).forEach(r=>{(C[r.loja_id+'|'+r.data]||(C[r.loja_id+'|'+r.data]={}))[r.rel]=r.x});
-  (s.data||[]).forEach(r=>{const k=r.loja_id+'|'+r.data; if(C[k]&&(C[k].hora||C[k].canal_hora)) return;
+  (s.data||[]).forEach(r=>{const k=r.loja_id+'|'+r.data, dd=CP.dias&&CP.dias.get(k); if(dd&&dd.f!=='Saipos') return; delete C[k];
     CP.hr[k]={split:true,h:r.x.map(e=>({h:+e[0],ns:+e[1]||0,vs:+e[2]||0,nd:+e[3]||0,vd:+e[4]||0}))}});
   Object.entries(C).forEach(([k,o])=>{const id=k.split('|')[0];
     if(o.canal_hora) CP.hr[k]={split:true,h:o.canal_hora.map(e=>({h:+e[0],vs:+e[1]||0,vd:(+e[2]||0)+(+e[3]||0)+(+e[4]||0),ns:+e[5]||0,nd:+e[6]||0}))};
