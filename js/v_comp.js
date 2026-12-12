@@ -66,6 +66,14 @@ function cpHoras(ids,d){
       if(e.v!=null){o.v+=e.v;o.n+=e.n}else{o.vs+=e.vs;o.ns+=e.ns;o.vd+=e.vd;o.nd+=e.nd;o.v+=e.vs+e.vd;o.n+=e.ns+e.nd}})});
   return tem?{split,H}:null;
 }
+/* calendário comparável: a N-ésima ocorrência do dia da semana no mês (1ª sexta, 2º sábado…) contra a mesma do mesmo mês do ano anterior */
+const cpNth=iso=>Math.ceil(+iso.slice(8)/7);
+function cpPar(iso,anos=1){
+  const y=+iso.slice(0,4)-anos, m=+iso.slice(5,7), wd=cpWd(iso), n=cpNth(iso);
+  const p1=new Date(y,m-1,1,12), off=(wd-p1.getDay()+7)%7, dia=1+off+7*(n-1);
+  return dia>new Date(y,m,0).getDate()?null:`${y}-${String(m).padStart(2,'0')}-${String(dia).padStart(2,'0')}`;
+}
+const cpOrd=(n,wd)=>n+(wd===6||wd===0?'º':'ª');
 const cpUltimo=(ids,wd)=>{let d=addDia(isoHoje(),-1); for(let i=0;i<400;i++,d=addDia(d,-1)) if(cpWd(d)===wd&&cpDia(ids,d)) return d; return null};
 
 /* ---------------- 1. comparativo de vendas ---------------- */
@@ -103,7 +111,7 @@ async function renderComp(){
       <label>Operação<select class="inp" id="cpLoja">${opts}</select></label>
       <label>Dia A<input class="inp" type="date" id="cpA" value="${CP.a}"></label>
       <label>Dia B (comparação)<input class="inp" type="date" id="cpB" value="${CP.b}"></label>
-      <div class="cp-q"><button class="btn sm" data-cpq="s7">× semana anterior</button><button class="btn sm" data-cpq="a364">× mesmo dia do ano passado</button><button class="btn sm" data-cpq="best">× melhor ${CP_WDC[wdA]} da história</button><button class="btn sm" data-cpq="ult">último ${CP_WD[CP.wd]} fechado</button></div>
+      <div class="cp-q"><button class="btn sm" data-cpq="s7">× semana anterior</button><button class="btn sm" data-cpq="nth">× ${cpOrd(cpNth(CP.a),wdA)} ${CP_WDC[wdA]} de ${MESES[+CP.a.slice(5,7)-1].toLowerCase()} do ano passado</button><button class="btn sm" data-cpq="a364">× 364 dias antes</button><button class="btn sm" data-cpq="best">× melhor ${CP_WDC[wdA]} da história</button><button class="btn sm" data-cpq="ult">último ${CP_WD[CP.wd]} fechado</button></div>
     </div>
     <div class="card mt"><h3>${CP_WDC[wdA]} ${cpDM(CP.a)} × ${CP_WDC[cpWd(CP.b)]} ${cpDM(CP.b)} <small>${CP.loja==='rede'?'rede · '+(A?A.l:0)+' operação(ões) em A, '+(B?B.l:0)+' em B':esc(lojaNome(CP.loja))} · A: ${fonteTxt(A)} · B: ${fonteTxt(B)}</small></h3>
       <div class="cp-ks">
@@ -122,6 +130,7 @@ async function renderComp(){
       <div class="tbl-wrap mt"><table class="po-tbl cp-h"><thead><tr><th>Hora</th><th class="num">Cupons A</th><th class="num">Cupons B</th><th class="num">Δ</th><th class="num">Ticket A</th><th class="num">Ticket B</th><th class="num">Δ</th><th class="num">Venda A</th><th class="num">Venda B</th><th class="num">Δ</th></tr></thead>
       <tbody>${tabela}</tbody><tfoot><tr><td><b>Dia</b></td><td class="num"><b>${cpN(tot[0][0])}</b></td><td class="num muted">${cpN(tot[1][0])}</td><td class="num">${tot[0][0]-tot[1][0]>=0?'+':'−'}${nf0.format(Math.abs(tot[0][0]-tot[1][0]))}</td><td class="num"><b>${cpTk(tk(tot[0][1],tot[0][0]))}</b></td><td class="num muted">${cpTk(tk(tot[1][1],tot[1][0]))}</td><td class="num">${cpDelta(tk(tot[0][1],tot[0][0]),tk(tot[1][1],tot[1][0]))}</td><td class="num"><b>${brl(tot[0][1])}</b></td><td class="num muted">${brl(tot[1][1])}</td><td class="num">${cpDelta(tot[0][1],tot[1][1])}</td></tr></tfoot></table></div>`
       :'<p class="muted">Sem venda por hora para estes dias.</p>'}</div>
+    ${cpCalHtml(ids)}
     <div class="card mt cp-ctl"><b>Melhores dias da história</b><span class="seg" id="cpWd">${[1,2,3,4,5,6,0].map(w=>`<button data-v="${w}" class="${CP.wd===w?'on':''}">${CP_WDC[w]}</button>`).join('')}</span>
       <span class="small muted">ranking por venda; clique num dia para abrir o hora a hora como dia A</span></div>
     <div class="grid g2 mt cp-rks">${rkHtml||'<div class="card muted">Sem dias com venda.</div>'}</div>
@@ -135,10 +144,15 @@ async function renderComp(){
   $('#cpB').onchange=e=>{if(e.target.value){CP.b=e.target.value; renderComp()}};
   $$('#cpModo button').forEach(b=>b.onclick=()=>{if(b.disabled) return; CP.modo=b.dataset.v; renderComp()});
   $$('#cpWd button').forEach(b=>b.onclick=()=>{CP.wd=+b.dataset.v; renderComp()});
+  const cm=$('#cpCalMes'); if(cm) cm.onchange=e=>{CP.cm=e.target.value; renderComp()};
+  $$('#cpCalWd button').forEach(b=>b.onclick=()=>{CP.cwd=b.dataset.v; renderComp()});
+  $$('[data-cpab]').forEach(tr=>tr.onclick=()=>{const [a,b]=tr.dataset.cpab.split('|'); CP.a=a; CP.b=b; renderComp().then(()=>$('#cpBox').scrollIntoView({behavior:'smooth'}))});
+  cpCalGrafico();
   $$('[data-cpd]').forEach(tr=>tr.onclick=()=>{CP.a=tr.dataset.cpd; if(CP.b===CP.a) CP.b=addDia(CP.a,-7); renderComp(); $('#cpBox').scrollIntoView({behavior:'smooth'})});
   $$('[data-cpq]').forEach(b=>b.onclick=()=>{const q=b.dataset.cpq;
     if(q==='s7') CP.b=addDia(CP.a,-7);
     if(q==='a364') CP.b=addDia(CP.a,-364);
+    if(q==='nth'){const p=cpPar(CP.a); if(p) CP.b=p; else {toast('Não houve '+cpOrd(cpNth(CP.a),wdA)+' '+CP_WD[wdA]+' nesse mês no ano passado');return}}
     if(q==='best'){const g=[...CP.dias.keys()].map(k=>k.split('|')[1]).filter((d,i,a)=>a.indexOf(d)===i&&d!==CP.a&&cpWd(d)===wdA).map(d=>({d,o:cpDia(ids,d)})).filter(x=>x.o).sort((a,b)=>b.o.v-a.o.v)[0]; if(g) CP.b=g.d}
     if(q==='ult'){CP.a=cpUltimo(ids,CP.wd); CP.b=addDia(CP.a,-7)}
     renderComp()});
@@ -248,3 +262,57 @@ async function renderCompProd(){
 }
 // coleta nova gravada (Colibri, Saipos…): relê o histórico na próxima montagem da tela
 try{const bcCp=new BroadcastChannel('fb-portal'); bcCp.onmessage=e=>{if(e.data&&e.data.tipo==='dados'){CP.dias=null;CP.prod=null;CP.hr={}}}}catch(e){}
+
+/* ---------- calendário comparável ano a ano (Nª ocorrência do dia da semana no mês) ---------- */
+let CP_CAL=null;
+function cpCalHtml(ids){
+  const hj=isoHoje(), mAt=ymOf(hj);
+  const ms=uniq([...CP.dias.keys()].filter(k=>ids.includes(k.split('|')[0])).map(k=>k.split('|')[1].slice(0,7))).concat([mAt]).filter((v,i,a)=>a.indexOf(v)===i).sort().reverse();
+  if(!CP.cm||!ms.includes(CP.cm)) CP.cm=mAt;
+  const m=CP.cm, cwd=CP.cwd||'all', y0=+m.slice(0,4)-1;
+  const dias=[]; for(let d=iniMes(m);d<=fimMes(m);d=addDia(d,1)) if(cwd==='all'||cpWd(d)===+cwd) dias.push(d);
+  const tk=(v,n)=>n?v/n:null;
+  const L=dias.map(d=>{const b=cpPar(d), A=d<hj?cpDia(ids,d):null, B=b?cpDia(ids,b):null; return {d,b,n:cpNth(d),wd:cpWd(d),A,B,fut:d>=hj}});
+  const sem=[1,2,3,4,5].map(n=>{const ls=L.filter(o=>o.n===n); if(!ls.length) return null;
+    const ok=ls.filter(o=>o.A&&o.B); // só dias que já aconteceram e têm par no ano passado
+    const s=k=>[sum(ok,o=>o.A[k]),sum(ok,o=>o.B[k])], sb=k=>sum(ls,o=>o.B?o.B[k]:0);
+    return {n,ls,ok,v:s('v'),c:s('n'),vb:sb('v'),cb:sb('n'),de:ls[0].d,ate:ls.at(-1).d}}).filter(Boolean);
+  CP_CAL={m,sem,y0};
+  const okT=L.filter(o=>o.A&&o.B), vA=sum(okT,o=>o.A.v), vB=sum(okT,o=>o.B.v), nA=sum(okT,o=>o.A.n), nB=sum(okT,o=>o.B.n);
+  const vBm=sum(L,o=>o.B?o.B.v:0), restoB=sum(L.filter(o=>o.fut&&o.B),o=>o.B.v);
+  const d=(a,b)=>cpDelta(a,b);
+  const linha=o=>{const tA=o.A&&tk(o.A.v,o.A.n), tB=o.B&&tk(o.B.v,o.B.n);
+    return `<tr ${o.b&&!o.fut?`data-cpab="${o.d}|${o.b}" title="Abrir hora a hora: ${cpDM(o.d)} × ${cpDM(o.b)}"`:''} class="${o.fut?'fut':''}">
+      <td><b>${cpOrd(o.n,o.wd)} ${CP_WDC[o.wd]}</b></td><td>${cpDM(o.d)}</td><td class="muted">${o.b?cpDM(o.b):'não houve'}</td>
+      <td class="num"><b>${o.A?brl(o.A.v):o.fut?'<span class="muted">'+(o.d===hj?'hoje':'a vir')+'</span>':'—'}</b></td><td class="num muted">${o.B?brl(o.B.v):'—'}</td><td class="num">${o.A&&o.B?d(o.A.v,o.B.v):''}</td>
+      <td class="num">${o.A?cpN(o.A.n):''}</td><td class="num muted">${o.B?cpN(o.B.n):''}</td><td class="num">${o.A&&o.B?d(o.A.n,o.B.n):''}</td>
+      <td class="num">${o.A?cpTk(tA):''}</td><td class="num muted">${o.B?cpTk(tB):''}</td><td class="num">${o.A&&o.B?d(tA,tB):''}</td></tr>`};
+  const sub=s=>`<tr class="cp-sub"><td colspan="3"><b>${s.n}ª semana</b> <span class="muted small">dias ${+s.de.slice(8)}–${+s.ate.slice(8)}${s.ok.length<s.ls.length&&s.ok.length?` · comparando ${s.ok.length} de ${s.ls.length} dias`:''}</span></td>
+      <td class="num"><b>${s.ok.length?brl(s.v[0]):'—'}</b></td><td class="num muted">${s.ok.length?brl(s.v[1]):brl(s.vb)}</td><td class="num">${s.ok.length?d(s.v[0],s.v[1]):''}</td>
+      <td class="num">${s.ok.length?cpN(s.c[0]):''}</td><td class="num muted">${s.ok.length?cpN(s.c[1]):cpN(s.cb)}</td><td class="num">${s.ok.length?d(s.c[0],s.c[1]):''}</td>
+      <td class="num">${s.ok.length?cpTk(tk(s.v[0],s.c[0])):''}</td><td class="num muted">${s.ok.length?cpTk(tk(s.v[1],s.c[1])):cpTk(tk(s.vb,s.cb))}</td><td class="num">${s.ok.length?d(tk(s.v[0],s.c[0]),tk(s.v[1],s.c[1])):''}</td></tr>`;
+  return `<div class="card mt"><h3>Calendário comparável · ano a ano <span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <select class="inp sm" id="cpCalMes" style="width:auto">${ms.map(x=>`<option value="${x}" ${x===m?'selected':''}>${mesLongo(x)} × ${mesLongo(String(+x.slice(0,4)-1)+x.slice(4))}</option>`).join('')}</select>
+      <span class="seg" id="cpCalWd"><button data-v="all" class="${cwd==='all'?'on':''}">todos</button>${[1,2,3,4,5,6,0].map(w=>`<button data-v="${w}" class="${cwd===String(w)?'on':''}">${CP_WDC[w]}</button>`).join('')}</span></span></h3>
+    <div class="small muted" style="margin-bottom:10px">${CP.loja==='rede'?'Rede':esc(lojaNome(CP.loja))} · cada dia contra a mesma ocorrência do dia da semana no mesmo mês de ${y0} (1ª sexta × 1ª sexta, 2º sábado × 2º sábado). Semana = dias 1–7, 8–14, 15–21, 22–28 e 29 em diante: cada uma tem um de cada dia da semana nos dois anos.</div>
+    <div class="cp-ks" style="grid-template-columns:repeat(4,minmax(0,1fr))">
+      <div class="cp-k"><span>Até ontem, dias comparáveis</span><b>${brl(vA)}</b><em>${brl(vB)} em ${y0} · ${d(vA,vB)}</em><small>${okT.length} dia(s)</small></div>
+      <div class="cp-k"><span>Cupons</span><b>${cpN(nA)}</b><em>${cpN(nB)} · ${d(nA,nB)}</em></div>
+      <div class="cp-k"><span>Ticket médio</span><b>${cpTk(tk(vA,nA))}</b><em>${cpTk(tk(vB,nB))} · ${d(tk(vA,nA),tk(vB,nB))}</em></div>
+      <div class="cp-k"><span>Mês inteiro em ${y0}</span><b>${brl(vBm)}</b><em>${restoB?`faltam dias que em ${y0} fizeram ${brl(restoB)}`:'mês fechado'}</em>${restoB&&vB?`<small>no ritmo atual (${d(vA,vB).replace(/<[^>]+>/g,'')}): ${brl(vA+restoB*vA/vB)}</small>`:''}</div>
+    </div>
+    <div class="chart mt" style="height:190px"><canvas id="cCpCal"></canvas></div>
+    <div class="tbl-wrap mt"><table class="po-tbl cp-cal"><thead><tr><th>Dia</th><th>${m.slice(0,4)}</th><th>${y0}</th><th class="num">Venda</th><th class="num">${y0}</th><th class="num">Δ</th><th class="num">Cupons</th><th class="num">${y0}</th><th class="num">Δ</th><th class="num">Ticket</th><th class="num">${y0}</th><th class="num">Δ</th></tr></thead>
+    <tbody>${sem.map(s=>s.ls.map(linha).join('')+sub(s)).join('')}</tbody>
+    <tfoot><tr><td colspan="3"><b>Mês · dias comparáveis</b></td><td class="num"><b>${brl(vA)}</b></td><td class="num muted">${brl(vB)}</td><td class="num">${d(vA,vB)}</td><td class="num"><b>${cpN(nA)}</b></td><td class="num muted">${cpN(nB)}</td><td class="num">${d(nA,nB)}</td><td class="num"><b>${cpTk(tk(vA,nA))}</b></td><td class="num muted">${cpTk(tk(vB,nB))}</td><td class="num">${d(tk(vA,nA),tk(vB,nB))}</td></tr></tfoot></table></div>
+    <div class="small muted" style="margin-top:8px">Clique num dia para abrir o hora a hora dele contra o par do ano passado. Dias que ainda vão acontecer mostram o que o par fez em ${y0} (referência a bater). ${CP.loja==='rede'?'Na rede, entram as operações que existiam no dia.':''}</div></div>`;
+}
+function cpCalGrafico(){
+  if(!CP_CAL||!document.getElementById('cCpCal')) return;
+  const S=CP_CAL.sem, y=CP_CAL.m.slice(0,4);
+  mk('cCpCal',{type:'bar',data:{labels:S.map(s=>`${s.n}ª semana (${+s.de.slice(8)}–${+s.ate.slice(8)})`),datasets:[
+    {label:y,data:S.map(s=>s.ok.length?s.v[0]:null),backgroundColor:'rgba(229,48,63,.85)',borderRadius:4},
+    {label:String(CP_CAL.y0),data:S.map(s=>s.ok.length?s.v[1]:s.vb),backgroundColor:'rgba(242,179,61,.75)',borderRadius:4}]},
+    options:{animation:false,plugins:{legend:{display:true,position:'bottom',labels:{boxWidth:8,font:{size:10.5}}},tooltip:{callbacks:{label:c=>' '+c.dataset.label+': '+brl(c.parsed.y),afterBody:it=>{const s=S[it[0].dataIndex];return s.ok.length&&s.ok.length<s.ls.length?`(${s.ok.length} de ${s.ls.length} dias já comparáveis)`:''}}}},
+      scales:{x:xG,y:Object.assign({},yR,{ticks:{callback:v=>brlK(v),maxTicksLimit:5}})}}});
+}

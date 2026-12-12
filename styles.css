@@ -1848,3 +1848,7 @@ table.cp-h tfoot td{border-top:1px solid var(--line)}
 @media(max-width:820px){.cp-ks{grid-template-columns:repeat(2,minmax(0,1fr))}.cp-ctl label{min-width:140px;flex:1}}
 #cpWd button.on,#cpModo button.on{background:rgba(229,48,63,.85);color:#fff}
 #cpModo button[disabled]{opacity:.35;cursor:not-allowed}
+#cpCalWd button.on{background:rgba(229,48,63,.85);color:#fff}
+table.cp-cal tbody tr[data-cpab]{cursor:pointer}table.cp-cal tbody tr[data-cpab]:hover td{background:rgba(255,255,255,.04)}
+table.cp-cal tr.cp-sub td{background:rgba(255,255,255,.045);border-bottom:1px solid var(--line)}table.cp-cal tr.fut td{opacity:.6}
+table.cp-cal tfoot td{border-top:1px solid var(--line)}
