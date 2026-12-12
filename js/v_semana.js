@@ -53,12 +53,15 @@ function renderSemana(){
   const dTxt=(a,b)=>{if(!b) return '<span class="muted">—</span>';const d=(a/b-1)*100;return `<span class="tn-d ${d>=0?'up':'dn'}">${d>=0?'▲ +':'▼ −'}${nf1.format(Math.abs(d))}%</span>`};
   const S1=sum(L,o=>o.sem), S0=sum(L,o=>o.semA), mx=Math.max(...L.map(o=>Math.max(o.sem,o.semA)),1);
   const semHr=L.filter(o=>o.semHoraA).map(o=>lojaNome(o.id));
+  // dia em que a rede esteve fechada nesta semana (ex.: confraternização): comparação também sem esse dia na semana passada
+  const dFech=dias.filter(d=>d!==hj&&ids.every(id=>fech(id,d))), S0s=S0-sum(dFech,d=>sum(L,o=>tot(o.id,addDia(d,-7))||0));
+  const semFech=dFech.length&&S0s!==S0?`<em>sem ${dFech.map(d=>SEM_DS[semDow(d)]+' '+d.slice(8)+'/'+d.slice(5,7)).join(', ')} (fechado): ${dTxt(S1,S0s)}</em>`:'';
   // faixa dia a dia (rede)
   const tira=dias.map(d=>{const a=sum(L,o=>tot(o.id,d)||0), dA=addDia(d,-7), b=d===hj?sum(L,o=>o.aCut||0):sum(L,o=>tot(o.id,dA)||0);
     const fc=ids.every(id=>fech(id,d)), fcA=ids.every(id=>fech(id,dA));
-    return `<div class="sw-dia${d===hj?' hj':''}"><span>${SEM_DS[semDow(d)]} ${d.slice(8)}/${d.slice(5,7)}${d===hj&&hTxt?` <em>até ${hTxt}</em>`:''}</span><b>${fc?'fechado':brlK(a)}</b><small>${fcA?'fechado':brlK(b)} · ${fc||fcA?'':dTxt(a,b)}</small></div>`}).join('');
+    return `<div class="sw-dia${d===hj?' hj':''}"><span>${SEM_DS[semDow(d)]} ${d.slice(8)}/${d.slice(5,7)}${d===hj&&hTxt?` <em>até ${hTxt}</em>`:''}</span><b>${fc?'fechado':brlK(a)}</b><small>${fcA?'fechado':brlK(b)}${fc||fcA?'':' · '+dTxt(a,b)}</small></div>`}).join('');
   const card1=`<div class="card"><h3>Esta semana × semana passada <small>${SEM_DS[0]} ${fmtD(ini).slice(0,5)} → ${SEM_DS[dw]} ${fmtD(hj).slice(0,5)}${hTxt?' até '+hTxt:''} × ${fmtD(iniA).slice(0,5)} → ${fmtD(hjA).slice(0,5)} até a mesma hora</small></h3>
-    <div class="sw-top"><div><span>Esta semana</span><b>${brl(S1)}</b></div><div><span>Semana passada</span><b>${brl(S0)}</b></div><div><span>Diferença</span><b>${dTxt(S1,S0)}</b><em>${S1-S0>=0?'+':'−'}${brl(Math.abs(S1-S0))}</em></div></div>
+    <div class="sw-top"><div><span>Esta semana</span><b>${brl(S1)}</b></div><div><span>Semana passada</span><b>${brl(S0)}</b></div><div><span>Diferença</span><b>${dTxt(S1,S0)}</b><em>${S1-S0>=0?'+':'−'}${brl(Math.abs(S1-S0))}</em>${semFech}</div></div>
     <div class="sw-tira">${tira}</div>
     <div class="sw-l"><div class="sw-r sw-hd"><span>Operação</span><span></span><span>Esta semana</span><span>Passada</span><span>Δ</span></div>
     ${L.slice().sort((a,b)=>b.sem-a.sem).map(o=>`<div class="sw-r" title="${esc(lojaNome(o.id))}: ${brl(o.sem)} nesta semana × ${brl(o.semA)} na semana passada até a mesma hora"><span class="nm">${esc(lojaNome(o.id))}</span><span class="sw-m"><i style="width:${o.sem/mx*100}%"></i><i class="a" style="width:${o.semA/mx*100}%"></i></span><b>${brl(o.sem)}</b><span class="muted">${brl(o.semA)}</span>${dTxt(o.sem,o.semA)}</div>`).join('')}</div>
