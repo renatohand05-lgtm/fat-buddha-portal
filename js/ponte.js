@@ -29,7 +29,7 @@
         const bt=document.getElementById('fbPonteOk'); bt.disabled=true; msg('Gravando…');
         try{ if(!await logado()) throw new Error('faça login no portal nesta aba');
           const g=(await sb.rpc('gestor')).data; if(g!==true) throw new Error('seu usuário não pode importar dados (só administração e diretoria)');
-          const r=await grava(pk.fonte,pk.p); msg('Gravado ✓ '+(r.ate?'até '+r.ate.split('-').reverse().join('/'):'')); document.title='Gravado ✓ · Fat Buddha';
+          const r=await grava(pk.fonte,pk.p); try{new BroadcastChannel('fb-portal').postMessage({tipo:'dados',fonte:pk.fonte})}catch(_){} msg('Gravado ✓ '+(r.ate?'até '+r.ate.split('-').reverse().join('/'):'')); document.title='Gravado ✓ · Fat Buddha';
           if(typeof CACHE!=='undefined'){try{CACHE={}}catch(_){}} if(typeof liveAtualizar==='function') liveAtualizar();
           setTimeout(()=>box.remove(),6000);
         }catch(err){ msg('Erro: '+(err.message||err)); bt.disabled=false; document.title='Erro na importação · Fat Buddha' }
@@ -83,6 +83,7 @@
       const g=(await sb.rpc('gestor')).data;
       if(g!==true) throw new Error('seu usuário não pode importar dados (só administração e diretoria)');
       const r=await grava(e.data.fonte,e.data.p);
+      try{new BroadcastChannel('fb-portal').postMessage({tipo:'dados',fonte:e.data.fonte})}catch(_){}
       avisa({tipo:'fb-resultado',ok:true,r},e.origin);
       if(typeof toast==='function') toast(e.data.fonte==='colibri'?`Colibri atualizado até ${r.ate}`:e.data.fonte==='ifood_vendas'?`Histórico do iFood: ${r.dias} dias gravados`:e.data.fonte==='financeiro'?`Campanhas e financeiro atualizados (${r.meses_financeiro} meses)`:e.data.fonte==='cardapio'?`Cardápio atualizado (${r.lojas} loja${r.lojas>1?'s':''})`:e.data.fonte==='delivery_upd'?`Gestão de Delivery atualizada até ${r.data_ate}`:'iFood atualizado');
     }catch(err){ avisa({tipo:'fb-resultado',ok:false,erro:String(err.message||err)},e.origin); if(typeof toast==='function') toast('Falha ao importar: '+(err.message||err)) }

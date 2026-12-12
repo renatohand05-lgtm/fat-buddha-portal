@@ -97,3 +97,23 @@ function renderSemana(){
         afterBody:it=>{const h=hs[it[0].dataIndex], a=hA[h]||0, v=hH[h];return v!=null&&a&&(hAg==null||h<hAg)?'Δ '+((v/a-1)*100>=0?'+':'−')+nf1.format(Math.abs((v/a-1)*100))+'% na hora':''}}}},
       scales:{x:Object.assign({},xG,{stacked:true}),y:Object.assign({},yR,{stacked:false,ticks:{callback:v=>brlK(v),maxTicksLimit:5}})}}});
 }
+
+/* atualização completa: quando uma coleta é gravada (Colibri, iFood, EverLoja… pela aba-ponte do portal),
+   as outras abas do portal abertas recarregam todos os dados e remontam a tela atual inteira.
+   Ao voltar para a aba, a parte do dia (vendas de hoje, turnos e comparativos) é lida de novo na hora. */
+let FB_RELOAD=null;
+function fbRecarregarTudo(){
+  if(FB_RELOAD) return FB_RELOAD;
+  SEM.t=0; try{TURNO_HJ.t=0}catch(e){} try{HOJE.t=0}catch(e){} try{CACHE={}}catch(e){}
+  FB_RELOAD=load().then(()=>{
+    const f=document.activeElement, dig=f&&/INPUT|SELECT|TEXTAREA/.test(f.tagName);
+    if(!dig&&RENDER[S.tab]){const y=scrollY; Promise.resolve(RENDER[S.tab]()).then(()=>scrollTo(0,y)).catch(()=>{})}
+    if(S.tab==='geral'||S.tab==='loja') liveAtualizar();
+  }).catch(e=>console.warn('recarga',e)).finally(()=>{FB_RELOAD=null});
+  return FB_RELOAD;
+}
+try{const bc=new BroadcastChannel('fb-portal'); bc.onmessage=e=>{if(e.data&&e.data.tipo==='dados'&&P.papel) fbRecarregarTudo()}}catch(e){}
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState!=='visible'||!P.papel||!(S.tab==='geral'||S.tab==='loja')) return;
+  SEM.t=0; try{TURNO_HJ.t=0}catch(e){} liveAtualizar();
+});
